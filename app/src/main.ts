@@ -86,6 +86,8 @@ else{
       return getManager().prepareRestore(selected.filePaths[0])
     })
     handle('recovery:inspect',(token:string)=>getManager().inspectCandidate(token))
+    handle('recovery:candidate-media',(token:string,hash:string)=>getManager().candidateMedia(token,hash))
+    handle('recovery:return',()=>{const status=getManager().returnPrevious();nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
     handle('recovery:cancel',(token:string)=>getManager().cancelRestore(token))
     handle('recovery:switch',(token:string)=>{const status=getManager().switchRestore(token);nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
     handle('recovery:move',async()=>{

@@ -9,6 +9,8 @@ import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
 import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, textDocument } from './types'
 type Row = Omit<Placement,'content'|'crop'|'locked'|'converted'|'deleted'> & {crop:string|null;locked:number;converted:number;deleted:number}
+export type CaptureEntry={kind:'text';content:Document}|{kind:'link'|'imageReference';url:string}|{kind:'image';bytes:Uint8Array;mime:string}
+export type ArrangeMode='nudge'|'left'|'top'|'distribute'
 export type Commit={id:string;workspaceId:string;label:string;createdAt:number}
 type Snapshot = {placements:Row[];connections:Connection[]}
 const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted'
@@ -24,6 +26,7 @@ function validateDoc(doc:Document){
 export class Library {
   readonly db:Database.Database
   readonly path:string
+  readonly sessionId=randomUUID()
   private history=new History<Snapshot>()
   constructor(path:string){
     this.path=path
@@ -74,7 +77,7 @@ export class Library {
       const w=this.workspace(id,true);if(w.trashedAt!=null)return w
       if(this.workspaceTrashImpact(id).token!==token)throw new Error('Workspace changed; review the updated impact before moving to Trash')
       this.db.prepare('UPDATE workspaces SET trashedAt=?,lifecycle=lifecycle+1 WHERE id=?').run(Date.now(),id)
-      if(this.getSetting<string|null>('activeWorkspace',null)===id)this.setSetting('activeWorkspace',this.listWorkspaces().at(-1)?.id??null)
+      if(this.getSetting<string|null>('activeWorkspace',null)===id){const live=this.listWorkspaces(),recent=this.getSetting<{recent:string[]}>('navigation',{recent:[]}).recent;this.setSetting('activeWorkspace',recent.find(x=>live.some(w=>w.id===x))??live.at(-1)?.id??null)}
       return this.workspace(id,true)
     })()
   }
@@ -180,9 +183,10 @@ export class Library {
     })()
     this.record(id,{placements:[],connections:[]},{placements:[this.row(result.id)],connections:[]});return result
   }
-  edit(id:string,doc:Document,groupTyping=false){
+  edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string){
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
+    if(expectedRevisionId!==undefined&&row.revisionId!==expectedRevisionId)throw new Error("The saved revision changed; your unsaved text was retained.")
     const result=this.db.transaction(()=>{
       const revisionId=this.revision(row.itemId,doc)
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
@@ -208,6 +212,46 @@ export class Library {
       this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);return this.placement(id)
     })
   }
+  captureBatch(id:string,g:Geometry,entries:CaptureEntry[],requestId:string,session:string):Placement[]{
+    if(session!==this.sessionId)throw new Error('Library changed; choose the material again.')
+    this.workspace(id);geometry(g)
+    if(!requestId||requestId.length>100||!entries.length||entries.length>100)throw new Error('Invalid capture request')
+    const key='capture:'+requestId,receipt=this.getSetting<{workspaceId:string;ids:string[]}|null>(key,null)
+    if(receipt){if(receipt.workspaceId!==id)throw new Error('Capture destination changed');return receipt.ids.map(pid=>this.placement(pid))}
+    if(entries.reduce((n,e)=>n+(e.kind==='image'?e.bytes.byteLength:0),0)>100*1024*1024)throw new Error('Capture batch exceeds 100 MB')
+    return this.mutate(id,()=>{
+      const result=entries.map((e,i)=>{
+        const pos=geometry({...g,x:g.x+i*32,y:g.y+i*32}),itemId=randomUUID()
+        let doc=textDocument(''),kind:Row['kind']='text',mediaHash:string|null=null,url:string|null=null
+        if(e.kind==='text')doc=e.content
+        else if(e.kind==='image'){kind='image';if(e.bytes.byteLength>50*1024*1024)throw new Error('Image exceeds 50 MB');mediaHash=this.storeOriginal(Buffer.from(e.bytes),e.mime)}
+        else if(e.kind==='link'||e.kind==='imageReference'){url=webURL(e.url);kind=e.kind==='link'?'link':'image';if(kind==='link')doc=textDocument(url)}
+        else throw new Error('Unsupported capture')
+        this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
+        const revisionId=this.revision(itemId,doc)
+        const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,...pos,kind,mediaHash,url,crop:null,locked:0,converted:0,groupId:null,deleted:0}
+        this.insertRow(row);return this.unpack(row)
+      })
+      this.setSetting(key,{workspaceId:id,ids:result.map(p=>p.id)})
+      return result
+    })
+  }
+  arrangeSelection(ids:string[],mode:ArrangeMode,dx=0,dy=0){
+    const chosen=this.selection(ids),id=chosen[0].workspaceId
+    const groups=new Set(chosen.map(p=>p.groupId).filter(Boolean)),keys=new Set(chosen.map(p=>p.id))
+    const rows=this.rows(id).filter(p=>!p.deleted&&(keys.has(p.id)||p.groupId&&groups.has(p.groupId)))
+    if(rows.some(p=>p.locked))throw new Error('Unlock the entire selection first')
+    if(mode!=='nudge'&&groups.size)throw new Error('Ungroup before aligning or distributing')
+    if(!['nudge','left','top','distribute'].includes(mode)||!Number.isFinite(dx)||!Number.isFinite(dy))throw new Error('Invalid arrangement')
+    const sorted=[...rows].sort((a,b)=>a.x-b.x),left=Math.min(...rows.map(p=>p.x)),top=Math.min(...rows.map(p=>p.y))
+    const right=Math.max(...rows.map(p=>p.x+p.width)),gap=(right-left-rows.reduce((n,p)=>n+p.width,0))/Math.max(1,rows.length-1)
+    if(mode==='distribute'&&rows.length<3)throw new Error('Select at least three items')
+    return this.mutate(id,()=>{
+      let x=left;const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+      for(const p of sorted){const next=geometry({...p,x:mode==='nudge'?p.x+dx:mode==='left'?left:mode==='distribute'?x:p.x,y:mode==='nudge'?p.y+dy:mode==='top'?top:p.y});update.run(next.x,next.y,p.id);x+=p.width+gap}
+      return rows.map(p=>this.placement(p.id))
+    })
+  }
   private storeOriginal(bytes:Buffer,_mime:string){
     const mime=imageMime(bytes),hash=createHash('sha256').update(bytes).digest('hex')
     this.db.prepare('INSERT OR IGNORE INTO originals VALUES(?,?,?)').run(hash,mime,bytes);return hash
@@ -218,6 +262,18 @@ export class Library {
   addReference(id:string,g:Geometry,url:string,kind:'link'|'image'='link'){
     const normalized=webURL(url);if(kind!=='link'&&kind!=='image')throw new Error('Invalid reference type')
     return this.add(id,g,textDocument(kind==='link'?normalized:''),{kind,url:normalized})
+  }
+  repairOriginal(id:string,bytes:Buffer,mime:string,session:string){
+    if(session!==this.sessionId)throw new Error('Library changed; choose the file again')
+    const p=this.row(id)
+    if(!p.mediaHash||createHash('sha256').update(bytes).digest('hex')!==p.mediaHash)throw new Error('This file is not the original (checksum differs)')
+    this.storeOriginal(bytes,mime);return this.placement(id)
+  }
+  editConnection(id:string,explanation:string){
+    const edge=this.db.prepare('SELECT * FROM connections WHERE id=?').get(id) as Connection|undefined
+    if(!edge)throw new Error('Connection unavailable')
+    if(typeof explanation!=='string'||explanation.length>10000)throw new Error('Invalid explanation')
+    return this.mutate(edge.workspaceId,()=>{this.db.prepare('UPDATE connections SET explanation=? WHERE id=?').run(explanation,id);return {...edge,explanation}})
   }
   media(hash:string){return this.db.prepare('SELECT mime,bytes FROM originals WHERE hash=?').get(hash) as {mime:string;bytes:Buffer}|undefined}
   keepOffline(id:string,bytes:Buffer,mime:string){
@@ -320,7 +376,12 @@ export class Library {
       this.commitWorkspace(fork.id,'Fork starting point');return fork
     })()
   }
-  search(query:string){const workspaces=this.listWorkspaces();return searchMaterial(query,workspaces,workspaces.flatMap(w=>this.readWorkspace(w.id).placements),id=>this.revisionContent(id))}
+  private searchCorpus:{serial:number;workspaces:Workspace[];placements:Placement[];docs:Map<string,Document>}|null=null
+  search(query:string){
+    const serial=this.getSetting('changeSerial',0)
+    if(this.searchCorpus?.serial!==serial){const workspaces=this.listWorkspaces();this.searchCorpus={serial,workspaces,placements:workspaces.flatMap(w=>this.readWorkspace(w.id).placements),docs:new Map()}}
+    const c=this.searchCorpus;return searchMaterial(query,c.workspaces,c.placements,id=>{let doc=c.docs.get(id);if(!doc){doc=this.revisionContent(id);c.docs.set(id,doc)}return doc})
+  }
   private maybeRow(id:string,allowDeleted=false):Row|undefined{
     const p=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
     return p&&(allowDeleted||!p.deleted)?p:undefined

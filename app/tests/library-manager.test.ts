@@ -19,3 +19,15 @@ test('unavailable backup drive preserves last success, retries, and verified mov
   m=new LibraryManager(home);expect(m.status().libraryPath).toBe(join(target,'ll3nn-library.sqlite'));expect(m.library.placement(p.id).content).toEqual(textDocument('after'))
  }finally{m.close();rmSync(root,{recursive:true,force:true})}
 })
+
+test('return route retains both libraries and persists previous location',()=>{
+ const root=mkdtempSync(join(tmpdir(),'ll3nn-return-')),home=join(root,'home'),target=join(root,'moved');mkdirSync(target)
+ const m=new LibraryManager(home)
+ try{
+  const w=m.library.createWorkspace('Canvas','Original'),original=m.status().libraryPath
+  m.move(target);const moved=m.status().libraryPath;m.library.renameWorkspace(w.id,'Moved')
+  expect(m.status().previousLibraryPath).toBe(original)
+  m.returnPrevious();expect(m.library.workspace(w.id).name).toBe('Original');expect(m.status().previousLibraryPath).toBe(moved)
+  m.returnPrevious();expect(m.library.workspace(w.id).name).toBe('Moved')
+ }finally{m.close();rmSync(root,{recursive:true,force:true})}
+})

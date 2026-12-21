@@ -1,17 +1,28 @@
 import type {Geometry,Placement} from '../core/types'
-export async function captureDrop(data:DataTransfer,workspaceId:string,geometry:Geometry):Promise<Placement[]>{
+import type {CaptureEntry} from '../core/library'
+import {textDocument} from '../core/types'
+export function captureFiles(files:File[],workspaceId:string,geometry:Geometry):()=>Promise<Placement[]>{
+ const session=window.ll3nn.execute({type:'librarySession'}),requestId=crypto.randomUUID()
+ let entries:CaptureEntry[]|undefined
+ return async()=>{
+  if(!entries){if(!files.length)throw new Error('Choose a file again');entries=await Promise.all(files.map(async file=>{
+   if(file.size>50*1024*1024)throw new Error('Image exceeds 50 MB')
+   return {kind:'image' as const,bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type}
+  }))}
+  return window.ll3nn.execute({type:'captureBatch',workspaceId,geometry,entries,requestId,session})
+ }
+}
+export function prepareDrop(data:DataTransfer,workspaceId:string,geometry:Geometry):()=>Promise<Placement[]>{
  const files=Array.from(data.files),html=data.getData('text/html'),uri=data.getData('text/uri-list').split(/\r?\n/).find(s=>s&&!s.startsWith('#'))??'',plain=data.getData('text/plain').trim()
- const parsed=html?new DOMParser().parseFromString(html,'text/html'):null
- const img=parsed?.querySelector('img')?.getAttribute('src')??''
+ const img=html?new DOMParser().parseFromString(html,'text/html').querySelector('img')?.getAttribute('src')??'':''
  const web=(s:string)=>/^https?:\/\//i.test(s)
+ const session=window.ll3nn.execute({type:'librarySession'}),requestId=crypto.randomUUID()
+ let entries:CaptureEntry[]
  if(web(img)||web(uri)||web(plain)){
   const url=web(img)?img:web(uri)?uri:plain
-  const image=web(img)||/\.(png|jpe?g|gif|webp|avif|bmp)(\?|#|$)/i.test(url)
-  return [window.ll3nn.execute({type:'addReference',workspaceId,geometry,url,kind:image?'image':'link'})]
- }
- const result:Placement[]=[]
- for(const file of files){if(file.size>50*1024*1024)throw new Error('Image exceeds 50 MB');result.push(window.ll3nn.execute({type:'importImage',workspaceId,geometry:{...geometry,x:geometry.x+result.length*32,y:geometry.y+result.length*32},bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type}))}
- if(result.length)return result
- if(plain)return [window.ll3nn.execute({type:'add',workspaceId,geometry,content:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:plain}]}]}})]
- throw new Error('No supported material in drop')
+  entries=[{kind:web(img)||/\.(png|jpe?g|gif|webp|avif|bmp)(\?|#|$)/i.test(url)?'imageReference':'link',url}]
+ }else if(files.length)return captureFiles(files,workspaceId,geometry)
+ else if(plain)entries=[{kind:'text',content:textDocument(plain)}]
+ else return async()=>{throw new Error('No supported material in drop; choose material again')}
+ return async()=>window.ll3nn.execute({type:'captureBatch',workspaceId,geometry,entries,requestId,session})
 }

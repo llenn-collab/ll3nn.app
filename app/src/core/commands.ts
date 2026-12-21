@@ -1,5 +1,5 @@
 import type {SearchResult} from './search'
-import type { Library,Commit } from './library'
+import type { Library,Commit,CaptureEntry,ArrangeMode } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
 import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection } from './types'
 export type UISettings={sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number}
@@ -15,7 +15,14 @@ export type Command =
   | {type:'create';kind:WorkspaceKind;name:string}
   | {type:'rename';id:string;name:string}
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
-  | {type:'edit';id:string;content:Document;groupTyping?:boolean}
+  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string}
+  | {type:'librarySession'}
+  | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
+  | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
+  | {type:'cameraState'}
+  | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
+  | {type:'navigation'}
+  | {type:'pinWorkspace';id:string}
   | {type:'arrange';id:string;geometry:Partial<Geometry>}
   | {type:'undo'|'redo';workspaceId:string}
   | {type:'pull';sourceId:string;destination:string;geometry:Geometry;expectedRevisionId:string}
@@ -40,6 +47,8 @@ export type Command =
   | {type:'withdraw';id:string}
   | {type:'addReference';workspaceId:string;geometry:Geometry;url:string;kind:'image'|'link'}
   | {type:'importImage';workspaceId:string;geometry:Geometry;bytes:Uint8Array;mime:string}
+  | {type:'repairOriginal';id:string;bytes:Uint8Array;mime:string;session:string}
+  | {type:'editConnection';id:string;explanation:string}
   | {type:'media';hash:string}
   | {type:'crop';id:string;crop:Crop|null}
   | {type:'storage'}
@@ -48,20 +57,26 @@ export type Command =
   | {type:'setUISettings';patch:Partial<UISettings>}
   | {type:'theme';value:Theme}
   | {type:'activeWorkspace';id:string}
+export type CameraState=Record<string,{x:number;y:number;scale:number}>
+export type Navigation={recent:string[];pinned:string[]}
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
+  C extends {type:'librarySession'}?string:
+  C extends {type:'cameraState'|'setCamera'}?CameraState:
+  C extends {type:'navigation'|'pinWorkspace'}?Navigation:
+  C extends {type:'captureBatch'|'arrangeSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
-  C extends {type:'add'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'}?Placement:
+  C extends {type:'add'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
   C extends {type:'search'}?SearchResult[]:
   C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'}?Placement[]:
-  C extends {type:'connect'}?Connection:
+  C extends {type:'connect'|'editConnection'}?Connection:
   C extends {type:'removedConnections'}?Connection[]:
   C extends {type:'commit'}?Commit:
   C extends {type:'listCommits'}?Commit[]:
@@ -85,7 +100,22 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'create': value=l.createWorkspace(command.kind,command.name);break
     case 'rename': value=l.renameWorkspace(command.id,command.name);break
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
-    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true);break
+    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId);break
+    case 'librarySession':value=l.sessionId;break
+    case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
+    case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
+    case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
+    case 'setCamera':{
+      if(command.session!==l.sessionId)throw new Error('Library changed')
+      l.workspace(command.id);const c=command.camera
+      if(![c.x,c.y,c.scale].every(Number.isFinite)||c.scale<0.05||c.scale>5)throw new Error('Invalid camera')
+      value=l.setSetting('cameras',{...l.getSetting<CameraState>('cameras',{}),[command.id]:c});break
+    }
+    case 'navigation':value=l.getSetting<Navigation>('navigation',{recent:[],pinned:[]});break
+    case 'pinWorkspace':{
+      l.workspace(command.id);const n=l.getSetting<Navigation>('navigation',{recent:[],pinned:[]})
+      value=l.setSetting('navigation',{...n,pinned:n.pinned.includes(command.id)?n.pinned.filter(id=>id!==command.id):[...n.pinned,command.id]});break
+    }
     case 'arrange': value=l.arrange(command.id,command.geometry);break
     case 'undo': value=l.undo(command.workspaceId);break
     case 'redo': value=l.redo(command.workspaceId);break
@@ -116,6 +146,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'withdraw': value=l.withdraw(command.id);break
     case 'addReference': value=l.addReference(command.workspaceId,command.geometry,command.url,command.kind);break
     case 'importImage': value=l.importImage(command.workspaceId,command.geometry,Buffer.from(command.bytes),command.mime);break
+    case 'repairOriginal':value=l.repairOriginal(command.id,Buffer.from(command.bytes),command.mime,command.session);break
+    case 'editConnection':value=l.editConnection(command.id,command.explanation);break
     case 'media': {const m=l.media(command.hash);value=m?'data:'+m.mime+';base64,'+m.bytes.toString('base64'):null;break}
     case 'crop': value=l.crop(command.id,command.crop);break
     case 'storage': value=l.storage();break
@@ -127,7 +159,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     }
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break
-    case 'activeWorkspace': l.workspace(command.id);value=l.setSetting('activeWorkspace',command.id);break
+    case 'activeWorkspace': {l.workspace(command.id);const n=l.getSetting<Navigation>('navigation',{recent:[],pinned:[]});l.setSetting('navigation',{...n,recent:[command.id,...n.recent.filter(id=>id!==command.id)].slice(0,50)});value=l.setSetting('activeWorkspace',command.id);break}
     default: throw new Error('Unknown command')
   }
   return value as CommandResult<C>

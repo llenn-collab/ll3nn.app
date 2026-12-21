@@ -11,7 +11,7 @@ declare global{
     recoveryStatus():Promise<RecoveryStatus&{previewBytes:number;storage:ReturnType<Library['storage']>}>;
     chooseBackup():Promise<RecoveryStatus>;manualBackup():Promise<string>;retryBackup():Promise<string|null>;
     prepareRestore():Promise<Candidate|null>;inspectRestore(token:string):Promise<(WorkspaceView&{bin:Placement[];commits:Commit[];proposals:Proposal[]})[]>;
-    cancelRestore(token:string):Promise<RecoveryStatus>;switchRestore(token:string):Promise<RecoveryStatus>;moveLibrary():Promise<RecoveryStatus|null>;clearPreviews():Promise<void>}
+    candidateMedia(token:string,hash:string):Promise<string|null>;returnPrevious():Promise<RecoveryStatus>;cancelRestore(token:string):Promise<RecoveryStatus>;switchRestore(token:string):Promise<RecoveryStatus>;moveLibrary():Promise<RecoveryStatus|null>;clearPreviews():Promise<void>}
   }
 }
 export {}

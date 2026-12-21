@@ -279,3 +279,19 @@ kbd{height:20px;min-width:20px;line-height:20px;font-size:12px;font-weight:500;b
 @media(max-width:760px){.settings-nav{width:56px}.settings-nav button{justify-content:center;padding:6px}.titlebar-sidebar{min-width:88px}.settings-content{padding:16px}.canvas-controls{max-width:calc(100% - 16px);flex-wrap:wrap;right:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 .word-diff{border:1px solid var(--stroke);border-radius:10px;padding:10px 12px;background:var(--surface-raised);display:grid;gap:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1em;line-height:1.6}.word-diff small{color:var(--muted-ink);font-size:.85em}.diff-removed{background:color-mix(in srgb,var(--review-negative) 14%,transparent);color:var(--review-negative);text-decoration:line-through}.diff-added{background:color-mix(in srgb,var(--review-positive) 14%,transparent);color:var(--review-positive);text-decoration:none}.dialog-footer{flex-wrap:wrap}.review-card small{font-weight:500}
+
+
+/* Release C: navigation and spatial selection */
+.marquee{position:absolute;pointer-events:none;border:1px solid var(--accent,#669dff);background:#669dff22;z-index:5}
+.group-outline{position:absolute;pointer-events:none;border:1px dashed #7899d8;border-radius:6px}
+.palette-filters,.palette-paging{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;gap:10px}
+.palette-filters select{max-width:200px;color:inherit;background:transparent;border:1px solid #8885;border-radius:5px;padding:4px}
+.palette-paging button{font:inherit;padding:4px 9px;border:1px solid #8885;border-radius:5px}
+.compact-workspace{width:100%;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis}
+.compact-workspace span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.save-error{bottom:90px!important}
+.backup-cue{font-size:11px;white-space:nowrap}
+.canvas-controls{max-width:calc(100% - 20px);flex-wrap:wrap}
+@media(max-width:1000px){.backup-cue{display:none}}
+
+.palette-results mark{background:#d3a54344;color:inherit;border-radius:2px}.media-state{font-size:11px;opacity:.75;display:block;margin:4px 0}.palette-filters select{min-width:0;max-width:42%}

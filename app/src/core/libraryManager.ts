@@ -2,8 +2,8 @@ import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,openSync,clos
 import {join,dirname,resolve} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {openLibrary,type Library} from './library'
-import {backup,restore,snapshotTo,type LibrarySummary} from './backup'
-type State={libraryPath:string;backupFolder:string|null;lastAutomatic:number|null;lastSerial:number|null;lastBackup:string|null;lastError:string|null}
+import {backup,restore,snapshotTo,verifyLibrary,type LibrarySummary} from './backup'
+type State={libraryPath:string;previousLibraryPath?:string;backupFolder:string|null;lastAutomatic:number|null;lastSerial:number|null;lastBackup:string|null;lastError:string|null}
 export type RecoveryStatus=State & {changeSerial:number}
 export type Candidate={token:string;path:string;summary:LibrarySummary}
 export class LibraryManager{
@@ -62,6 +62,14 @@ export class LibraryManager{
   if(this.candidate?.token!==token)throw new Error('Restore candidate expired')
   const l=openLibrary(this.candidate.path);try{return [...l.listWorkspaces(),...l.listTrashedWorkspaces()].map(w=>({...l.readWorkspace(w.id,true),bin:l.bin(w.id,true),commits:l.listCommits(w.id,true),proposals:l.listProposals(w.id,'all',true)}))}finally{l.close()}
  }
+ candidateMedia(token:string,hash:string){
+  if(this.candidate?.token!==token)throw new Error('Restore candidate expired')
+  const l=openLibrary(this.candidate.path);try{const m=l.media(hash);return m?'data:'+m.mime+';base64,'+m.bytes.toString('base64'):null}finally{l.close()}
+ }
+ returnPrevious(){
+  const path=this.state.previousLibraryPath;if(!path||!existsSync(path))throw new Error('Previous library unavailable')
+  verifyLibrary(path);this.switchPath(path);return this.status()
+ }
  cancelRestore(token:string){if(this.candidate?.token===token)this.candidate=null;return this.status()}
  switchRestore(token:string){
   if(this.candidate?.token!==token)throw new Error('Restore candidate expired')
@@ -73,7 +81,7 @@ export class LibraryManager{
  }
  private switchPath(path:string){
   const next=openLibrary(path)
-  try{this.persist({...this.state,libraryPath:path,lastSerial:null,lastAutomatic:null,lastError:null})}catch(e){next.close();throw e}
+  try{this.persist({...this.state,libraryPath:path,previousLibraryPath:this.state.libraryPath,lastSerial:null,lastAutomatic:null,lastError:null})}catch(e){next.close();throw e}
   const old=this.library;this.library=next;old.close()
  }
  close(){this.library.close()}

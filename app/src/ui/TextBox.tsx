@@ -1,0 +1,39 @@
+import {useEditor,EditorContent,type Editor} from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import {useEffect,useRef,type PointerEvent} from 'react'
+import type {Document,Placement,Reference,Workspace} from '../core/types'
+import {WorkspaceReference} from './referenceNode'
+import {DocumentView} from './DocumentView'
+import {Icon} from './Icon'
+type EditorProps={placement:Placement;workspaces:Workspace[];onEdit:(id:string,content:Document)=>void;onMention:(insert:(w:Workspace|null)=>void)=>void;onPreview:(r:Reference)=>void;editorRef:(e:Editor|null)=>void}
+function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorRef}:EditorProps){
+ const latest=useRef({workspaces,onEdit,onMention,onPreview,editorRef});latest.current={workspaces,onEdit,onMention,onPreview,editorRef}
+ const editor=useEditor({
+  extensions:[StarterKit.configure({undoRedo:false,heading:false,blockquote:false,codeBlock:false,horizontalRule:false,link:{openOnClick:false}}),WorkspaceReference.configure({workspaces:()=>latest.current.workspaces,preview:r=>latest.current.onPreview(r)})],
+  content:p.content,autofocus:'end',
+  editorProps:{attributes:{class:'text-editor','aria-label':'Edit text box'},handleKeyDown:(_view,event)=>{
+    if(event.key==='@'&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.isComposing){
+      event.preventDefault()
+      latest.current.onMention(w=>{if(!editor||editor.isDestroyed)return;editor.chain().focus().insertContent(w?{type:'workspaceReference',attrs:{targetId:w.id,targetKind:w.kind,fallback:w.name}}:'@').run()})
+      return true
+    }return false
+  }},
+  onUpdate:({editor:e})=>latest.current.onEdit(p.id,e.getJSON() as Document)
+ })
+ useEffect(()=>{latest.current.editorRef(editor);return ()=>latest.current.editorRef(null)},[editor])
+ useEffect(()=>{
+  if(editor&&JSON.stringify(editor.getJSON())!==JSON.stringify(p.content))editor.commands.setContent(p.content,{emitUpdate:false})
+ },[p.revisionId,editor])
+ return <EditorContent editor={editor}/>
+}
+type Props=EditorProps & {active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize')=>void}
+export function TextBox(props:Props){
+ const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
+ return <article data-box-id={p.id} className={'text-box'+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();onActivate()}} aria-label="Text box">
+  <button className="drag-handle" title={p.locked?'Locked':'Move box'} aria-label="Move box" onPointerDown={e=>{e.stopPropagation();if(!p.locked)onDrag(e,'move')}} tabIndex={selected?0:-1}><Icon name={p.locked?'lock':'move'} size={13}/></button>
+  {p.converted&&<span className="converted-marker" title="Converted element"/>}
+  {active?<ActiveEditor {...props}/>:<DocumentView content={p.content} workspaces={props.workspaces} onPreview={props.onPreview}/>}
+  {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
+  {!p.locked&&<button aria-label="Resize box" title="Resize box" className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
+ </article>
+}

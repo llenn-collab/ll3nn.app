@@ -1,0 +1,29 @@
+---
+type: feature-map
+layer: brief
+access_tier: private
+---
+
+# ll3nn · Feature map
+
+[Decisions](product.md) · [Walkthroughs](design.md) · [Engineering checks](architecture.md) · [Terms](glossary.md) · [Current priorities](../HANDOFF.md)
+
+[Mac v1 execution plan](execution-plan.md) · [First hands-on workflow](product.md) · [Architecture comparison](architecture-options.md)
+
+Each row names a part of the intended experience. The last column lists unfinished decisions.
+
+| Area | What the owner can do or wants to explore | Still to decide |
+| --- | --- | --- |
+| Universe and Canvas | Same tools, distinct purposes. No Canvas → Universe conversion | Safeguards for Universe material |
+| Start and return | Use the T3-style left sidebar, context chips, Settings and command palette alongside the full movable canvas | First launch, Home, resume, Back vs Up |
+| Find material | Browse or use the command palette, expand shared locations, find labeled drafts and preview before navigating or pulling | — |
+| Research (future release) | Compare tabs side by side, stay signed in, revisit history and bookmarks | Browser session boundaries |
+| Capture | Place whole text boxes with basic formatting and URLs, drag images from external browsers, import local files | Local video scope, missing media |
+| Arrange | Pan and zoom through a growing workspace, move, resize, crop images per placement, group, lock, tidy selected items | Sections, overlap, handles, keyboard behavior |
+| Give meaning | Connect ordinary elements, optionally explain why | Editing shared relationships and explanations |
+| Reuse | Explore paths, pull or push selected material from Canvas to Universe, share until versions diverge | Handling a changed source during placement |
+| Review | Bundle changes, revise an open request in place, compare both edits with the original, send combined wording back for approval and update pending destinations only. Block dependent requests after rejection and flag them after revisions (Q119–121). Undo accepted wording as a local draft (Q124) | — |
+| Explore | Fork one workspace from current work or a commit, retain links and integrate via Push or Pull | Comparison and side-by-side work |
+| Storage | Reference web images, store local imports, use Keep offline and move the app-managed library | Media cleanup |
+| Preserve | Autosave, per-workspace session undo and redo, per-workspace bins, commits with selective Pull and daily backups after changes, manual backups and inspection before switching libraries | Unavailable drives and export |
+| Extend later | Templates, rules, calculations, device sync, optional agents | Boundaries and timing |

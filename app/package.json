@@ -1,0 +1,56 @@
+{
+  "name": "ll3nn",
+  "version": "0.1.0",
+  "description": "Private offline spatial memory for macOS",
+  "main": ".vite/build/main.cjs",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "start": "electron-forge start",
+    "typecheck": "tsc --noEmit",
+    "cli": "tsx src/cli.ts",
+    "package": "electron-forge package"
+  },
+  "keywords": [],
+  "author": "ll3nn",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "productName": "ll3nn",
+  "allowScripts": {
+    "better-sqlite3": true,
+    "electron": true,
+    "esbuild": true,
+    "@electron/rebuild": true
+  },
+  "private": true,
+  "dependencies": {
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-underline": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "better-sqlite3": "13.2.0",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "8.1.2",
+    "@electron-forge/maker-zip": "8.1.2",
+    "@electron-forge/plugin-auto-unpack-natives": "8.1.2",
+    "@electron-forge/plugin-vite": "8.1.2",
+    "@testing-library/react": "16.3.3",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "jsdom": "31.3.0",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

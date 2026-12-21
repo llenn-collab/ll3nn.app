@@ -1,0 +1,133 @@
+---
+type: product
+layer: brief
+access_tier: private
+---
+
+# ll3nn — Product decisions in progress
+
+## Purpose and boundaries · Q1–7
+
+ll3nn lets the owner capture, arrange and connect thoughts without imposing a way to express or organize them.
+
+One person uses a private, lifelong spatial memory to develop ideas, find relationships and improve judgment. The owner wants a beautiful place to spend time. Research, browsing, writing, calculations, planning and project work should grow from reusable capabilities. No publishing, collaboration, commercial audience or proactive intelligence in current scope. Essential work functions offline. Online access includes automatic YouTube thumbnails, requested web image previews, manual refresh and Keep offline retrieval. No broader permission to send data is implied.
+
+## Confirmed behaviors and limits
+
+- **Q8–11, 35–36.** Ordinary content can be manipulated before conversion. Text supports editing, moving, resizing its box, grouping, locking, bold, italic, underline and strikethrough. Use one typeface as the working preference. Avoid font and size menus by default. Type scale remains open. Text wraps at its own box width. A neighbor moving should not reflow it.
+- **Q10–11.** Text, images and hyperlinks are in scope. Video links matter. Local video import is undecided and expected to be rare. No required explanation, title or category for capture. Pen and Pencil input and frames are outside current consideration. Preserve authored placement on an infinite two-dimensional canvas. Proximity implies no relationship. Tidy only a deliberate selection. Group bounds expand with a resized image. Connections follow moved endpoints. Locking prevents accidental movement. Define section behavior separately.
+- **Q45–51.** Borrow ordinary material without conversion. Connecting things is a separate action available to ordinary text without defining the reason. An optional explanation belongs to the connection. Explicit conversion immediately marks a whole text box, photo or hyperlink without asking for details. A one-word box qualifies. Q115 clarifies that no text range inside a box has independent identity. No automatic canvas comes with conversion.
+- **Q12–13, 17–25, 29–31, 38, 41–42.** A canvas can start independently and remain independent wherever it is used. Opening or linking creates no automatic child. New working space should be empty. Entering through a word was preferred over zooming into it. The later Q38 correction reopens whether an object has a canvas at all. Do not infer automatic canvas creation. See workspace recovery below. Cleanup of data after its last retained use remains open.
+- **Q34.** Support automatic saving, undo/redo and deliberate commits separately. Q122–124 clarify recovery.
+- **Q122 A, Q123 B, Q124 A.** ⌘Z acts in the active workspace. Changing workspaces preserves each undo history within the session. Quitting clears ordinary undo history while autosaved work persists. Undoing acceptance of revised wording restores the previous wording as a local draft in the recipient. Other workspaces keep their versions.
+
+## Desktop experience · owner, 2026-12-21
+
+Use the supplied T3 Code Design Kit for UI and interaction fidelity, including the left sidebar, inline context chips and Settings. Keep the remaining canvas fully usable for free placement and movement in both workspace types. This direction preserves the agreed capabilities and release deferrals.
+
+## Proposals being tested
+
+- **Q27–28, 32, 39–40, 43–44.** Reuse selected content in context. A photograph from Mother can appear in Family and a text box from Mother in Childhood. They are separate pieces. Editing one has no implied effect on the other. Q56 supersedes source-only review. Retain the original version and require review and acceptance before applying an update across uses in any direction. Keeping a separate alternative remains open. The earlier question about targeting a whole branch is deferred.
+- **Q20, 26, 33.** Past, present and future memory could be related subjects. The owner wants to fork from a chosen state to explore a different interpretation, like branching a conversation. Q85–87 below settle workspace forks.
+- **Q16.** Explore reusable arrangements, user-defined structures such as a hypothesis with evidence, and reusable rules. No commitment to visual programming. Executable node workflows are outside version one.
+- **Later.** Compare Mac and iPhone edits before combining where useful. Investigate Git-inspired issues, worktrees, review and history by purpose. Optional AI may eventually operate through the core. No agent is needed to use ll3nn.
+
+## Questions held for later
+
+Object design is paused. Possible additions include personal definitions, details, reuse and notes. Viewing all relationships is a separate feature. Repeated words remain unresolved. Also revisit multiple canvases for one subject, source deletion and abandoned drafts. Resolve how the owner finds unplaced work. Clarify media cleanup after the last retained use. No old vocabulary or platform assumption settles these decisions.
+
+## First experience · Q52–55
+
+Target the Mac first. Judge functionality with any suitable material. The owner declined to define readiness through a feature checklist because that approach previously led to repeated refinement before use. No first-build feature set was approved.
+
+Stop refining a working action once correctness, persistence and applicable undo are verified. Address data risks and blocking defects. Use firsthand experience to determine the detailed user flows, sitemap and further refinements.
+
+### First hands-on workflow · Q105
+
+Create a Universe, capture material, pull a selection into a Canvas, arrange and edit it locally, push changes for review, accept and reopen both workspaces with relationships intact. This validates one complete journey. On 2026-12-21 the owner ended advance questioning and delegated remaining gaps to engineering judgment. Use the [execution plan](execution-plan.md) for build order and refine through use.
+
+### Scale and text editing · Q112–113
+
+A single Canvas or Universe may accumulate material for years. Avoid a fixed product limit on element count. Actual capacity depends on available resources. Start with the basic text controls in Q8–11 and Q35–36 above. Full document editing is outside this starting scope.
+
+### Text box identity · Q115–116
+
+Borrow, connect, convert and review the entire text box. A search can match words and an edit can format selected characters. Neither makes those characters a separate element. Line breaks and rearranging text inside the box never change what an origin link targets.
+
+## Finding material · Q106, Q109–111
+
+Browse a particular Universe or Canvas when the source is known. When only the words are familiar, use the command palette to search across the local library, including text within a workspace. Finding a match does not place it. Selecting a result previews its surrounding context. The owner can navigate to its location or pull it into the current workspace.
+
+Show one expandable result for each shared revision, with each location individually accessible. Identical wording in independently owned items does not combine them. Search both shared text and changed local drafts. Show a matching draft as a separate result labeled with its workspace, even before it is proposed or accepted.
+
+## Workspaces and reuse · Q57–75
+
+A widely linked concept can occupy too much of the working area. Let the owner choose which connection path to follow. Exploration leaves the working area unchanged. Place only explicitly chosen elements and connections. Removing a borrowed connection leaves it intact elsewhere. Removal in another workspace requires an explicit proposal and acceptance there (Q62).
+
+Both locations share workflows and capabilities. A Universe holds material about a subject. A Canvas supports a particular undertaking. One video Canvas can draw from the Pokémon Universe, other Universes and other Canvases. A Canvas cannot become a Universe in place. The owner wants to reorganize useful discoveries deliberately. No hierarchy or exclusive ownership follows from this example.
+
+Edits autosave in the workspace where they occur. Only an explicit action proposes an update elsewhere. Every update across uses requires review and acceptance, preserving the original (Q56, Q60).
+
+A Universe can pull selected material from a Canvas. The owner can also start in the Canvas and push material to a Universe. Retain the origin link while arranging the material for its new purpose (Q61). For first placement, confirming a pull completes acceptance. A push waits for approval in the receiving Universe (Q65).
+
+Several Universes can share one item. For updates, choose any subset of destinations and require a proposal. Each destination accepts or rejects independently. Unselected destinations remain untouched (Q63).
+
+Once versions diverge, each Universe owns its version. Different versions cease to be one shared item (Q64). Removing the original placement in a Canvas leaves the discovery, its history and recorded origin intact in every receiving Universe. The owner places greater importance on preserving Universe material (Q66).
+
+When adopting a local draft of shared content, require a choice. Propose the change to selected sharing locations (Q74), or break shared ownership and keep an independent version. Autosaving does neither. Each destination still controls acceptance. After separation, send later developments by a normal push and await acceptance (Q67–68).
+
+When some destinations decline a proposed shared update, the proposer and accepting Universes continue sharing the revision. A declining Universe keeps its previous version independently (Q70).
+
+## Workspace recovery · Q69, Q71–72, Q96–98
+
+Each Universe and each Canvas has its own recycle bin. Keep deleted material recoverable without a time limit. Deleting from that bin ends recovery through that bin only. Other workspaces retain their material. Historical commits that included the item retain its content, including stored photographs. Web references retain their URLs and available source information (Q93).
+
+All Universes and Canvases live in one local library with independent ownership. Back up the entire library at one consistent point in time, including stored images, commits, forks, drafts, pending proposals and recycle bins. Preserve web references as links and exclude disposable previews.
+
+### Library location, backup and restore · Q99–104
+
+Start with an app-managed local library. The owner can move it later.
+
+The owner chooses the backup folder, which can be on an external drive. Back up automatically once a day when work has changed. Allow a manual backup at any time. Keep the latest five automatic backups and retain manual backups until explicitly deleted. When space runs out, automatically delete the oldest automatic backups first.
+
+Restore into a separate library for inspection. Keep the current library intact and switch only if the owner confirms. Selective recovery from backup remains undecided.
+
+## Common operations · Q73–78
+
+Push proposes new content, revisions, adding or removing connections, or removing content. Choose one destination, several or all shared owners through Push. Each selected destination reviews independently. Each submission captures a fixed revision. Local edits stay local. Explicitly pushing an update to an open request revises that same request. Acceptance applies the requested action there. Omitted destinations receive no proposal and retain their content. Omitted owners continue sharing the previous version with each other. A declining owner instead keeps an independent version.
+
+Confirming Pull applies the same placement operation as accepting a Push of new material. The receiving owner has already approved the selection, so Pull creates no pending request.
+
+## Reviewing and recovering work · Q79–81, Q117
+
+If the destination independently edits the target after a Push, require comparison against the proposed revision before acceptance. For conflicting text edits, show the common original, the submitted version and the destination’s current version. Allow either version or manually combined wording. Review applies to the whole box.
+
+**Combined wording · Q118.** Confirming a combined version applies it at the reviewing destination and sends that version back to the originating workspace as a proposal. The sender keeps its wording until it explicitly accepts.
+
+A commit preserves the entire workspace arrangement, including element positions, connections and content versions. Pull can retrieve selected material from a commit without reverting unrelated work.
+
+## Bundles and dependent proposals · Q82–84, Q119–121
+
+A Push can group changes into one decision per destination. Accept the entire bundle or reject it together. Updating a pending bundle keeps the same request. A separate proposal B can depend on A. B is reviewable immediately. Each destination must accept A before it can accept B there.
+
+- **Q119 B.** If a destination rejects A, B stays visible, pending and blocked there until corrected or withdrawn.
+- **Q120 B.** If A changes before acceptance, flag B for review against the revised A. Accepting the revised A does not clear the need to review B.
+- **Q121 A.** Explicitly updating a Push revises only pending requests. A destination that already accepted keeps the accepted revision. Select it in a new Push to propose the change there.
+
+## Forking a workspace · Q85–87
+
+Fork a Universe or Canvas from its current state, including work since the last commit, or from a historical commit. Preserve the starting state automatically. Forking a historical state leaves today’s original intact.
+
+Only the chosen workspace forks. Its links remain visible and usable and lead to the existing Universes and Canvases. Edits within the fork stay separate. Push selected developments back for review or Pull them from the original workspace while browsing the fork. The fork remains available for further work. No separate Merge action is needed.
+
+## Images · Q88–95
+
+For stored images, preserve original quality and reuse identical image data across workspaces, commits and forks while any retained use needs it. Crops and displayed sizes are local to each placement. Changing either leaves the image and sharing intact and creates no proposal. Local files always become independent stored images. Browser images default to references with a URL and available source information.
+
+Drag an image from Safari or another external Mac browser into a Canvas or Universe without manually downloading it first. Also accept local file drops and imports.
+
+**Future release · Q108, Q114.** Defer the built-in browser and site evaluation. The desired research browser supports tabs, persistent logins, history, bookmarks and side-by-side browsing (Q108).
+
+Limit temporary previews and evict older entries as needed. Show storage used by originals, media retained only by history, disposable previews and other data. Distinguish bytes retained by commits from temporary previews. Reference-only commits preserve the link and available source information. Their previews depend on cache or source availability. Keep offline imports the available image through the local storage path. Offer this when only image data is available. Future commits preserve stored content. Earlier commits remain unchanged.
+
+[Related topics](feature-map.md)

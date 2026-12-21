@@ -2,7 +2,7 @@
 
 ## Inputs
 
-- Working — `../HANDOFF.md` and `feature-map.md`, then one topic below.
+- Working — [handoff](../HANDOFF.md), [current state](../docs/current-state.md), and feature-map.md, then one topic below.
 - Reference — `../KNOWLEDGE.md` and, for a new topic, `../_templates/note.md`.
 
 ## Process
@@ -11,7 +11,8 @@ Choose the home for the change. Open another topic only to reconcile a dependenc
 
 | Question | Working input and output |
 | --- | --- |
-| What should we build next? | [Execution plan](execution-plan.md) |
+| What should we improve after v0.1.0? | [Upgrade plan](upgrade-plan.md) |
+| What was the original build plan? | [Execution plan](execution-plan.md) |
 | What did the owner agree to? | [Product](product.md) |
 | What happens during use? | [Design](design.md) |
 | What must be preserved or tested? | [Architecture](architecture.md) |

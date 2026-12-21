@@ -8,20 +8,20 @@ access_tier: private
 
 [Decisions](product.md) · [Walkthroughs](design.md) · [Engineering checks](architecture.md) · [Terms](glossary.md) · [Current priorities](../HANDOFF.md)
 
-[Mac v1 execution plan](execution-plan.md) · [First hands-on workflow](product.md) · [Architecture comparison](architecture-options.md)
+[Mac upgrade plan](upgrade-plan.md) · [Mac v1 execution plan](execution-plan.md) · [First hands-on workflow](product.md) · [Architecture comparison](architecture-options.md)
 
-Each row names a part of the intended experience. The last column lists unfinished decisions.
+Each row records intended scope and historical open decisions. For actual implementation and remaining verification, use [current release status](../docs/current-state.md). A proposal in this map is not evidence that a capability has shipped.
 
 | Area | What the owner can do or wants to explore | Still to decide |
 | --- | --- | --- |
-| Universe and Canvas | Same tools, distinct purposes. No Canvas → Universe conversion | Safeguards for Universe material |
-| Start and return | Use the T3-style left sidebar, context chips, Settings and command palette alongside the full movable canvas | First launch, Home, resume, Back vs Up |
+| Universe and Canvas | Same tools, distinct purposes. No Canvas → Universe conversion | Recoverable workspace Trash implemented (A); permanent erasure remains open |
+| Start and return | Use the T3-style left sidebar, context chips, Settings and command palette alongside the full movable canvas | Resume, Back/Forward, pins and recent work implemented (C); Home and organizational Up remain open |
 | Find material | Browse or use the command palette, expand shared locations, find labeled drafts and preview before navigating or pulling | — |
 | Research (future release) | Compare tabs side by side, stay signed in, revisit history and bookmarks | Browser session boundaries |
-| Capture | Place whole text boxes with basic formatting and URLs, drag images from external browsers, import local files | Local video scope, missing media |
+| Capture | Place whole text boxes with basic formatting and URLs, drag images from external browsers, import local files | Local video deferred; checksum-verified missing-original repair implemented (C) |
 | Arrange | Pan and zoom through a growing workspace, move, resize, crop images per placement, group, lock, tidy selected items | Sections, overlap, handles, keyboard behavior |
 | Give meaning | Connect ordinary elements, optionally explain why | Editing shared relationships and explanations |
-| Reuse | Explore paths, pull or push selected material from Canvas to Universe, share until versions diverge | Handling a changed source during placement |
+| Reuse | Explore paths, pull or push selected material from Canvas to Universe, share until versions diverge | Changed-source revision check implemented; placement ghost outstanding |
 | Review | Bundle changes, revise an open request in place, compare both edits with the original, send combined wording back for approval and update pending destinations only. Block dependent requests after rejection and flag them after revisions (Q119–121). Undo accepted wording as a local draft (Q124) | — |
 | Explore | Fork one workspace from current work or a commit, retain links and integrate via Push or Pull | Comparison and side-by-side work |
 | Storage | Reference web images, store local imports, use Keep offline and move the app-managed library | Media cleanup |

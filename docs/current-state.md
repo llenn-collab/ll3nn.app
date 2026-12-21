@@ -1,0 +1,38 @@
+# Current implementation and verification status
+
+**As of 2026-12-21 — v0.3.0 release candidate, schema 3.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
+
+## Canonical location and safety
+
+- Repository: `~/Documents/ll3nn`, main. App: `ll3nn.app`. Source: `app/`.
+- Working library: `data/ll3nn-library.sqlite`; local backups: `data/backups/`. Both are ignored in Git. Do not use them for fixtures or publish them.
+- Electron uses its normal macOS application-support locator to open the working library. Keep that directory; it is not a stale development folder.
+- Data recovery during consolidation preserved all 18 workspaces and all original tables of the supplied database, including the owner-authored ll3nn Canvas. Prior databases are retained separately, not merged.
+- The signed v0.3.0 package is the sole runnable app. Older binaries are retired; Git retains their source revisions. For rollback rebuild the intended revision and use a compatible **separate** backup, not a schema downgrade or overwrite.
+- The T3 kit remains local at [its original relative reference path](../upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md). The exact original design checkout and handoff ZIPs are preserved inside `private/archive/original-design-and-handoffs.tar.gz`; historical test-run files and fixtures are in `private/archive/historical-build-test-fixtures.tar.gz`. Both were verified entry by entry before retiring the expanded folders. They are private, not development inputs. The [visual report](../app/out/upgrade-evidence/visual-report.html) retains actual packaged renderer comparisons.
+
+## Delivered versus still open
+
+| Area | Present in v0.3.0 | Verification or scope remaining |
+| --- | --- | --- |
+| Local architecture | Electron 45.8.2, React 19.3.1, TypeScript, Tiptap 3.35.3, better-sqlite3 13.2.0, SQLite schema 3; typed IPC, local CLI/core | Development-only tar advisory unresolved; do not extract untrusted archives using vulnerable tooling |
+| A: workspace recovery | Recoverable Universe/Canvas Trash, restore, Undo notification, paused reviews, stale token guard, MRU fallback | Exhaustive last-workspace UI/relaunch matrix not certified; no permanent workspace erasure |
+| B: design | T3-derived sidebar, settings, palette, chips, review comparison, canvas styling, adjustable type and grid, reduced motion | Matched dark/light captures at 1280×800 and 900×650; no pixel-parity or full VoiceOver certification |
+| C1: reliability | Atomic capture batches, idempotent request receipts, session binding, revision compare-and-set, pending-save protection | End-to-end injected save/drop failure during typing and mid-import navigation remains |
+| C2: navigation | Persistent camera, fit, origin, center-preserving zoom, back/forward, pin/recent | Exhaustive viewport and interaction matrix remains |
+| C3: editing | Rich text, groups, locks, marquee, nudge, alignment/distribution, edge anchors and editable explanations | Horizontal group resizing is intentional; mixed-media low/high zoom matrix remains |
+| C4: find and reuse | Paged and filtered search, draft/shared grouping, preview, Pull with revision check | Real placement ghost absent; full results still materialized by IPC |
+| C5: review | Explicit frozen Push, per-destination review, dependency blockers, conflict choices, combined wording, local undo | Bundle preview and all review corner cases need broader interactive coverage |
+| C6: media | Browser references, offline originals, SHA-256 dedup/repair, independent crops, previews | Full C native Finder/Safari/Chrome repeat outstanding; orphan removal deferred |
+| C7: backup | Daily changed-only backups, manual retention, restore inspection and return route | Automated restore diff, full disk/interrupted move drills outstanding |
+| C8: scale | Cached search corpus/counts, measured heights and edge culling; 2,500/10,000 core fixtures profiled | 10k renderer stress, same-machine baseline renderer comparison and profiling remain |
+| C9: release | Clean install, typecheck, 31/31 tests in 15 suites, ARM64 package and signature checked, offline packaged journey, separate restoration | Installer replacement cycle not yet exercised; no full C certification |
+| D: later | No implementation in this release | Portability, complex workspaces, richer references, templates/rules; browser, sync and optional agents remain deferred |
+
+## Documentation provenance
+
+- Owner decisions through Q124 are in [product](../bundle/product.md), [knowledge](../KNOWLEDGE.md), [glossary](../bundle/glossary.md), [experience map](../bundle/design.md) and [architecture](../bundle/architecture.md).
+- The [original plan](../bundle/execution-plan.md) and [upgrade plan](../bundle/upgrade-plan.md) record intended acceptance gates. Their historical checklists are not the current test log.
+- The [earlier interview sketch](experience.md) is preserved as history, not current requirements. The original supplied source and archive preserve earlier wording.
+- Exact upstream T3 specimens and source are not rewritten to fit ll3nn. They govern design review.
+- Update this document and [handoff](../HANDOFF.md) when implementation status changes, and record evidence in the execution ledger. Keep owner-approved decisions distinct from implementation choices and untested assumptions.

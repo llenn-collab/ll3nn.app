@@ -1,0 +1,24 @@
+# Local libraries, backups, archives and runtime/build products — never publish.
+/private/
+/data/
+/upgrade-handoff/
+/ll3nn.app/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.sqlite.*
+*.db
+*.db-*
+*.app/
+*.zip
+*.dmg
+.DS_Store
+node_modules/
+.vite/
+out/
+coverage/
+.env
+.env.*
+
+/.install-*/

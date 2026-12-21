@@ -9,21 +9,23 @@ export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}
  const [proposals,setProposals]=useState(()=>window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}))
  const [review,setReview]=useState<ProposalReview|null>(null)
  const [choices,setChoices]=useState<Resolutions>({})
- const [message,setMessage]=useState('')
+ const [message,setMessage]=useState(''),[ack,setAck]=useState(false)
  const name=(id:string)=>workspaces.find(w=>w.id===id)?.name??'Missing workspace'
  const shown=proposals.filter(p=>direction==='incoming'?p.toWorkspaceId===workspaceId:p.fromWorkspaceId===workspaceId)
- const load=(id:string)=>{try{setReview(window.ll3nn.execute({type:'review',id}));setChoices({});setMessage('')}catch(e){setMessage(String(e))}}
+ const load=(id:string)=>{try{setReview(window.ll3nn.execute({type:'review',id}));setChoices({});setMessage('');setAck(false)}catch(e){setMessage(String(e))}}
  const update=()=>{setProposals(window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}));onResolved()}
  const decide=(mode:'accept'|'reject')=>{
   if(!review)return
   try{
-   const cmd=mode==='accept'?{type:'accept' as const,id:review.proposal.id,token:review.token,choices}:{type:'reject' as const,id:review.proposal.id,token:review.token}
+   const cmd=mode==='accept'?{type:'accept' as const,id:review.proposal.id,token:review.token,choices,acknowledgeDependencies:ack}:{type:'reject' as const,id:review.proposal.id,token:review.token}
    window.ll3nn.execute(cmd);update();load(review.proposal.id)
   }catch(e){setMessage(e instanceof Error?e.message:String(e))}
  }
  const choose=(id:string,choice:Resolution)=>setChoices(old=>({...old,[id]:choice}))
  const preview=(label:string,doc:Document|null,variant='')=><div className={'review-card '+variant}><small>{label}</small>{doc?<DocumentView content={doc} workspaces={workspaces} onPreview={()=>{}}/>:<p className="muted">No placement</p>}</div>
  const actionable=review?.proposal.status==='pending'&&direction==='incoming'
+ const outgoing=review?.proposal.status==='pending'&&direction==='outgoing'
+ const outgoingAction=(all:boolean,withdraw=false)=>{if(!review)return;try{const p=review.proposal;if(withdraw)window.ll3nn.execute({type:'withdraw',id:p.id});else window.ll3nn.execute({type:'updatePush',ids:all?proposals.filter(x=>x.fromWorkspaceId===workspaceId&&x.status==='pending'&&JSON.stringify(x.changes.map(c=>[c.operation,c.source.id]).sort())===JSON.stringify(p.changes.map(c=>[c.operation,c.source.id]).sort())).map(x=>x.id):[p.id]});update();load(p.id)}catch(e){setMessage(String(e))}}
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><section className="review-dialog" role="dialog" aria-modal="true" aria-label="Reviews">
   <header className="modal-header"><strong>Reviews</strong><button className="icon-button" aria-label="Close reviews" onClick={onClose}><Icon name="x"/></button></header>
   <div className="reuse-body">
@@ -34,7 +36,7 @@ export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}
    <main className="reuse-main review-main">
     {review?<><div className="review-heading"><div><h2>{name(review.proposal.fromWorkspaceId)} → {name(review.proposal.toWorkspaceId)}</h2><small>Revision {review.proposal.version} · {review.proposal.status}</small></div><button className="secondary-button" onClick={()=>load(review.proposal.id)}>Refresh review</button></div>
     {review.blocked.length>0&&<div role="alert" className="warning">{review.blocked.join(' · ')}</div>}
-    {review.dependencyChanged&&<div className="warning">A prerequisite changed. Compare this request against the revised prerequisite.</div>}
+    {review.dependencyChanged&&<div className="warning">A prerequisite changed. Compare this request against the revised prerequisite. {actionable&&<label className="check-row"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/> I have reviewed the revised prerequisite</label>}</div>}
     {review.changes.map(c=><section className="review-change" key={c.id}><h3>{c.label}</h3>
       {(c.sourceChanged||c.targetChanged)&&<div className="warning">{c.sourceChanged?'The sender changed after submission. Only the fixed submitted version is reviewed. ':''}{c.targetChanged?'The destination changed. Compare the current version with the submission.':''}</div>}
       <div className="review-comparison">{preview('Common original',c.original)}{preview('Submitted',c.submitted,'submitted')}{preview('Current destination',c.current,'current')}</div>
@@ -44,6 +46,6 @@ export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}
     {message&&<div className="warning" role="alert">{message}</div>}
    </main>
   </div>
-  <footer className="dialog-footer"><button className="secondary-button" onClick={onClose}>Close</button>{actionable&&review&&<><button className="secondary-button" onClick={()=>decide('reject')}>Reject</button><button className="primary-button" disabled={review.blocked.length>0||review.changes.some(c=>c.conflict&&!choices[c.id])} onClick={()=>decide('accept')}>Accept reviewed revision</button></>}</footer>
+  <footer className="dialog-footer"><button className="secondary-button" onClick={onClose}>Close</button>{outgoing&&review&&<><button className="secondary-button" onClick={()=>outgoingAction(false,true)}>Withdraw</button><button className="secondary-button" onClick={()=>outgoingAction(false)}>Update this pending request</button><button className="primary-button" onClick={()=>outgoingAction(true)}>Update matching pending requests</button></>}{actionable&&review&&<><button className="secondary-button" onClick={()=>decide('reject')}>Reject</button><button className="primary-button" disabled={review.blocked.length>0||review.dependencyChanged&&!ack||review.changes.some(c=>c.conflict&&!choices[c.id])} onClick={()=>decide('accept')}>Accept reviewed revision</button></>}</footer>
  </section></div>
 }

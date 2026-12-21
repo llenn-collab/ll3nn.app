@@ -1,6 +1,7 @@
-import type { Library } from './library'
+import type {SearchResult} from './search'
+import type { Library,Commit } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
-import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView } from './types'
+import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection } from './types'
 export type Theme='system'|'light'|'dark'
 export type Command =
   | {type:'list'}
@@ -15,21 +16,48 @@ export type Command =
   | {type:'push';sourceIds:string[];destinations:string[];options?:PushOptions}
   | {type:'proposals';workspaceId:string;direction?:'incoming'|'outgoing'|'all'}
   | {type:'review';id:string}
-  | {type:'accept';id:string;token:string;choices?:Resolutions}
+  | {type:'accept';id:string;token:string;choices?:Resolutions;acknowledgeDependencies?:boolean}
   | {type:'reject';id:string;token:string}
+  | {type:'search';query:string}
+  | {type:'flags';ids:string[];patch:{locked?:boolean;converted?:boolean;groupId?:string|null}}
+  | {type:'group'|'tidy'|'breakSharing';ids:string[]}
+  | {type:'connect';fromId:string;toId:string;explanation?:string}
+  | {type:'removeConnection';id:string}
+  | {type:'removedConnections';id:string}
+  | {type:'trash'|'restoreBin';ids:string[]}
+  | {type:'bin';id:string}|{type:'clearBin';id:string}|{type:'listCommits';id:string}
+  | {type:'commit';id:string;label:string}
+  | {type:'readCommit';id:string}
+  | {type:'pullFromCommit';commitId:string;placementId:string;destination:string;geometry:Geometry}
+  | {type:'fork';id:string;name:string;commitId?:string}
+  | {type:'updatePush';ids:string[]}
+  | {type:'withdraw';id:string}
+  | {type:'addReference';workspaceId:string;geometry:Geometry;url:string;kind:'image'|'link'}
+  | {type:'importImage';workspaceId:string;geometry:Geometry;bytes:Uint8Array;mime:string}
+  | {type:'media';hash:string}
+  | {type:'crop';id:string;crop:Crop|null}
+  | {type:'storage'}
   | {type:'getPreferences'}
   | {type:'theme';value:Theme}
   | {type:'activeWorkspace';id:string}
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
   C extends {type:'list'}?Workspace[]:
-  C extends {type:'read'}?WorkspaceView:
-  C extends {type:'create'|'rename'}?Workspace:
-  C extends {type:'add'|'edit'|'arrange'|'pull'}?Placement:
-  C extends {type:'push'|'proposals'}?Proposal[]:
+  C extends {type:'read'|'readCommit'}?WorkspaceView:
+  C extends {type:'create'|'rename'|'fork'}?Workspace:
+  C extends {type:'add'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'}?Placement:
+  C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
-  C extends {type:'accept'|'reject'}?Proposal:
-  C extends {type:'undo'|'redo'}?boolean:
+  C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
+  C extends {type:'search'}?SearchResult[]:
+  C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'}?Placement[]:
+  C extends {type:'connect'}?Connection:
+  C extends {type:'removedConnections'}?Connection[]:
+  C extends {type:'commit'}?Commit:
+  C extends {type:'listCommits'}?Commit[]:
+  C extends {type:'media'}?string|null:
+  C extends {type:'storage'}?ReturnType<Library['storage']>:
+  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
   C extends {type:'theme'}?Theme:
   C extends {type:'activeWorkspace'}?string:never
@@ -50,8 +78,32 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'push': value=l.push(command.sourceIds,command.destinations,command.options);break
     case 'proposals': value=l.listProposals(command.workspaceId,command.direction);break
     case 'review': value=l.review(command.id);break
-    case 'accept': value=l.accept(command.id,command.token,command.choices);break
+    case 'accept': value=l.accept(command.id,command.token,command.choices,command.acknowledgeDependencies);break
     case 'reject': value=l.reject(command.id,command.token);break
+    case 'search': value=l.search(command.query);break
+    case 'flags': value=l.flags(command.ids,command.patch);break
+    case 'group': value=l.group(command.ids);break
+    case 'tidy': value=l.tidy(command.ids);break
+    case 'breakSharing': value=l.breakSharing(command.ids);break
+    case 'connect': value=l.connect(command.fromId,command.toId,command.explanation);break
+    case 'removedConnections': value=l.removedConnections(command.id);break
+    case 'removeConnection': value=l.removeConnection(command.id);break
+    case 'trash': value=l.trash(command.ids);break
+    case 'restoreBin': value=l.restoreBin(command.ids);break
+    case 'bin': value=l.bin(command.id);break
+    case 'clearBin': value=l.clearBin(command.id);break
+    case 'commit': value=l.commitWorkspace(command.id,command.label);break
+    case 'listCommits': value=l.listCommits(command.id);break
+    case 'readCommit': value=l.readCommit(command.id);break
+    case 'pullFromCommit': value=l.pullFromCommit(command.commitId,command.placementId,command.destination,command.geometry);break
+    case 'fork': value=l.forkWorkspace(command.id,command.name,command.commitId);break
+    case 'updatePush': value=l.updatePush(command.ids);break
+    case 'withdraw': value=l.withdraw(command.id);break
+    case 'addReference': value=l.addReference(command.workspaceId,command.geometry,command.url,command.kind);break
+    case 'importImage': value=l.importImage(command.workspaceId,command.geometry,Buffer.from(command.bytes),command.mime);break
+    case 'media': {const m=l.media(command.hash);value=m?'data:'+m.mime+';base64,'+m.bytes.toString('base64'):null;break}
+    case 'crop': value=l.crop(command.id,command.crop);break
+    case 'storage': value=l.storage();break
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break
     case 'activeWorkspace': l.workspace(command.id);value=l.setSetting('activeWorkspace',command.id);break

@@ -1,13 +1,19 @@
-import { app,BrowserWindow,ipcMain,Menu,session,dialog,nativeTheme } from 'electron'
-import { join,resolve } from 'node:path'
-import { openLibrary,type Library } from './core/library'
+import { app,BrowserWindow,ipcMain,Menu,session,dialog,nativeTheme,shell } from 'electron'
+import { join,resolve,dirname } from 'node:path'
+import { type Library } from './core/library'
+import {LibraryManager} from './core/libraryManager'
+import {PreviewCache} from './core/previewCache'
+import {webURL} from './core/media'
 import { execute,type Command } from './core/commands'
 import { textDocument } from './core/types'
-let library:Library|null=null
+let manager:LibraryManager|null=null
+const previews=new PreviewCache()
+let backupTimer:ReturnType<typeof setInterval>|undefined
 let window:BrowserWindow|null=null
 let quit=false
 const testLibrary=process.env.LL3NN_TEST_LIBRARY
-const getLibrary=()=>{if(!library)throw new Error('Library is closed');return library}
+const getManager=()=>{if(!manager)throw new Error('Library is closed');return manager}
+const getLibrary=():Library=>getManager().library
 function createWindow(){
   window=new BrowserWindow({
     title:'ll3nn',width:1200,height:800,minWidth:560,minHeight:420,show:false,
@@ -29,8 +35,8 @@ if(!app.requestSingleInstanceLock()){app.quit()}
 else{
   app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.focus()}})
   app.whenReady().then(()=>{
-    const path=testLibrary?resolve(testLibrary):join(app.getPath('userData'),'library.sqlite')
-    library=openLibrary(path)
+    manager=new LibraryManager(testLibrary?dirname(resolve(testLibrary)):app.getPath('userData'),testLibrary)
+    const library=getLibrary()
     if(!library.listWorkspaces().length){
       const u=library.createWorkspace('Universe','Psychology')
       library.createWorkspace('Canvas','Video')
@@ -50,13 +56,49 @@ else{
         event.returnValue={ok:true,value}
       }catch(e){event.returnValue={ok:false,error:e instanceof Error?e.message:String(e)}}
     })
-    ipcMain.handle('library:choose-file',()=>null)
+    const handle=(name:string,fn:(...args:any[])=>unknown)=>ipcMain.handle(name,(event,...args)=>{
+      if(!authorized(event))throw new Error('Unauthorized renderer');return fn(...args)
+    })
+    handle('library:choose-file',()=>null)
+    handle('media:preview',(url:string,youtube:boolean,refresh:boolean)=>previews.data(url,youtube===true,refresh===true))
+    handle('media:offline',async(id:string)=>{
+      const l=getLibrary(),p=l.placement(id)
+      if(p.kind!=='image'||!p.url)throw new Error('No web image reference')
+      const image=await previews.fetch(p.url)
+      if(l!==getLibrary()||l.placement(id).url!==p.url)throw new Error('Library or image changed; retry')
+      l.keepOffline(id,image.bytes,image.mime)
+    })
+    handle('media:external',(url:string)=>shell.openExternal(webURL(url)))
+    handle('recovery:status',()=>({...getManager().status(),previewBytes:previews.bytes,storage:getLibrary().storage()}))
+    handle('recovery:choose-backup',async()=>{
+      const selected=await dialog.showOpenDialog(window!,{title:'Choose backup folder',properties:['openDirectory','createDirectory']})
+      if(!selected.canceled){getManager().chooseBackup(selected.filePaths[0]);getManager().automatic()}
+      return getManager().status()
+    })
+    handle('recovery:manual',()=>getManager().manual())
+    handle('recovery:retry',()=>getManager().automatic(Date.now(),true))
+    handle('recovery:prepare-restore',async()=>{
+      const selected=await dialog.showOpenDialog(window!,{title:'Select a ll3nn SQLite backup',properties:['openFile'],filters:[{name:'SQLite library',extensions:['sqlite']}]})
+      if(selected.canceled)return null
+      return getManager().prepareRestore(selected.filePaths[0])
+    })
+    handle('recovery:inspect',(token:string)=>getManager().inspectCandidate(token))
+    handle('recovery:cancel',(token:string)=>getManager().cancelRestore(token))
+    handle('recovery:switch',(token:string)=>{const status=getManager().switchRestore(token);nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
+    handle('recovery:move',async()=>{
+      const selected=await dialog.showOpenDialog(window!,{title:'Choose new library location',properties:['openDirectory','createDirectory']})
+      if(selected.canceled)return null
+      const result=getManager().move(selected.filePaths[0]);previews.clear();return result
+    })
+    handle('media:clear-previews',()=>previews.clear())
+    backupTimer=setInterval(()=>manager?.automatic(),60000)
+    manager.automatic()
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {role:'appMenu'}, {label:'Edit',submenu:[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}, {role:'viewMenu'}, {role:'windowMenu'}
     ]))
     createWindow()
     app.on('activate',()=>{if(!window&&!quit)createWindow()})
   }).catch(e=>{dialog.showErrorBox('Unable to open ll3nn',String(e));app.quit()})
-  app.on('will-quit',()=>{quit=true;if(library){library.close();library=null}})
+  app.on('will-quit',()=>{quit=true;if(backupTimer)clearInterval(backupTimer);if(manager){manager.automatic();manager.close();manager=null}})
   app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()})
 }

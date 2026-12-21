@@ -6,6 +6,19 @@ const api={
     if(!result?.ok)throw new Error(result?.error??'Library unavailable')
     return result.value
   },
-  chooseFile:()=>ipcRenderer.invoke('library:choose-file')
+  chooseFile:()=>ipcRenderer.invoke('library:choose-file'),
+  previewMedia:(url:string,youtube:boolean,refresh=false)=>ipcRenderer.invoke('media:preview',url,youtube,refresh),
+  keepOffline:(id:string)=>ipcRenderer.invoke('media:offline',id),
+  openExternal:(url:string)=>ipcRenderer.invoke('media:external',url),
+  recoveryStatus:()=>ipcRenderer.invoke('recovery:status'),
+  chooseBackup:()=>ipcRenderer.invoke('recovery:choose-backup'),
+  manualBackup:()=>ipcRenderer.invoke('recovery:manual'),
+  retryBackup:()=>ipcRenderer.invoke('recovery:retry'),
+  prepareRestore:()=>ipcRenderer.invoke('recovery:prepare-restore'),
+  inspectRestore:(token:string)=>ipcRenderer.invoke('recovery:inspect',token),
+  cancelRestore:(token:string)=>ipcRenderer.invoke('recovery:cancel',token),
+  switchRestore:(token:string)=>ipcRenderer.invoke('recovery:switch',token),
+  moveLibrary:()=>ipcRenderer.invoke('recovery:move'),
+  clearPreviews:()=>ipcRenderer.invoke('media:clear-previews')
 }
 contextBridge.exposeInMainWorld('ll3nn',api)

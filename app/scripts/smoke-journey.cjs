@@ -56,7 +56,7 @@ async function run(){
   await c.wait('!!document.querySelector(".text-editor .context-chip")')
   await c.screenshot(out+'/chip.png')
   await c.click('.text-editor .context-chip')
-  await c.wait('!!document.querySelector("[aria-label=\"Workspace preview\"]")')
+  await c.wait("!!document.querySelector('"+'section[aria-label="Workspace preview"]'+"')")
   await c.key('Escape','Escape')
   assert.equal(await c.evaluate('window.ll3nn.execute({type:"read",id:window.ll3nn.execute({type:"list"}).find(w=>w.name==="Psychology").id}).placements.length'),1)
   console.log('PACKAGED_JOURNEY_PASS',JSON.stringify(state.map(w=>({name:w.name,placements:w.placements.map(p=>({id:p.id,position:[p.x,p.y],revisionId:p.revisionId,originId:p.originId}))}))))

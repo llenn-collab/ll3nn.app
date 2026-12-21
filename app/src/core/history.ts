@@ -9,13 +9,13 @@ export class History<T> {
     else {s.undo.push({before,after,key,at:now});if(s.undo.length>100)s.undo.shift()}
     s.redo=[]
   }
-  undo(id:string,apply:(value:T)=>void){
+  undo(id:string,apply:(value:T,previous:T)=>void){
     const s=this.stack(id),entry=s.undo.at(-1);if(!entry)return false
-    apply(entry.before);s.undo.pop();s.redo.push({...entry,key:undefined});return true
+    apply(entry.before,entry.after);s.undo.pop();s.redo.push({...entry,key:undefined});return true
   }
-  redo(id:string,apply:(value:T)=>void){
+  redo(id:string,apply:(value:T,previous:T)=>void){
     const s=this.stack(id),entry=s.redo.at(-1);if(!entry)return false
-    apply(entry.after);s.redo.pop();s.undo.push({...entry,key:undefined});return true
+    apply(entry.after,entry.before);s.redo.pop();s.undo.push({...entry,key:undefined});return true
   }
-  clear(){this.stacks.clear()}
+  clear(id?:string){if(id)this.stacks.delete(id);else this.stacks.clear()}
 }

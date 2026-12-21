@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
 import {Icon} from './Icon'
 export type PaletteItem={id:string;label:string;detail?:string;icon:string;action:()=>void}
-export function CommandPalette({items,onClose,placeholder='Search commands and workspaces…'}:{items:PaletteItem[];onClose:()=>void;placeholder?:string}){
+export function CommandPalette({items,onClose,placeholder='Search commands and workspaces…',searchItems}:{items:PaletteItem[];onClose:()=>void;placeholder?:string;searchItems?:(q:string)=>PaletteItem[]}){
  const [query,setQuery]=useState(''),[index,setIndex]=useState(0)
  const input=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null)
  useEffect(()=>{input.current?.focus()},[])
- const filtered=items.filter(item=>(item.label+' '+(item.detail??'')).toLowerCase().includes(query.toLowerCase()))
+ const filtered=[...items.filter(item=>(item.label+' '+(item.detail??'')).toLowerCase().includes(query.toLowerCase())),...(query.trim()&&searchItems?searchItems(query):[])]
  const current=Math.min(index,Math.max(0,filtered.length-1))
  useEffect(()=>{list.current?.querySelector('[data-current=true]')?.scrollIntoView({block:'nearest'})},[current])
  return <div className="overlay palette-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>

@@ -1,12 +1,15 @@
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdirSync, existsSync, copyFileSync } from 'node:fs'
+import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { schema, SCHEMA_VERSION } from './schema'
+import { schema, SCHEMA_VERSION, migration2 } from './schema'
 import { History } from './history'
+import {searchMaterial} from './search'
+import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
 import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, textDocument } from './types'
 type Row = Omit<Placement,'content'|'crop'|'locked'|'converted'|'deleted'> & {crop:string|null;locked:number;converted:number;deleted:number}
+export type Commit={id:string;workspaceId:string;label:string;createdAt:number}
 type Snapshot = {placements:Row[];connections:Connection[]}
 const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted'
 const bindings=columns.split(',').map(c=>'@'+c).join(',')
@@ -31,12 +34,15 @@ export class Library {
       this.db.pragma('busy_timeout = 5000')
       const version=Number(this.db.pragma('user_version',{simple:true}))
       if(version>SCHEMA_VERSION)throw new Error('This library needs a newer app')
-      if(version!==0&&version<SCHEMA_VERSION){
-        this.db.pragma('wal_checkpoint(TRUNCATE)')
-        if(path!==':memory:'&&existsSync(path))copyFileSync(path,path+'.pre-upgrade-'+version)
-        throw new Error('No migration available for this schema')
+      if(version!==0&&version<SCHEMA_VERSION&&path!==':memory:'){
+        const dest=path+'.pre-upgrade-'+version+'-'+randomUUID()+'.sqlite',temp=dest+'.partial'
+        try{
+          this.db.prepare('VACUUM INTO ?').run(temp)
+          const copy=new Database(temp,{readonly:true});try{if(copy.pragma('integrity_check',{simple:true})!=='ok')throw new Error('Pre-upgrade backup integrity check failed')}finally{copy.close()}
+          const fd=openSync(temp,'r');try{fsyncSync(fd)}finally{closeSync(fd)};renameSync(temp,dest)
+        }finally{if(existsSync(temp))unlinkSync(temp)}
       }
-      if(version===0)this.db.transaction(()=>this.db.exec(schema))()
+      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2)})()
       if(path!==':memory:')this.db.pragma('journal_mode = WAL')
       this.db.pragma('synchronous = FULL')
     }catch(e){this.db.close();throw e}
@@ -56,18 +62,46 @@ export class Library {
   renameWorkspace(id:string,name:string){this.workspace(id);this.db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(validName(name),id);return this.workspace(id)}
   private rows(id:string):Row[]{return this.db.prepare('SELECT * FROM placements WHERE workspaceId=? ORDER BY rowid').all(id) as Row[]}
   private snapshot(id:string):Snapshot{return {placements:this.rows(id),connections:this.db.prepare('SELECT * FROM connections WHERE workspaceId=? ORDER BY rowid').all(id) as Connection[]}}
-  private restoreSnapshot(id:string,s:Snapshot){
+  private restoreSnapshot(id:string,s:Snapshot,previous:Snapshot){
     this.db.transaction(()=>{
-      const live=new Map(this.rows(id).map(p=>[p.id,p]))
-      this.db.prepare('DELETE FROM connections WHERE workspaceId=?').run(id)
-      this.db.prepare('DELETE FROM placements WHERE workspaceId=?').run(id)
-      for(const p of s.placements){
-        const now=live.get(p.id)
-        const shared=now&&now.itemId===p.itemId&&(this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(p.itemId) as {n:number}).n>0
-        this.insertRow(shared&&now?{...p,sharedRevisionId:now.sharedRevisionId}:p)
+      const live=new Map(this.rows(id).map(p=>[p.id,p])),before=new Map(previous.placements.map(p=>[p.id,p])),after=new Map(s.placements.map(p=>[p.id,p]))
+      const prevEdges=new Map(previous.connections.map(c=>[c.id,c])),nextEdges=new Map(s.connections.map(c=>[c.id,c]))
+      for(const [key,c] of prevEdges)if(!nextEdges.has(key))this.db.prepare('DELETE FROM connections WHERE id=? AND workspaceId=?').run(key,id)
+      for(const [key,p] of before)if(!after.has(key)&&live.has(key)){
+        this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(key,key)
+        this.db.prepare('DELETE FROM placements WHERE id=? AND workspaceId=?').run(key,id)
       }
-      for(const c of s.connections)this.db.prepare('INSERT INTO connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c)
+      for(const [key,p] of after){
+        const now=live.get(key),expected=before.get(key)
+        if(!now){this.insertRow(p);continue}
+        if(!expected)continue
+        const changed=(k:keyof Row)=>JSON.stringify(p[k])!==JSON.stringify(expected[k])
+        const next={...now}
+        for(const k of columns.split(',') as (keyof Row)[])if(changed(k))(next as Record<string,unknown>)[k]=p[k]
+        // Cross-workspace decisions are durable. An older undo may change wording,
+        // but may not revert ownership or a subsequently accepted shared revision.
+        if(now.itemId!==expected.itemId){
+          next.itemId=now.itemId
+          if(changed('revisionId'))next.revisionId=this.revision(now.itemId,this.revisionContent(p.revisionId))
+          else next.revisionId=now.revisionId
+          next.sharedRevisionId=now.sharedRevisionId
+        }else if(now.sharedRevisionId!==expected.sharedRevisionId)next.sharedRevisionId=now.sharedRevisionId
+        const assignments=columns.split(',').filter(k=>k!=='id').map(k=>k+'=@'+k).join(',')
+        this.db.prepare('UPDATE placements SET '+assignments+' WHERE id=@id').run(next)
+      }
+      for(const [key,c] of nextEdges){
+        const old=prevEdges.get(key)
+        if(old&&JSON.stringify(old)===JSON.stringify(c))continue
+        if(this.maybeRow(c.fromId,true)&&this.maybeRow(c.toId,true))this.db.prepare('INSERT OR REPLACE INTO connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c)
+      }
     })()
+  }
+  private record(id:string,before:Snapshot,after:Snapshot,key?:string){
+    const delta=<T extends {id:string}>(a:T[],b:T[])=>{
+      const other=new Map(b.map(p=>[p.id,JSON.stringify(p)]))
+      return a.filter(p=>JSON.stringify(p)!==other.get(p.id))
+    }
+    this.history.record(id,{placements:delta(before.placements,after.placements),connections:delta(before.connections,after.connections)},{placements:delta(after.placements,before.placements),connections:delta(after.connections,before.connections)},key)
   }
   private mutate<T>(id:string,operation:()=>T,key?:string,beforeTransform?:(s:Snapshot)=>Snapshot):T{
     this.workspace(id)
@@ -75,11 +109,11 @@ export class Library {
       const before=this.snapshot(id),result=operation(),after=this.snapshot(id)
       return {before:beforeTransform?beforeTransform(before):before,result,after}
     })()
-    this.history.record(id,before,after,key)
+    this.record(id,before,after,key)
     return result
   }
-  undo(id:string){return this.history.undo(id,s=>this.restoreSnapshot(id,s))}
-  redo(id:string){return this.history.redo(id,s=>this.restoreSnapshot(id,s))}
+  undo(id:string){return this.history.undo(id,(s,previous)=>this.restoreSnapshot(id,s,previous))}
+  redo(id:string){return this.history.redo(id,(s,previous)=>this.restoreSnapshot(id,s,previous))}
   private revision(itemId:string,doc:Document){
     const id=randomUUID();this.db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').run(id,itemId,validateDoc(doc),Date.now());return id
   }
@@ -94,8 +128,8 @@ export class Library {
     if(!p||(!allowDeleted&&p.deleted))throw new Error('Placement not found')
     return p
   }
-  private unpack(row:Row):Placement{
-    return {...row,content:this.revisionContent(row.revisionId),crop:row.crop?JSON.parse(row.crop) as Crop:null,locked:!!row.locked,converted:!!row.converted,deleted:!!row.deleted}
+  private unpack(row:Row,doc?:Document):Placement{
+    return {...row,content:doc??this.revisionContent(row.revisionId),crop:row.crop?JSON.parse(row.crop) as Crop:null,locked:!!row.locked,converted:!!row.converted,deleted:!!row.deleted}
   }
   placement(id:string,allowDeleted=false){return this.unpack(this.row(id,allowDeleted))}
   readWorkspace(id:string):WorkspaceView{
@@ -103,34 +137,161 @@ export class Library {
     const {placements,connections}=this.snapshot(id)
     const visible=placements.filter(p=>!p.deleted)
     const ids=new Set(visible.map(p=>p.id))
-    return {...w,placements:visible.map(p=>this.unpack(p)),connections:connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))}
+    const docs=new Map((this.db.prepare('SELECT DISTINCT r.id,r.content FROM revisions r JOIN placements p ON p.revisionId=r.id WHERE p.workspaceId=? AND p.deleted=0').all(id) as {id:string;content:string}[]).map(r=>[r.id,JSON.parse(r.content) as Document]))
+    return {...w,placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))}
   }
   add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'>>={}):Placement{
     geometry(g);validateDoc(doc)
-    return this.mutate(id,()=>{
+    this.workspace(id)
+    const result=this.db.transaction(()=>{
       const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
       const revisionId=this.revision(itemId,doc)
-      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,...g,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0}
+      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0}
       this.insertRow(row);return this.unpack(row)
-    })
+    })()
+    this.record(id,{placements:[],connections:[]},{placements:[this.row(result.id)],connections:[]});return result
   }
   edit(id:string,doc:Document,groupTyping=false){
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
-    return this.mutate(row.workspaceId,()=>{
+    const result=this.db.transaction(()=>{
       const revisionId=this.revision(row.itemId,doc)
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
       // Once borrowed, a draft is explicit. Independent items adopt their own edits.
       const sharedRevisionId=shared.n>1||row.revisionId!==row.sharedRevisionId?row.sharedRevisionId:revisionId
       this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=? WHERE id=?').run(revisionId,sharedRevisionId,id)
       return this.placement(id)
-    },groupTyping?'typing:'+id:undefined)
+    })()
+    this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined);return result
   }
   arrange(id:string,patch:Partial<Geometry>){
     const row=this.row(id);if(row.locked)throw new Error('Placement is locked')
     const g=geometry({x:patch.x??row.x,y:patch.y??row.y,width:patch.width??row.width})
-    return this.mutate(row.workspaceId,()=>{this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);return this.placement(id)})
+    return this.mutate(row.workspaceId,()=>{
+      if(row.groupId&&(g.x!==row.x||g.y!==row.y||g.width!==row.width)){
+        const members=this.rows(row.workspaceId).filter(p=>!p.deleted&&p.groupId===row.groupId)
+        if(members.some(p=>p.locked))throw new Error('A group member is locked')
+        const scale=g.width/row.width
+        const next=members.map(p=>({id:p.id,...geometry({x:g.x+(p.x-row.x)*scale,y:g.y+(p.y-row.y),width:p.width*scale})}))
+        const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?')
+        for(const p of next)update.run(p.x,p.y,p.width,p.id)
+      }
+      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);return this.placement(id)
+    })
   }
+  private storeOriginal(bytes:Buffer,_mime:string){
+    const mime=imageMime(bytes),hash=createHash('sha256').update(bytes).digest('hex')
+    this.db.prepare('INSERT OR IGNORE INTO originals VALUES(?,?,?)').run(hash,mime,bytes);return hash
+  }
+  importImage(id:string,g:Geometry,bytes:Buffer,mime:string){
+    return this.db.transaction(()=>{const hash=this.storeOriginal(bytes,mime);return this.add(id,g,textDocument(''),{kind:'image',mediaHash:hash})})()
+  }
+  addReference(id:string,g:Geometry,url:string,kind:'link'|'image'='link'){
+    const normalized=webURL(url);if(kind!=='link'&&kind!=='image')throw new Error('Invalid reference type')
+    return this.add(id,g,textDocument(kind==='link'?normalized:''),{kind,url:normalized})
+  }
+  media(hash:string){return this.db.prepare('SELECT mime,bytes FROM originals WHERE hash=?').get(hash) as {mime:string;bytes:Buffer}|undefined}
+  keepOffline(id:string,bytes:Buffer,mime:string){
+    const p=this.row(id);if(p.kind!=='image')throw new Error('Only images can be kept offline')
+    return this.mutate(p.workspaceId,()=>{
+      const hash=this.storeOriginal(bytes,mime);this.db.prepare('UPDATE placements SET mediaHash=? WHERE id=?').run(hash,id);return this.placement(id)
+    })
+  }
+  crop(id:string,crop:Crop|null){
+    const p=this.row(id);if(p.kind!=='image')throw new Error('Only images can be cropped')
+    if(crop&&(![crop.x,crop.y,crop.w,crop.h].every(Number.isFinite)||crop.x<0||crop.y<0||crop.w<=0||crop.h<=0||crop.x+crop.w>1.000001||crop.y+crop.h>1.000001))throw new Error('Invalid crop')
+    return this.mutate(p.workspaceId,()=>{this.db.prepare('UPDATE placements SET crop=? WHERE id=?').run(crop?JSON.stringify(crop):null,id);return this.placement(id)})
+  }
+  storage(){
+    const live=new Set((this.db.prepare('SELECT DISTINCT mediaHash FROM placements WHERE mediaHash IS NOT NULL').all() as {mediaHash:string}[]).map(r=>r.mediaHash))
+    const historical=new Set<string>()
+    for(const row of this.db.prepare('SELECT snapshot FROM commits').iterate() as Iterable<{snapshot:string}>)for(const p of (JSON.parse(row.snapshot) as WorkspaceView).placements)if(p.mediaHash)historical.add(p.mediaHash)
+    for(const row of this.db.prepare('SELECT changes FROM proposals').iterate() as Iterable<{changes:string}>)for(const c of JSON.parse(row.changes) as Change[])if(isPlacementChange(c)&&c.source.mediaHash)historical.add(c.source.mediaHash)
+    let originalBytes=0,historyOnlyBytes=0,unreferencedBytes=0
+    for(const r of this.db.prepare('SELECT hash,length(bytes) bytes FROM originals').iterate() as Iterable<{hash:string;bytes:number}>){
+      originalBytes+=r.bytes;if(!live.has(r.hash)){if(historical.has(r.hash))historyOnlyBytes+=r.bytes;else unreferencedBytes+=r.bytes}
+    }
+    const databaseBytes=Number(this.db.pragma('page_count',{simple:true}))*Number(this.db.pragma('page_size',{simple:true}))
+    return {originalBytes,historyOnlyBytes,unreferencedBytes,otherBytes:Math.max(0,databaseBytes-originalBytes)}
+  }
+  private selection(ids:string[],deleted=false){
+    if(!Array.isArray(ids)||!ids.length)throw new Error('Select material first')
+    const rows=[...new Set(ids)].map(id=>this.row(id,deleted))
+    if(rows.some(r=>r.workspaceId!==rows[0].workspaceId||deleted&&!r.deleted))throw new Error('Select material in one workspace')
+    return rows
+  }
+  flags(ids:string[],patch:{locked?:boolean;converted?:boolean;groupId?:string|null}){
+    const rows=this.selection(ids)
+    return this.mutate(rows[0].workspaceId,()=>rows.map(r=>{
+      this.db.prepare('UPDATE placements SET locked=?,converted=?,groupId=? WHERE id=?').run(patch.locked===undefined?r.locked:Number(patch.locked),patch.converted===undefined?r.converted:Number(patch.converted),patch.groupId===undefined?r.groupId:patch.groupId,r.id)
+      return this.placement(r.id)
+    }))
+  }
+  group(ids:string[]){if(new Set(ids).size<2)throw new Error('Select at least two elements');return this.flags(ids,{groupId:randomUUID()})}
+  tidy(ids:string[]){
+    const rows=this.selection(ids).filter(r=>!r.locked);if(!rows.length)return []
+    return this.mutate(rows[0].workspaceId,()=>{
+      const x=Math.min(...rows.map(r=>r.x)),y=Math.min(...rows.map(r=>r.y)),columns=Math.ceil(Math.sqrt(rows.length)),width=Math.max(...rows.map(r=>r.width))+40
+      const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+      rows.forEach((r,i)=>update.run(x+i%columns*width,y+Math.floor(i/columns)*220,r.id))
+      return rows.map(r=>this.placement(r.id))
+    })
+  }
+  removedConnections(id:string):Connection[]{this.workspace(id);return this.db.prepare('SELECT * FROM removed_connections WHERE workspaceId=? AND id NOT IN (SELECT id FROM connections)').all(id) as Connection[]}
+  private connection(id:string):Connection{
+    const c=this.db.prepare('SELECT * FROM connections WHERE id=?').get(id) as Connection|undefined
+    if(!c)throw new Error('Connection not found');return c
+  }
+  private insertConnection(c:Connection){
+    this.db.prepare('INSERT INTO connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c);return c
+  }
+  connect(fromId:string,toId:string,explanation=''){
+    const [a,b]=this.selection([fromId,toId]);if(!b||a.id===b.id)throw new Error('Select two different elements')
+    if(typeof explanation!=='string'||explanation.length>10000)throw new Error('Invalid explanation')
+    return this.mutate(a.workspaceId,()=>this.insertConnection({id:randomUUID(),workspaceId:a.workspaceId,fromId:a.id,toId:b.id,explanation,originId:null}))
+  }
+  removeConnection(id:string){
+    const c=this.connection(id);return this.mutate(c.workspaceId,()=>{this.db.prepare('INSERT OR REPLACE INTO removed_connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c);this.db.prepare('DELETE FROM connections WHERE id=?').run(id);return true})
+  }
+  trash(ids:string[]){const rows=this.selection(ids);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=1 WHERE id=?').run(r.id);return true})}
+  bin(id:string){this.workspace(id);return this.rows(id).filter(r=>r.deleted).map(r=>this.unpack(r))}
+  restoreBin(ids:string[]){const rows=this.selection(ids,true);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=0 WHERE id=?').run(r.id);return true})}
+  clearBin(id:string){
+    this.workspace(id);return this.db.transaction(()=>{
+      for(const p of this.rows(id).filter(r=>r.deleted)){this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(p.id,p.id);this.db.prepare('DELETE FROM placements WHERE id=?').run(p.id)}
+      this.history.clear(id);return true
+    })()
+  }
+  commitWorkspace(id:string,label:string):Commit{
+    const w=this.readWorkspace(id),commit={id:randomUUID(),workspaceId:id,label:validName(label),createdAt:Date.now()}
+    this.db.prepare('INSERT INTO commits VALUES(?,?,?,?,?)').run(commit.id,id,commit.label,commit.createdAt,JSON.stringify(w));return commit
+  }
+  listCommits(id:string):Commit[]{this.workspace(id);return this.db.prepare('SELECT id,workspaceId,label,createdAt FROM commits WHERE workspaceId=? ORDER BY createdAt DESC,rowid DESC').all(id) as Commit[]}
+  readCommit(id:string):WorkspaceView{
+    const r=this.db.prepare('SELECT snapshot FROM commits WHERE id=?').get(id) as {snapshot:string}|undefined
+    if(!r)throw new Error('Commit not found');return JSON.parse(r.snapshot) as WorkspaceView
+  }
+  pullFromCommit(commitId:string,placementId:string,destination:string,g:Geometry){
+    const source=this.readCommit(commitId).placements.find(p=>p.id===placementId)
+    if(!source)throw new Error('Historical element not found')
+    return this.mutate(destination,()=>this.placeSnapshot(source,destination,g))
+  }
+  forkWorkspace(id:string,name:string,commitId?:string){
+    const source=commitId?this.readCommit(commitId):this.readWorkspace(id)
+    if(source.id!==id)throw new Error('Commit belongs to another workspace')
+    return this.db.transaction(()=>{
+      const fork=this.createWorkspace(source.kind,name,id),ids=new Map<string,string>(),groups=new Map<string,string>()
+      for(const p of source.placements){
+        const copy=this.placeSnapshot(p,fork.id,p),row=this.row(copy.id);ids.set(p.id,copy.id)
+        let groupId=null
+        if(p.groupId){if(!groups.has(p.groupId))groups.set(p.groupId,randomUUID());groupId=groups.get(p.groupId)!}
+        this.db.prepare('UPDATE placements SET locked=?,groupId=? WHERE id=?').run(Number(p.locked),groupId,row.id)
+      }
+      for(const c of source.connections){const fromId=ids.get(c.fromId),toId=ids.get(c.toId);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),workspaceId:fork.id,fromId,toId,originId:c.id})}
+      this.commitWorkspace(fork.id,'Fork starting point');return fork
+    })()
+  }
+  search(query:string){const workspaces=this.listWorkspaces();return searchMaterial(query,workspaces,workspaces.flatMap(w=>this.readWorkspace(w.id).placements),id=>this.revisionContent(id))}
   private maybeRow(id:string,allowDeleted=false):Row|undefined{
     const p=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
     return p&&(allowDeleted||!p.deleted)?p:undefined
@@ -141,7 +302,7 @@ export class Library {
   }
   private placeSnapshot(source:Placement,destination:string,g:Geometry):Placement{
     geometry(g)
-    const row:Row={...this.toRow(source),id:randomUUID(),workspaceId:destination,originId:source.id,originWorkspaceId:source.workspaceId,...g,sharedRevisionId:source.revisionId,locked:0,groupId:null,deleted:0}
+    const row:Row={...this.toRow(source),id:randomUUID(),workspaceId:destination,originId:source.id,originWorkspaceId:source.workspaceId,x:g.x,y:g.y,width:g.width,sharedRevisionId:source.revisionId,locked:0,groupId:null,deleted:0}
     this.insertRow(row);return this.unpack(row)
   }
   pull(sourceId:string,destination:string,g:Geometry,expectedRevisionId:string):Placement{
@@ -187,17 +348,59 @@ export class Library {
     const where=direction==='incoming'?'toWorkspaceId=?':direction==='outgoing'?'fromWorkspaceId=?':'(toWorkspaceId=? OR fromWorkspaceId=?)'
     return (this.db.prepare('SELECT * FROM proposals WHERE '+where+' ORDER BY createdAt DESC,rowid DESC').all(...(direction==='all'?[workspaceId,workspaceId]:[workspaceId])) as Parameters<Library['unpackProposal']>[0][]).map(p=>this.unpackProposal(p))
   }
-  push(sourceIds:string[],destinations:string[],options:PushOptions={}):Proposal[]{
-    if(!Array.isArray(sourceIds)||!Array.isArray(destinations)||!sourceIds.length||!destinations.length)throw new Error('Choose material and a destination')
-    return this.db.transaction(()=>{
-      const sources=[...new Set(sourceIds)].map(id=>this.placement(id)),from=sources[0].workspaceId
-      if(sources.some(p=>p.workspaceId!==from))throw new Error('Select material from one workspace')
-      return [...new Set(destinations)].map(to=>{
-        const changes=sources.map(p=>this.buildPlacementChange(p,to,'upsert',options.targets?.[to+':'+p.id]))
-        return this.createProposal(from,to,changes)
-      })
-    })()
+  private findConnection(source:Connection,to:string):Connection|undefined{
+    return (this.db.prepare('SELECT * FROM connections WHERE workspaceId=? AND (originId=? OR id=? OR (originId IS NOT NULL AND originId=?))').all(to,source.id,source.originId,source.originId) as Connection[])[0]
   }
+  private buildChanges(sourceIds:string[],to:string,options:PushOptions):{from:string;changes:Change[]}{
+    const sources=[...new Set(sourceIds)].map(id=>this.placement(id))
+    const removes=[...new Set(options.removeIds??[])].map(id=>this.placement(id,true))
+    const connects=[...new Set(options.connectionIds??[])].map(id=>this.connection(id))
+    // A removed local connection can be identified by its prior committed or proposed record.
+    const disconnects=[...new Set(options.disconnectIds??[])].map(id=>{
+      try{return this.connection(id)}catch{
+        const removed=this.db.prepare('SELECT * FROM removed_connections WHERE id=?').get(id) as Connection|undefined;if(removed)return removed
+        for(const r of this.db.prepare('SELECT changes FROM proposals ORDER BY createdAt DESC').all() as {changes:string}[]){
+          const c=(JSON.parse(r.changes) as Change[]).find(x=>!isPlacementChange(x)&&x.source.id===id)
+          if(c&&!isPlacementChange(c))return c.source
+        }
+        for(const r of this.db.prepare('SELECT snapshot FROM commits ORDER BY createdAt DESC').all() as {snapshot:string}[]){
+          const c=(JSON.parse(r.snapshot) as WorkspaceView).connections.find(x=>x.id===id);if(c)return c
+        }
+        throw new Error('Connection not found in live or saved history')
+      }
+    })
+    const all=[...sources,...removes,...connects,...disconnects],from=all[0]?.workspaceId
+    if(!from||all.some(p=>p.workspaceId!==from))throw new Error('Select changes from one workspace')
+    const changes:Change[]=[...sources.map(p=>this.buildPlacementChange(p,to,'upsert',options.targets?.[to+':'+p.id])),...removes.map(p=>this.buildPlacementChange(p,to,'remove',options.targets?.[to+':'+p.id]))]
+    for(const [operation,list] of [['connect',connects],['disconnect',disconnects]] as const)for(const source of list){
+      const target=this.findConnection(source,to)
+      if(operation==='disconnect'&&!target)throw new Error('No corresponding connection in destination')
+      changes.push({id:randomUUID(),operation,source,targetId:target?.id??null,sourceEndpoints:[source.fromId,source.toId]})
+    }
+    return {from,changes}
+  }
+  push(sourceIds:string[],destinations:string[],options:PushOptions={}):Proposal[]{
+    if(!Array.isArray(sourceIds)||!Array.isArray(destinations)||!destinations.length)throw new Error('Choose material and a destination')
+    return this.db.transaction(()=>[...new Set(destinations)].map(to=>{
+      const {from,changes}=this.buildChanges(sourceIds,to,options)
+      const dependencies=(options.dependencies?.[to]??[]).map(id=>{const p=this.proposal(id);if(p.toWorkspaceId!==to)throw new Error('Prerequisite belongs to another destination');return {id,version:p.version}})
+      return this.createProposal(from,to,changes,dependencies)
+    }))()
+  }
+  updatePush(ids:string[]):Proposal[]{
+    return this.db.transaction(()=>[...new Set(ids)].flatMap(id=>{
+      const p=this.proposal(id);if(p.status!=='pending')return []
+      const changes=p.changes.map(c=>{
+        if(isPlacementChange(c))return {...this.buildPlacementChange(this.placement(c.source.id,c.operation==='remove'),p.toWorkspaceId,c.operation,c.targetId??undefined),id:c.id}
+        const source=c.operation==='connect'?this.connection(c.source.id):c.source
+        return {...c,source,targetId:this.findConnection(source,p.toWorkspaceId)?.id??null}
+      })
+      this.db.prepare("UPDATE proposals SET changes=?,version=version+1 WHERE id=? AND status='pending'").run(JSON.stringify(changes),id)
+      return [this.proposal(id)]
+    }))()
+  }
+  withdraw(id:string){const p=this.proposal(id);if(p.status!=='pending')throw new Error('Only pending requests may be withdrawn');this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE id=?").run(Date.now(),id);return this.proposal(id)}
+  breakSharing(ids:string[]){const rows=this.selection(ids);return this.mutate(rows[0].workspaceId,()=>rows.map(r=>this.detach(r)))}
   review(id:string):ProposalReview{
     const p=this.proposal(id)
     const blocked:string[]=[]
@@ -210,13 +413,13 @@ export class Library {
     })
     const changes=p.changes.map(c=>{
       if(!isPlacementChange(c))return {id:c.id,operation:c.operation,sourceId:c.source.id,targetId:c.targetId,submitted:null,original:null,current:null,sourceChanged:false,targetChanged:false,conflict:false,label:c.source.explanation||'Connection'}
-      const source=this.maybeRow(c.source.id),target=c.targetId?this.maybeRow(c.targetId):undefined
+      const source=this.maybeRow(c.source.id,c.operation==='remove'),target=c.targetId?this.maybeRow(c.targetId):undefined
       const sourceChanged=!source||source.revisionId!==c.source.revisionId
-      const targetChanged=c.targetId?(!target||target.revisionId!==c.targetRevisionId):!!this.targetFor(c.source,p.toWorkspaceId)
+      const targetChanged=c.targetId?(!target||target.revisionId!==c.targetRevisionId||target.revisionId!==target.sharedRevisionId):!!this.targetFor(c.source,p.toWorkspaceId)
       const conflict=sourceChanged||targetChanged
       return {id:c.id,operation:c.operation,sourceId:c.source.id,targetId:c.targetId,submitted:c.source.content,original:c.originalRevisionId?this.revisionContent(c.originalRevisionId):null,current:target?this.revisionContent(target.revisionId):null,sourceChanged,targetChanged,conflict,label:c.operation==='remove'?'Remove element':c.targetId?'Update element':'Add element'}
     })
-    const token=createHash('sha256').update(JSON.stringify({id:p.id,version:p.version,status:p.status,dependencies,changes,sourceStates:p.changes.map(c=>isPlacementChange(c)?this.maybeRow(c.source.id):null),targetStates:p.changes.map(c=>isPlacementChange(c)&&c.targetId?this.maybeRow(c.targetId):null)})).digest('hex')
+    const token=createHash('sha256').update(JSON.stringify({id:p.id,version:p.version,status:p.status,dependencies,changes,sourceStates:p.changes.map(c=>isPlacementChange(c)?this.maybeRow(c.source.id,true):this.db.prepare('SELECT * FROM connections WHERE id=?').get(c.source.id)),targetStates:p.changes.map(c=>c.targetId?(isPlacementChange(c)?this.maybeRow(c.targetId,true):this.db.prepare('SELECT * FROM connections WHERE id=?').get(c.targetId)):null)})).digest('hex')
     return {proposal:p,changes,token,blocked,dependencyChanged}
   }
   private detach(row:Row){
@@ -225,7 +428,7 @@ export class Library {
     this.db.prepare('UPDATE placements SET itemId=?,revisionId=?,sharedRevisionId=? WHERE id=?').run(itemId,revisionId,revisionId,row.id)
     return this.placement(row.id)
   }
-  accept(id:string,token:string,choices:Resolutions={}):Proposal{
+  accept(id:string,token:string,choices:Resolutions={},acknowledgeDependencies=false):Proposal{
     const initial=this.proposal(id)
     if(initial.status==='accepted')return initial
     const adopted=new Map<string,{itemId:string;sharedRevisionId:string}>()
@@ -234,8 +437,9 @@ export class Library {
       if(p.status!=='pending')throw new Error('Review already resolved')
       if(r.token!==token)throw new Error('Review changed; compare again')
       if(r.blocked.length)throw new Error(r.blocked.join('; '))
+      if(r.dependencyChanged&&!acknowledgeDependencies)throw new Error('Review revised prerequisites before accepting')
       for(const c of p.changes){
-        if(!isPlacementChange(c))throw new Error('Unsupported review operation')
+        if(!isPlacementChange(c))continue
         const comparison=r.changes.find(x=>x.id===c.id)!
         const choice=choices[c.id]
         if(comparison.conflict&&!choice)throw new Error('Review requires comparison before accepting')
@@ -269,6 +473,23 @@ export class Library {
         }else if(sender&&sender.itemId===c.source.itemId&&(sender.sharedRevisionId===c.source.sharedRevisionId||sender.revisionId===revisionId)){
           this.db.prepare('UPDATE placements SET sharedRevisionId=? WHERE id=?').run(revisionId,sender.id)
         }
+      }
+      for(const c of p.changes){
+        if(isPlacementChange(c))continue
+        if(c.operation==='disconnect'){
+          const target=c.targetId?this.connection(c.targetId):undefined
+          if(!target||target.workspaceId!==p.toWorkspaceId)throw new Error('Connection changed; review again')
+          this.db.prepare('DELETE FROM connections WHERE id=?').run(target.id);continue
+        }
+        const endpoints=c.sourceEndpoints.map(id=>{
+          const target=this.targetFor(this.placement(id,true),p.toWorkspaceId)
+          if(!target)throw new Error('Accept or include both connection endpoints first')
+          return target.id
+        })
+        const existing=this.findConnection(c.source,p.toWorkspaceId)
+        if(existing){
+          this.db.prepare('UPDATE connections SET fromId=?,toId=?,explanation=? WHERE id=?').run(endpoints[0],endpoints[1],c.source.explanation,existing.id)
+        }else this.insertConnection({id:randomUUID(),workspaceId:p.toWorkspaceId,fromId:endpoints[0],toId:endpoints[1],explanation:c.source.explanation,originId:c.source.id})
       }
       this.db.prepare("UPDATE proposals SET status='accepted',resolvedAt=? WHERE id=?").run(Date.now(),id)
       return this.proposal(id)

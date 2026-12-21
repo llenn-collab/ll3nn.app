@@ -3,7 +3,7 @@ import StarterKit from '@tiptap/starter-kit'
 import {useEffect,useRef,type PointerEvent} from 'react'
 import type {Document,Placement,Reference,Workspace} from '../core/types'
 import {WorkspaceReference} from './referenceNode'
-import {DocumentView} from './DocumentView'
+import {MaterialView} from './MaterialView'
 import {Icon} from './Icon'
 type EditorProps={placement:Placement;workspaces:Workspace[];onEdit:(id:string,content:Document)=>void;onMention:(insert:(w:Workspace|null)=>void)=>void;onPreview:(r:Reference)=>void;editorRef:(e:Editor|null)=>void}
 function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorRef}:EditorProps){
@@ -26,13 +26,13 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
  },[p.revisionId,editor])
  return <EditorContent editor={editor}/>
 }
-type Props=EditorProps & {active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize')=>void}
+type Props=EditorProps & {active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize')=>void;onRefresh?:()=>void}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
- return <article data-box-id={p.id} className={'text-box'+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();onActivate()}} aria-label="Text box">
+ return <article data-box-id={p.id} className={'text-box'+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();if(p.kind==='text')onActivate()}} aria-label="Text box">
   <button className="drag-handle" title={p.locked?'Locked':'Move box'} aria-label="Move box" onPointerDown={e=>{e.stopPropagation();if(!p.locked)onDrag(e,'move')}} tabIndex={selected?0:-1}><Icon name={p.locked?'lock':'move'} size={13}/></button>
   {p.converted&&<span className="converted-marker" title="Converted element"/>}
-  {active?<ActiveEditor {...props}/>:<DocumentView content={p.content} workspaces={props.workspaces} onPreview={props.onPreview}/>}
+  {active&&p.kind==='text'?<ActiveEditor {...props}/>:<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
   {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
   {!p.locked&&<button aria-label="Resize box" title="Resize box" className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
  </article>

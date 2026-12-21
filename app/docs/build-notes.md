@@ -13,3 +13,8 @@ Original checkout was dirty; copied the untracked current bundle into the isolat
 - Actual packaged window CDP smoke: typed Rain on the roof into Video, moved from (190,165) to (285,205), changed light/dark theme, collapsed/expanded sidebar, opened/closed command palette. Zero renderer exceptions. Browser.close then CLI read verified same ID, text, width and position.
 - Ruling: synchronous validated IPC for immediate durable typing (no pending debounce on quit); local history groups consecutive typing within 800ms, holds latest 100 changes per workspace. Performance must be measured before everyday use.
 - Remaining: actual reference insertion/keyboard preview, full journey and recovery. Visual fidelity not yet established against matched-scale specimens.
+
+## Milestone 2 — reuse and review
+- RED journey tests failed before implementation; GREEN 7/7 and TypeScript clean.
+- ARM64 packaged app: offline CDP journey completed Pull cancel/confirm, local draft, Push, review and accept in Psychology; Video and Psychology shared accepted revision. Chip insertion initially hit a test focus race; explicit editor focus verified @ insertion and preview without extra placement. Database reopened after quit; stable IDs, geometry, accepted revision, origin and review verified.
+- Next: selection operations, search, media, advanced proposals, recovery.

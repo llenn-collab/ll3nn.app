@@ -1,0 +1,49 @@
+import {useState} from 'react'
+import type {ProposalReview,Proposal,Resolutions,Resolution} from '../core/review'
+import type {Document,Workspace} from '../core/types'
+import {documentText,textDocument} from '../core/types'
+import {DocumentView} from './DocumentView'
+import {Icon} from './Icon'
+export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}:{workspaceId:string;workspaces:Workspace[];onClose:()=>void;onResolved:()=>void;onError:(message:string)=>void}){
+ const [direction,setDirection]=useState<'incoming'|'outgoing'>('incoming')
+ const [proposals,setProposals]=useState(()=>window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}))
+ const [review,setReview]=useState<ProposalReview|null>(null)
+ const [choices,setChoices]=useState<Resolutions>({})
+ const [message,setMessage]=useState('')
+ const name=(id:string)=>workspaces.find(w=>w.id===id)?.name??'Missing workspace'
+ const shown=proposals.filter(p=>direction==='incoming'?p.toWorkspaceId===workspaceId:p.fromWorkspaceId===workspaceId)
+ const load=(id:string)=>{try{setReview(window.ll3nn.execute({type:'review',id}));setChoices({});setMessage('')}catch(e){setMessage(String(e))}}
+ const update=()=>{setProposals(window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}));onResolved()}
+ const decide=(mode:'accept'|'reject')=>{
+  if(!review)return
+  try{
+   const cmd=mode==='accept'?{type:'accept' as const,id:review.proposal.id,token:review.token,choices}:{type:'reject' as const,id:review.proposal.id,token:review.token}
+   window.ll3nn.execute(cmd);update();load(review.proposal.id)
+  }catch(e){setMessage(e instanceof Error?e.message:String(e))}
+ }
+ const choose=(id:string,choice:Resolution)=>setChoices(old=>({...old,[id]:choice}))
+ const preview=(label:string,doc:Document|null,variant='')=><div className={'review-card '+variant}><small>{label}</small>{doc?<DocumentView content={doc} workspaces={workspaces} onPreview={()=>{}}/>:<p className="muted">No placement</p>}</div>
+ const actionable=review?.proposal.status==='pending'&&direction==='incoming'
+ return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><section className="review-dialog" role="dialog" aria-modal="true" aria-label="Reviews">
+  <header className="modal-header"><strong>Reviews</strong><button className="icon-button" aria-label="Close reviews" onClick={onClose}><Icon name="x"/></button></header>
+  <div className="reuse-body">
+   <nav className="reuse-nav review-nav"><div className="segmented"><button className={direction==='incoming'?'active':''} onClick={()=>{setDirection('incoming');setReview(null)}}>Incoming</button><button className={direction==='outgoing'?'active':''} onClick={()=>{setDirection('outgoing');setReview(null)}}>Outgoing</button></div>
+    {shown.map(p=><button className={'review-request'+(review?.proposal.id===p.id?' active':'')} key={p.id} onClick={()=>load(p.id)}><span>{direction==='incoming'?name(p.fromWorkspaceId):name(p.toWorkspaceId)}</span><small>{p.changes.length} change{p.changes.length===1?'':'s'} · {p.status}</small></button>)}
+    {!shown.length&&<p className="muted">No {direction} requests.</p>}
+   </nav>
+   <main className="reuse-main review-main">
+    {review?<><div className="review-heading"><div><h2>{name(review.proposal.fromWorkspaceId)} → {name(review.proposal.toWorkspaceId)}</h2><small>Revision {review.proposal.version} · {review.proposal.status}</small></div><button className="secondary-button" onClick={()=>load(review.proposal.id)}>Refresh review</button></div>
+    {review.blocked.length>0&&<div role="alert" className="warning">{review.blocked.join(' · ')}</div>}
+    {review.dependencyChanged&&<div className="warning">A prerequisite changed. Compare this request against the revised prerequisite.</div>}
+    {review.changes.map(c=><section className="review-change" key={c.id}><h3>{c.label}</h3>
+      {(c.sourceChanged||c.targetChanged)&&<div className="warning">{c.sourceChanged?'The sender changed after submission. Only the fixed submitted version is reviewed. ':''}{c.targetChanged?'The destination changed. Compare the current version with the submission.':''}</div>}
+      <div className="review-comparison">{preview('Common original',c.original)}{preview('Submitted',c.submitted,'submitted')}{preview('Current destination',c.current,'current')}</div>
+      {actionable&&c.conflict&&<div className="resolution"><span>Choose a resolution</span><div className="segmented"><button className={choices[c.id]?.mode==='submitted'?'active':''} onClick={()=>choose(c.id,{mode:'submitted'})}>Submitted</button><button className={choices[c.id]?.mode==='current'?'active':''} onClick={()=>choose(c.id,{mode:'current'})}>Keep current</button>{c.operation==='upsert'&&<button className={choices[c.id]?.mode==='combined'?'active':''} onClick={()=>choose(c.id,{mode:'combined',content:textDocument(documentText(c.current??c.submitted??textDocument('')))})}>Combine</button>}</div>{choices[c.id]?.mode==='combined'&&<textarea aria-label="Combined wording" value={documentText((choices[c.id] as {mode:'combined';content:Document}).content)} onChange={e=>choose(c.id,{mode:'combined',content:textDocument(e.target.value)})}/>}</div>}
+    </section>)}
+    </>:<div className="review-empty"><Icon name="inbox" size={30}/><span>Select a request to compare its fixed changes.</span></div>}
+    {message&&<div className="warning" role="alert">{message}</div>}
+   </main>
+  </div>
+  <footer className="dialog-footer"><button className="secondary-button" onClick={onClose}>Close</button>{actionable&&review&&<><button className="secondary-button" onClick={()=>decide('reject')}>Reject</button><button className="primary-button" disabled={review.blocked.length>0||review.changes.some(c=>c.conflict&&!choices[c.id])} onClick={()=>decide('accept')}>Accept reviewed revision</button></>}</footer>
+ </section></div>
+}

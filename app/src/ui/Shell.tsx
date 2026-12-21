@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import type {Camera} from './camera'
-import type {Document,Geometry,Reference,Workspace as W,WorkspaceKind,WorkspaceView} from '../core/types'
+import type {Document,Geometry,Placement,Reference,Workspace as W,WorkspaceKind,WorkspaceView} from '../core/types'
 import type {Theme} from '../core/commands'
 import {Sidebar} from './Sidebar'
 import {Workspace} from './Workspace'
@@ -8,7 +8,9 @@ import {CommandPalette,type PaletteItem} from './CommandPalette'
 import {Settings} from './Settings'
 import {Icon} from './Icon'
 import {DocumentView} from './DocumentView'
-type Modal={type:'settings'|'palette'|'create'}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
+import {PullDialog,PushDialog} from './Reuse'
+import {ReviewDialog} from './Review'
+type Modal={type:'settings'|'palette'|'create'|'push'|'reviews'}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
 const defaultCamera:Camera={x:0,y:0,scale:1}
 const api=()=>window.ll3nn
 export function Shell(){
@@ -20,10 +22,12 @@ export function Shell(){
  const [cameras,setCameras]=useState<Record<string,Camera>>({}),[selections,setSelections]=useState<Record<string,string[]>>({})
  const [sidebarWidth,setSidebarWidth]=useState(256),[collapsed,setCollapsed]=useState(false)
  const [modal,setModal]=useState<Modal|null>(null),[name,setName]=useState(''),[kind,setKind]=useState<WorkspaceKind>('Universe')
+ const [,setReviewEpoch]=useState(0)
  const [error,setError]=useState<{message:string;retry:()=>void;unsaved:boolean}|null>(null)
  const previousFocus=useRef<HTMLElement|null>(null),resize=useRef<{start:number;width:number}|null>(null)
  const camera=activeId?cameras[activeId]??defaultCamera:defaultCamera
  const selected=activeId?selections[activeId]??[]:[]
+ const pending=activeId?api().execute({type:'proposals',workspaceId:activeId,direction:'incoming'}).filter(p=>p.status==='pending').length:0
  const actualTheme=theme==='system'?(systemDark?'dark':'light'):theme
  useEffect(()=>{document.documentElement.dataset.theme=actualTheme;document.documentElement.style.colorScheme=actualTheme},[actualTheme])
  useEffect(()=>{const query=matchMedia('(prefers-color-scheme: dark)');const change=()=>setSystemDark(query.matches);query.addEventListener('change',change);return ()=>query.removeEventListener('change',change)},[])
@@ -57,6 +61,8 @@ export function Shell(){
  const add=(g:Geometry,content:Document)=>activeId?attempt(()=>{const p=api().execute({type:'add',workspaceId:activeId,geometry:g,content});patchPlacement(p);return p}):undefined
  const edit=(id:string,content:Document)=>{attempt(()=>{const p=api().execute({type:'edit',id,content,groupTyping:true});patchPlacement(p)},true)}
  const arrange=(id:string,g:Partial<Geometry>)=>{attempt(()=>{patchPlacement(api().execute({type:'arrange',id,geometry:g}))})}
+ const pull=(source:Placement,g:Geometry)=>{if(activeId)attempt(()=>{const p=api().execute({type:'pull',sourceId:source.id,destination:activeId,geometry:g,expectedRevisionId:source.revisionId});patchPlacement(p);setSelections(old=>({...old,[activeId]:[p.id]}));close()})}
+ const push=(destinations:string[])=>{if(view)attempt(()=>{api().execute({type:'push',sourceIds:selected,destinations});setReviewEpoch(v=>v+1);close()})}
  const updateTheme=(value:Theme)=>{attempt(()=>{api().execute({type:'theme',value});setTheme(value)})}
  const keyboard=useRef<(e:KeyboardEvent)=>void>(()=>{})
  keyboard.current=e=>{
@@ -73,6 +79,9 @@ export function Shell(){
   {id:'new',label:'New workspace',icon:'plus',action:()=>open({type:'create'})},
   {id:'settings',label:'Settings',detail:'⌘,',icon:'settings',action:()=>open({type:'settings'})},
   {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);close()}},
+  {id:'reviews',label:'Reviews',detail:pending?String(pending)+' pending':undefined,icon:'inbox',action:()=>open({type:'reviews'})},
+  {id:'pull',label:'Pull material',icon:'link',action:()=>open({type:'pull',geometry:{x:120,y:120,width:260}})},
+  ...(selected.length?[{id:'push',label:'Push selected material',icon:'arrow',action:()=>open({type:'push'})} as PaletteItem]:[]),
   {id:'undo',label:'Undo',detail:'⌘Z',icon:'undo',action:()=>{undo();close()}},
   {id:'redo',label:'Redo',detail:'⇧⌘Z',icon:'redo',action:()=>{undo(true);close()}},
   ...workspaces.map(w=>({id:w.id,label:w.name,detail:w.kind,icon:w.kind.toLowerCase(),action:()=>switchWorkspace(w.id)}))
@@ -85,13 +94,16 @@ export function Shell(){
    <div className="titlebar-sidebar" style={{width:collapsed?88:sidebarWidth}}><span className="brand">ll3nn</span></div>
    <button className="icon-button no-drag" title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><Icon name="sidebar"/></button>
    <div className="breadcrumb">{view&&<><Icon name={view.kind.toLowerCase()}/><span>{view.name}</span><small>{view.kind}</small></>}</div>
-   <div className="titlebar-right"><span className="save-state"><Icon name={error?.unsaved?'x':'check'} size={13}/>{error?.unsaved?'Not saved':'Saved locally'}</span><button className="icon-button no-drag" title="Command palette (⌘K)" onClick={()=>open({type:'palette'})}><Icon name="search"/></button></div>
+   <div className="titlebar-right"><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button><span className="save-state"><Icon name={error?.unsaved?'x':'check'} size={13}/>{error?.unsaved?'Not saved':'Saved locally'}</span><button className="icon-button no-drag" title="Command palette (⌘K)" onClick={()=>open({type:'palette'})}><Icon name="search"/></button></div>
   </header>
   <div className="shell-content">
    <Sidebar workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})}/>
-   {view?<Workspace key={view.id} view={view} workspaces={workspaces} camera={camera} onCamera={c=>setCameras(old=>({...old,[view.id]:c}))} onAdd={add} onEdit={edit} onArrange={arrange} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button></main>}
+   {view?<Workspace key={view.id} view={view} workspaces={workspaces} camera={camera} onCamera={c=>setCameras(old=>({...old,[view.id]:c}))} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onEdit={edit} onArrange={arrange} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button></main>}
   </div>
   {error&&<div role="alert" className="error-toast"><span>{error.unsaved?'Save failed: ':''}{error.message}</span><button onClick={error.retry}>Retry</button>{!error.unsaved&&<button className="icon-button" aria-label="Dismiss error" onClick={()=>setError(null)}><Icon name="x"/></button>}</div>}
+  {modal?.type==='pull'&&activeId&&<PullDialog workspaces={workspaces} destination={activeId} geometry={modal.geometry} initialSource={modal.initialSource} onConfirm={pull} onClose={close}/>}
+  {modal?.type==='push'&&view&&<PushDialog workspaces={workspaces} view={view} selected={selected} onConfirm={push} onClose={close}/>}
+  {modal?.type==='reviews'&&activeId&&<ReviewDialog key={activeId} workspaceId={activeId} workspaces={workspaces} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
   {modal?.type==='settings'&&<Settings theme={theme} onTheme={updateTheme} onClose={close}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}

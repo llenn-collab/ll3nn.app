@@ -5,7 +5,7 @@ import {toWorld,zoomAt} from './camera'
 import {textDocument,type Document,type Geometry,type Placement,type Reference,type WorkspaceView,type Workspace as W} from '../core/types'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
-type Props={view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document)=>Placement|undefined;onEdit:(id:string,content:Document)=>void;onArrange:(id:string,g:Partial<Geometry>)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[]}
+type Props={view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document)=>Placement|undefined;onEdit:(id:string,content:Document)=>void;onArrange:(id:string,g:Partial<Geometry>)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void}
 type Gesture={kind:'pan'|'move'|'resize';start:Point;camera:Camera;box?:Placement}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onCamera,onAdd,onEdit,onArrange,onPreview,onMention,selected,onSelect}=props
@@ -49,7 +49,8 @@ export function Workspace(props:Props){
    const p=onAdd({...point,width:260},textDocument(''))
    if(p){onSelect([p.id]);setActive(p.id)}
  }
- const addCenter=()=>addAt({x:(size.w/2-camera.x)/camera.scale-130,y:(size.h/2-camera.y)/camera.scale-25})
+ const center=()=>({x:(size.w/2-camera.x)/camera.scale-130,y:(size.h/2-camera.y)/camera.scale-25,width:260})
+ const addCenter=()=>addAt(center())
  const position=(p:Placement)=>preview?.id===p.id?{...p,...preview.geometry}:p
  const visible=view.placements.filter(p=>{
    if(selected.includes(p.id)||p.id===active)return true
@@ -69,6 +70,6 @@ export function Workspace(props:Props){
    </div>
   </div>
   {editor&&active&&<div className="format-toolbar" onMouseDown={e=>e.preventDefault()}><button title="Bold" onClick={()=>editor.chain().focus().toggleBold().run()}><b>B</b></button><button title="Italic" onClick={()=>editor.chain().focus().toggleItalic().run()}><i>I</i></button><button title="Underline" onClick={()=>editor.chain().focus().toggleUnderline().run()}><u>U</u></button><button title="Strikethrough" onClick={()=>editor.chain().focus().toggleStrike().run()}><s>S</s></button></div>}
-  <div className="canvas-controls"><button className="icon-button" onClick={addCenter} title="Add text" aria-label="Add text"><Icon name="plus"/></button><div className="divider"/><button className="icon-button" onClick={()=>zoom(1/1.2)} aria-label="Zoom out" title="Zoom out"><Icon name="minus"/></button><button className="zoom-value" title="Reset zoom" onClick={()=>onCamera({x:0,y:0,scale:1})}>{Math.round(camera.scale*100)}%</button><button className="icon-button" onClick={()=>zoom(1.2)} aria-label="Zoom in" title="Zoom in"><Icon name="plus"/></button></div>
+  <div className="canvas-controls"><button onClick={()=>props.onPull(center())} title="Pull material"><Icon name="link"/><span>Pull</span></button>{selected.length>0&&<button onClick={props.onPush} title="Push selected material"><Icon name="arrow"/><span>Push</span></button>}<div className="divider"/><button className="icon-button" onClick={addCenter} title="Add text" aria-label="Add text"><Icon name="plus"/></button><div className="divider"/><button className="icon-button" onClick={()=>zoom(1/1.2)} aria-label="Zoom out" title="Zoom out"><Icon name="minus"/></button><button className="zoom-value" title="Reset zoom" onClick={()=>onCamera({x:0,y:0,scale:1})}>{Math.round(camera.scale*100)}%</button><button className="icon-button" onClick={()=>zoom(1.2)} aria-label="Zoom in" title="Zoom in"><Icon name="plus"/></button></div>
  </div>
 }

@@ -4,7 +4,7 @@ import {documentText} from '../core/types'
 import type {PushOptions} from '../core/review'
 import type {SearchResult} from '../core/search'
 import type {Document,Geometry,Placement,Reference,Workspace as W,WorkspaceKind,WorkspaceView} from '../core/types'
-import type {Theme,Command} from '../core/commands'
+import type {Theme,Command,UISettings} from '../core/commands'
 import {Sidebar} from './Sidebar'
 import {Workspace} from './Workspace'
 import {CommandPalette,type PaletteItem} from './CommandPalette'
@@ -31,7 +31,8 @@ export function Shell(){
  const [view,setView]=useState<WorkspaceView|null>(()=>activeId?api().execute({type:'read',id:activeId}):null)
  const [theme,setTheme]=useState<Theme>(prefs.theme),[systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
  const [cameras,setCameras]=useState<Record<string,Camera>>({}),[selections,setSelections]=useState<Record<string,string[]>>({})
- const [sidebarWidth,setSidebarWidth]=useState(256),[collapsed,setCollapsed]=useState(false)
+ const [ui,setUI]=useState(()=>api().execute({type:'uiSettings'}))
+ const [sidebarWidth,setSidebarWidth]=useState(ui.sidebarWidth),[collapsed,setCollapsed]=useState(ui.collapsed)
  const [modal,setModal]=useState<Modal|null>(null),[name,setName]=useState(''),[kind,setKind]=useState<WorkspaceKind>('Universe')
  const [,setReviewEpoch]=useState(0)
  const [error,setError]=useState<{message:string;retry:()=>void;unsaved:boolean}|null>(null)
@@ -39,6 +40,9 @@ export function Shell(){
  const camera=activeId?cameras[activeId]??defaultCamera:defaultCamera
  const selected=activeId?selections[activeId]??[]:[]
  const pending=activeId?api().execute({type:'proposals',workspaceId:activeId,direction:'incoming'}).filter(p=>p.status==='pending'&&!p.paused).length:0
+ const updateUI=(patch:Partial<UISettings>)=>{attempt(()=>setUI(api().execute({type:'setUISettings',patch})))}
+ useEffect(()=>{document.documentElement.style.setProperty('--interface-size',ui.fontSize+'px');document.documentElement.style.setProperty('--grid-intensity',String(ui.grid))},[ui.fontSize,ui.grid])
+ useEffect(()=>{window.dispatchEvent(new Event('ll3nn:workspaces-changed'))},[workspaces,trashed])
  const actualTheme=theme==='system'?(systemDark?'dark':'light'):theme
  useEffect(()=>{document.documentElement.dataset.theme=actualTheme;document.documentElement.style.colorScheme=actualTheme},[actualTheme])
  useEffect(()=>{const query=matchMedia('(prefers-color-scheme: dark)');const change=()=>setSystemDark(query.matches);query.addEventListener('change',change);return ()=>query.removeEventListener('change',change)},[])
@@ -99,6 +103,7 @@ export function Shell(){
  const updateTheme=(value:Theme)=>{attempt(()=>{api().execute({type:'theme',value});setTheme(value)})}
  const keyboard=useRef<(e:KeyboardEvent)=>void>(()=>{})
  keyboard.current=e=>{
+   if(e.key==='Tab'&&modal){const dialog=document.querySelector('[aria-modal=true]');if(dialog){const focusable=[...dialog.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first&&last){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last&&first){e.preventDefault();first.focus()}}}
    if(e.key==='Escape'&&modal){e.preventDefault();close();return}
    if(!modal&&selected.length&&['Backspace','Delete'].includes(e.key)&&!(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')){e.preventDefault();command({type:'trash',ids:selected});return}
    if(!(e.metaKey||e.ctrlKey)||e.isComposing)return
@@ -114,7 +119,7 @@ export function Shell(){
   ...workspaces.map(w=>({id:'delete:'+w.id,label:'Delete / Move '+w.kind+' '+w.name+' to Trash',icon:'trash',action:()=>requestTrash(w)})),
   {id:'new',label:'New workspace',icon:'plus',action:()=>open({type:'create'})},
   {id:'settings',label:'Settings',detail:'⌘,',icon:'settings',action:()=>open({type:'settings'})},
-  {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);close()}},
+  {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed});close()}},
   {id:'recovery',label:'Commits, forks and recycle bin',icon:'inbox',action:()=>open({type:'recovery'})},
   {id:'capture',label:'Capture image or link',icon:'plus',action:()=>open({type:'capture',geometry:{x:120,y:120,width:260}})},
   ...(selected.length?[{id:'actions',label:'Selected material actions',icon:'settings',action:()=>open({type:'actions'})} as PaletteItem]:[]),
@@ -129,15 +134,15 @@ export function Shell(){
  const target=modal?.type==='preview'?workspaces.find(w=>w.id===modal.reference.targetId&&w.kind===modal.reference.targetKind):null
  const trashTarget=modal?.type==='preview'?trashed.find(w=>w.id===modal.reference.targetId):null
  const targetView=target?api().execute({type:'read',id:target.id}):null
- return <div className="app-shell" onPointerMove={onResizeMove} onPointerUp={()=>{resize.current=null}} onPointerCancel={()=>{resize.current=null}}>
+ return <div className="app-shell" onPointerMove={onResizeMove} onPointerUp={()=>{if(resize.current)updateUI({sidebarWidth});resize.current=null}} onPointerCancel={()=>{if(resize.current)updateUI({sidebarWidth});resize.current=null}}>
   <header className="titlebar">
    <div className="titlebar-sidebar" style={{width:collapsed?88:sidebarWidth}}><span className="brand">ll3nn</span></div>
-   <button className="icon-button no-drag" title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><Icon name="sidebar"/></button>
+   <button className="icon-button no-drag" title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed})}}><Icon name="sidebar"/></button>
    <div className="breadcrumb">{view&&<><Icon name={view.kind.toLowerCase()}/><span>{view.name}</span><small>{view.kind}</small></>}</div>
-   <div className="titlebar-right"><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button><span className="save-state"><Icon name={error?.unsaved?'x':'check'} size={13}/>{error?.unsaved?'Not saved':'Saved locally'}</span><button className="icon-button no-drag" title="Command palette (⌘K)" onClick={()=>open({type:'palette'})}><Icon name="search"/></button></div>
+   <div className="titlebar-right"><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button><span className="save-state"><Icon name={error?.unsaved?'x':'check'} size={13}/>{error?.unsaved?'Not saved':'Saved locally'}</span></div>
   </header>
   <div className="shell-content">
-   <Sidebar workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})}/>
+   <Sidebar workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} folded={ui.folded} onFold={folded=>updateUI({folded})} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})}/>
    {view?<Workspace key={view.id} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>setCameras(old=>({...old,[view.id]:c}))} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onArrange={arrange} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
   </div>
   {notice&&<div className="trash-toast" role="status"><span>{notice.name} moved to Trash</span><button onClick={()=>restoreWorkspace(notice.id)}>Undo</button><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="x"/></button></div>}
@@ -151,7 +156,7 @@ export function Shell(){
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}
-  {modal?.type==='settings'&&<Settings theme={theme} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);setCameras({});setSelections({});close()}}/>}
+  {modal?.type==='settings'&&<Settings theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setCollapsed(nextUI.collapsed);setCameras({});setSelections({});close()}}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close} searchItems={searchItems}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}
   {(modal?.type==='create'||modal?.type==='rename')&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><form className="small-dialog" role="dialog" aria-modal="true" aria-label={modal.type==='rename'?'Rename workspace':'New workspace'} onSubmit={e=>{e.preventDefault();create()}}><header className="modal-header"><strong>{modal.type==='rename'?'Rename workspace':'New workspace'}</strong><button className="icon-button" type="button" aria-label="Close" onClick={close}><Icon name="x"/></button></header><div className="dialog-content">{modal.type==='create'&&<div className="segmented">{(['Universe','Canvas'] as const).map(k=><button type="button" key={k} className={kind===k?'active':''} onClick={()=>setKind(k)}><Icon name={k.toLowerCase()}/>{k}</button>)}</div>}<label>Name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={kind==='Universe'?'e.g. Philosophy':'e.g. Video research'}/></label></div><footer className="dialog-footer"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" disabled={!name.trim()} className="primary-button">{modal.type==='rename'?'Save':'Create'}</button></footer></form></div>}

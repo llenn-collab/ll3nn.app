@@ -4,6 +4,7 @@ import type {Document,Workspace} from '../core/types'
 import {documentText,textDocument} from '../core/types'
 import {DocumentView} from './DocumentView'
 import {Icon} from './Icon'
+import {WordDiff} from './WordDiff'
 export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}:{workspaceId:string;workspaces:Workspace[];onClose:()=>void;onResolved:()=>void;onError:(message:string)=>void}){
  const [direction,setDirection]=useState<'incoming'|'outgoing'>('incoming')
  const [proposals,setProposals]=useState(()=>window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}))
@@ -25,7 +26,7 @@ export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}
  const preview=(label:string,doc:Document|null,variant='')=><div className={'review-card '+variant}><small>{label}</small>{doc?<DocumentView content={doc} workspaces={workspaces} onPreview={()=>{}}/>:<p className="muted">No placement</p>}</div>
  const actionable=review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='incoming'
  const outgoing=review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='outgoing'
- const outgoingAction=(all:boolean,withdraw=false)=>{if(!review)return;try{const p=review.proposal;if(withdraw)window.ll3nn.execute({type:'withdraw',id:p.id});else window.ll3nn.execute({type:'updatePush',ids:all?proposals.filter(x=>x.fromWorkspaceId===workspaceId&&x.status==='pending'&&JSON.stringify(x.changes.map(c=>[c.operation,c.source.id]).sort())===JSON.stringify(p.changes.map(c=>[c.operation,c.source.id]).sort())).map(x=>x.id):[p.id]});update();load(p.id)}catch(e){setMessage(String(e))}}
+ const outgoingAction=(all:boolean,withdraw=false)=>{if(!review)return;try{const p=review.proposal;if(withdraw)window.ll3nn.execute({type:'withdraw',id:p.id});else window.ll3nn.execute({type:'updatePush',ids:all?proposals.filter(x=>x.fromWorkspaceId===workspaceId&&x.status==='pending'&&!x.paused&&JSON.stringify(x.changes.map(c=>[c.operation,c.source.id]).sort())===JSON.stringify(p.changes.map(c=>[c.operation,c.source.id]).sort())).map(x=>x.id):[p.id]});update();load(p.id)}catch(e){setMessage(String(e))}}
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><section className="review-dialog" role="dialog" aria-modal="true" aria-label="Reviews">
   <header className="modal-header"><strong>Reviews</strong><button className="icon-button" aria-label="Close reviews" onClick={onClose}><Icon name="x"/></button></header>
   <div className="reuse-body">
@@ -40,6 +41,7 @@ export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}
     {review.changes.map(c=><section className="review-change" key={c.id}><h3>{c.label}</h3>
       {(c.sourceChanged||c.targetChanged)&&<div className="warning">{c.sourceChanged?'The sender changed after submission. Only the fixed submitted version is reviewed. ':''}{c.targetChanged?'The destination changed. Compare the current version with the submission.':''}</div>}
       <div className="review-comparison">{preview('Common original',c.original)}{preview('Submitted',c.submitted,'submitted')}{preview('Current destination',c.current,'current')}</div>
+      {c.submitted&&c.current&&<WordDiff before={documentText(c.current)} after={documentText(c.submitted)}/>}
       {actionable&&c.conflict&&<div className="resolution"><span>Choose a resolution</span><div className="segmented"><button className={choices[c.id]?.mode==='submitted'?'active':''} onClick={()=>choose(c.id,{mode:'submitted'})}>Submitted</button><button className={choices[c.id]?.mode==='current'?'active':''} onClick={()=>choose(c.id,{mode:'current'})}>Keep current</button>{c.operation==='upsert'&&<button className={choices[c.id]?.mode==='combined'?'active':''} onClick={()=>choose(c.id,{mode:'combined',content:textDocument(documentText(c.current??c.submitted??textDocument('')))})}>Combine</button>}</div>{choices[c.id]?.mode==='combined'&&<textarea aria-label="Combined wording" value={documentText((choices[c.id] as {mode:'combined';content:Document}).content)} onChange={e=>choose(c.id,{mode:'combined',content:textDocument(e.target.value)})}/>}</div>}
     </section>)}
     </>:<div className="review-empty"><Icon name="inbox" size={30}/><span>Select a request to compare its fixed changes.</span></div>}

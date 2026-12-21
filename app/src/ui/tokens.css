@@ -115,3 +115,7 @@ html[data-theme="dark"] .sidebar{
   --app-scrollbar-thumb:#ffffff5c;
   --app-scrollbar-thumb-hover:#ffffff73;
 }
+
+/* Context accents from 07-inline-context-styling/theme/context-accents.css */
+html[data-theme=light]{--context-chip-mention:#006d80;--context-chip-thread:#006f6b;--context-chip-invalid:#c10007;--review-positive:#00724f;--review-negative:#b23649;--review-draft:#5d6470;}
+html[data-theme=dark]{--context-chip-mention:#0d9ab4;--context-chip-thread:#009e97;--context-chip-invalid:#ff6467;--review-positive:#08a170;--review-negative:#e46371;--review-draft:#868e99;}

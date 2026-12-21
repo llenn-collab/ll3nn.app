@@ -2,6 +2,8 @@ import type {SearchResult} from './search'
 import type { Library,Commit } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
 import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection } from './types'
+export type UISettings={sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number}
+export const defaultUISettings:UISettings={sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:0.65,fontSize:14}
 export type Theme='system'|'light'|'dark'
 export type Command =
   | {type:'list'}
@@ -42,6 +44,8 @@ export type Command =
   | {type:'crop';id:string;crop:Crop|null}
   | {type:'storage'}
   | {type:'getPreferences'}
+  | {type:'uiSettings'}
+  | {type:'setUISettings';patch:Partial<UISettings>}
   | {type:'theme';value:Theme}
   | {type:'activeWorkspace';id:string}
 export type Preferences={theme:Theme;activeWorkspace:string|null}
@@ -65,6 +69,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'storage'}?ReturnType<Library['storage']>:
   C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
+  C extends {type:'uiSettings'|'setUISettings'}?UISettings:
   C extends {type:'theme'}?Theme:
   C extends {type:'activeWorkspace'}?string:never
 export function execute<C extends Command>(l:Library,command:C):CommandResult<C>{
@@ -114,6 +119,12 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'media': {const m=l.media(command.hash);value=m?'data:'+m.mime+';base64,'+m.bytes.toString('base64'):null;break}
     case 'crop': value=l.crop(command.id,command.crop);break
     case 'storage': value=l.storage();break
+    case 'uiSettings':value=l.getSetting('uiSettings',defaultUISettings);break
+    case 'setUISettings': {
+      const old=l.getSetting('uiSettings',defaultUISettings),p=command.patch
+      const clamp=(n:unknown,fallback:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback
+      value=l.setSetting('uiSettings',{sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),collapsed:typeof p.collapsed==='boolean'?p.collapsed:old.collapsed,folded:p.folded?{Universe:!!p.folded.Universe,Canvas:!!p.folded.Canvas}:old.folded,grid:clamp(p.grid,old.grid,0,1),fontSize:clamp(p.fontSize,old.fontSize,12,20)});break
+    }
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break
     case 'activeWorkspace': l.workspace(command.id);value=l.setSetting('activeWorkspace',command.id);break

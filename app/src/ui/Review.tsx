@@ -23,14 +23,14 @@ export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}
  }
  const choose=(id:string,choice:Resolution)=>setChoices(old=>({...old,[id]:choice}))
  const preview=(label:string,doc:Document|null,variant='')=><div className={'review-card '+variant}><small>{label}</small>{doc?<DocumentView content={doc} workspaces={workspaces} onPreview={()=>{}}/>:<p className="muted">No placement</p>}</div>
- const actionable=review?.proposal.status==='pending'&&direction==='incoming'
- const outgoing=review?.proposal.status==='pending'&&direction==='outgoing'
+ const actionable=review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='incoming'
+ const outgoing=review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='outgoing'
  const outgoingAction=(all:boolean,withdraw=false)=>{if(!review)return;try{const p=review.proposal;if(withdraw)window.ll3nn.execute({type:'withdraw',id:p.id});else window.ll3nn.execute({type:'updatePush',ids:all?proposals.filter(x=>x.fromWorkspaceId===workspaceId&&x.status==='pending'&&JSON.stringify(x.changes.map(c=>[c.operation,c.source.id]).sort())===JSON.stringify(p.changes.map(c=>[c.operation,c.source.id]).sort())).map(x=>x.id):[p.id]});update();load(p.id)}catch(e){setMessage(String(e))}}
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><section className="review-dialog" role="dialog" aria-modal="true" aria-label="Reviews">
   <header className="modal-header"><strong>Reviews</strong><button className="icon-button" aria-label="Close reviews" onClick={onClose}><Icon name="x"/></button></header>
   <div className="reuse-body">
    <nav className="reuse-nav review-nav"><div className="segmented"><button className={direction==='incoming'?'active':''} onClick={()=>{setDirection('incoming');setReview(null)}}>Incoming</button><button className={direction==='outgoing'?'active':''} onClick={()=>{setDirection('outgoing');setReview(null)}}>Outgoing</button></div>
-    {shown.map(p=><button className={'review-request'+(review?.proposal.id===p.id?' active':'')} key={p.id} onClick={()=>load(p.id)}><span>{direction==='incoming'?name(p.fromWorkspaceId):name(p.toWorkspaceId)}</span><small>{p.changes.length} change{p.changes.length===1?'':'s'} · {p.status}</small></button>)}
+    {shown.map(p=><button className={'review-request'+(review?.proposal.id===p.id?' active':'')} key={p.id} onClick={()=>load(p.id)}><span>{direction==='incoming'?name(p.fromWorkspaceId):name(p.toWorkspaceId)}</span><small>{p.changes.length} change{p.changes.length===1?'':'s'} · {(p.paused?'paused · In Trash':p.status)}</small></button>)}
     {!shown.length&&<p className="muted">No {direction} requests.</p>}
    </nav>
    <main className="reuse-main review-main">

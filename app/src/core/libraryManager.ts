@@ -60,7 +60,7 @@ export class LibraryManager{
  }
  inspectCandidate(token:string){
   if(this.candidate?.token!==token)throw new Error('Restore candidate expired')
-  const l=openLibrary(this.candidate.path);try{return l.listWorkspaces().map(w=>({...l.readWorkspace(w.id),bin:l.bin(w.id),commits:l.listCommits(w.id),proposals:l.listProposals(w.id)}))}finally{l.close()}
+  const l=openLibrary(this.candidate.path);try{return [...l.listWorkspaces(),...l.listTrashedWorkspaces()].map(w=>({...l.readWorkspace(w.id,true),bin:l.bin(w.id,true),commits:l.listCommits(w.id,true),proposals:l.listProposals(w.id,'all',true)}))}finally{l.close()}
  }
  cancelRestore(token:string){if(this.candidate?.token===token)this.candidate=null;return this.status()}
  switchRestore(token:string){

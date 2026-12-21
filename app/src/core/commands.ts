@@ -5,6 +5,10 @@ import type { Document, Geometry, Placement, Workspace, WorkspaceKind, Workspace
 export type Theme='system'|'light'|'dark'
 export type Command =
   | {type:'list'}
+  | {type:'listTrashedWorkspaces'}
+  | {type:'workspaceTrashImpact';id:string}
+  | {type:'trashWorkspace';id:string;token:string}
+  | {type:'restoreWorkspace';id:string}
   | {type:'read';id:string}
   | {type:'create';kind:WorkspaceKind;name:string}
   | {type:'rename';id:string;name:string}
@@ -42,7 +46,9 @@ export type Command =
   | {type:'activeWorkspace';id:string}
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
-  C extends {type:'list'}?Workspace[]:
+  C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
+  C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
+  C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
   C extends {type:'add'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'}?Placement:
@@ -66,6 +72,10 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
   let value:unknown
   switch(command.type){
     case 'list': value=l.listWorkspaces();break
+    case 'listTrashedWorkspaces':value=l.listTrashedWorkspaces();break
+    case 'workspaceTrashImpact':value=l.workspaceTrashImpact(command.id);break
+    case 'trashWorkspace':value=l.trashWorkspace(command.id,command.token);break
+    case 'restoreWorkspace':value=l.restoreWorkspace(command.id);break
     case 'read': value=l.readWorkspace(command.id);break
     case 'create': value=l.createWorkspace(command.kind,command.name);break
     case 'rename': value=l.renameWorkspace(command.id,command.name);break

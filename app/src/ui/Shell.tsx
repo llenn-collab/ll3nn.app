@@ -18,13 +18,16 @@ import {MaterialActions} from './MaterialActions'
 import {SearchPreview} from './SearchPreview'
 import {Capture} from './Capture'
 import {captureDrop} from './drop'
-type Modal={type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
+import {ConfirmWorkspaceTrash,WorkspaceTrash,type TrashImpact} from './WorkspaceTrash'
+type Modal={type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'|'workspaceTrash'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
 const defaultCamera:Camera={x:0,y:0,scale:1}
 const api=()=>window.ll3nn
 export function Shell(){
  const [workspaces,setWorkspaces]=useState(()=>api().execute({type:'list'}))
+ const [trashed,setTrashed]=useState(()=>api().execute({type:'listTrashedWorkspaces'}))
+ const [notice,setNotice]=useState<W|null>(null)
  const [prefs]=useState(()=>api().execute({type:'getPreferences'}))
- const [activeId,setActiveId]=useState(()=>workspaces.find(w=>w.id===prefs.activeWorkspace)?.id??workspaces[0]?.id??null)
+ const [activeId,setActiveId]=useState<string|null>(()=>workspaces.find(w=>w.id===prefs.activeWorkspace)?.id??workspaces[0]?.id??null)
  const [view,setView]=useState<WorkspaceView|null>(()=>activeId?api().execute({type:'read',id:activeId}):null)
  const [theme,setTheme]=useState<Theme>(prefs.theme),[systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
  const [cameras,setCameras]=useState<Record<string,Camera>>({}),[selections,setSelections]=useState<Record<string,string[]>>({})
@@ -35,7 +38,7 @@ export function Shell(){
  const previousFocus=useRef<HTMLElement|null>(null),resize=useRef<{start:number;width:number}|null>(null)
  const camera=activeId?cameras[activeId]??defaultCamera:defaultCamera
  const selected=activeId?selections[activeId]??[]:[]
- const pending=activeId?api().execute({type:'proposals',workspaceId:activeId,direction:'incoming'}).filter(p=>p.status==='pending').length:0
+ const pending=activeId?api().execute({type:'proposals',workspaceId:activeId,direction:'incoming'}).filter(p=>p.status==='pending'&&!p.paused).length:0
  const actualTheme=theme==='system'?(systemDark?'dark':'light'):theme
  useEffect(()=>{document.documentElement.dataset.theme=actualTheme;document.documentElement.style.colorScheme=actualTheme},[actualTheme])
  useEffect(()=>{const query=matchMedia('(prefers-color-scheme: dark)');const change=()=>setSystemDark(query.matches);query.addEventListener('change',change);return ()=>query.removeEventListener('change',change)},[])
@@ -44,7 +47,7 @@ export function Shell(){
   try{const result=fn();setError(old=>old?.unsaved&&!unsaved?old:null);return result}
   catch(e){setError({message:e instanceof Error?e.message:String(e),retry:()=>{attempt(fn,unsaved)},unsaved});return undefined}
  }
- const refresh=(id=activeId)=>{setWorkspaces(api().execute({type:'list'}));setView(id?api().execute({type:'read',id}):null)}
+ const refresh=(id=activeId)=>{const live=api().execute({type:'list'});setWorkspaces(live);setTrashed(api().execute({type:'listTrashedWorkspaces'}));const next=live.some(w=>w.id===id)?id:live.at(-1)?.id??null;setActiveId(next);setView(next?api().execute({type:'read',id:next}):null)}
  const open=(m:Modal)=>{
    if(!modal)previousFocus.current=document.activeElement as HTMLElement
    setModal(m)
@@ -55,6 +58,23 @@ export function Shell(){
  const switchWorkspace=(id:string)=>{
   if(error?.unsaved){return}
   attempt(()=>{const v=api().execute({type:'read',id});api().execute({type:'activeWorkspace',id});setActiveId(id);setView(v);setModal(null)})
+ }
+ const requestTrash=(w:W)=>{if(error?.unsaved)return;attempt(()=>open({type:'confirmWorkspaceTrash',impact:api().execute({type:'workspaceTrashImpact',id:w.id})}))}
+ const confirmTrash=()=>{
+  if(modal?.type!=='confirmWorkspaceTrash'||error?.unsaved)return
+  const {impact}=modal
+  try{
+   const latest=api().execute({type:'workspaceTrashImpact',id:impact.workspace.id})
+   if(latest.token!==impact.token){setModal({type:'confirmWorkspaceTrash',impact:latest});return}
+   const w=api().execute({type:'trashWorkspace',id:impact.workspace.id,token:impact.token})
+   const next=activeId===w.id?api().execute({type:'getPreferences'}).activeWorkspace:activeId
+   setSelections(old=>{const copy={...old};delete copy[w.id];return copy});setCameras(old=>{const copy={...old};delete copy[w.id];return copy})
+   refresh(next);setNotice(w);close()
+  }catch(e){setError({message:String(e),retry:confirmTrash,unsaved:false})}
+ }
+ const restoreWorkspace=(id:string,shouldOpen=false)=>{
+  if(error?.unsaved)return
+  attempt(()=>{const w=api().execute({type:'restoreWorkspace',id});refresh(activeId??w.id);setNotice(null);if(shouldOpen)switchWorkspace(w.id)})
  }
  const create=()=>{
   if(!name.trim())return
@@ -90,6 +110,8 @@ export function Shell(){
  const onResize=(e:PointerEvent)=>{e.preventDefault();resize.current={start:e.clientX,width:sidebarWidth};e.currentTarget.setPointerCapture(e.pointerId)}
  const onResizeMove=(e:PointerEvent)=>{if(resize.current)setSidebarWidth(Math.max(208,Math.min(420,resize.current.width+e.clientX-resize.current.start)))}
  const items:PaletteItem[]=[
+  {id:'workspace-trash',label:'Workspace Trash',icon:'trash',action:()=>open({type:'workspaceTrash'})},
+  ...workspaces.map(w=>({id:'delete:'+w.id,label:'Delete / Move '+w.kind+' '+w.name+' to Trash',icon:'trash',action:()=>requestTrash(w)})),
   {id:'new',label:'New workspace',icon:'plus',action:()=>open({type:'create'})},
   {id:'settings',label:'Settings',detail:'⌘,',icon:'settings',action:()=>open({type:'settings'})},
   {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);close()}},
@@ -105,6 +127,7 @@ export function Shell(){
  ]
  const referenceItems=modal?.type==='reference'?[...workspaces.map(w=>({id:w.id,label:w.name,detail:w.kind,icon:w.kind.toLowerCase(),action:()=>{const insert=modal.insert;close();insert(w)}})),{id:'literal-at',label:'Insert @ as text',icon:'text',action:()=>{const insert=modal.insert;close();insert(null)}}]:[]
  const target=modal?.type==='preview'?workspaces.find(w=>w.id===modal.reference.targetId&&w.kind===modal.reference.targetKind):null
+ const trashTarget=modal?.type==='preview'?trashed.find(w=>w.id===modal.reference.targetId):null
  const targetView=target?api().execute({type:'read',id:target.id}):null
  return <div className="app-shell" onPointerMove={onResizeMove} onPointerUp={()=>{resize.current=null}} onPointerCancel={()=>{resize.current=null}}>
   <header className="titlebar">
@@ -114,21 +137,24 @@ export function Shell(){
    <div className="titlebar-right"><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button><span className="save-state"><Icon name={error?.unsaved?'x':'check'} size={13}/>{error?.unsaved?'Not saved':'Saved locally'}</span><button className="icon-button no-drag" title="Command palette (⌘K)" onClick={()=>open({type:'palette'})}><Icon name="search"/></button></div>
   </header>
   <div className="shell-content">
-   <Sidebar workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})}/>
-   {view?<Workspace key={view.id} view={view} workspaces={workspaces} camera={camera} onCamera={c=>setCameras(old=>({...old,[view.id]:c}))} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onArrange={arrange} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button></main>}
+   <Sidebar workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})}/>
+   {view?<Workspace key={view.id} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>setCameras(old=>({...old,[view.id]:c}))} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onArrange={arrange} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
   </div>
+  {notice&&<div className="trash-toast" role="status"><span>{notice.name} moved to Trash</span><button onClick={()=>restoreWorkspace(notice.id)}>Undo</button><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="x"/></button></div>}
+  {modal?.type==='workspaceTrash'&&<WorkspaceTrash entries={trashed} active={workspaces} onClose={close} onRestore={restoreWorkspace}/>}
+  {modal?.type==='confirmWorkspaceTrash'&&<ConfirmWorkspaceTrash impact={modal.impact} onCancel={close} onConfirm={confirmTrash}/>}
   {error&&<div role="alert" className="error-toast"><span>{error.unsaved?'Save failed: ':''}{error.message}</span><button onClick={error.retry}>Retry</button>{!error.unsaved&&<button className="icon-button" aria-label="Dismiss error" onClick={()=>setError(null)}><Icon name="x"/></button>}</div>}
   {modal?.type==='pull'&&activeId&&<PullDialog workspaces={workspaces} destination={activeId} geometry={modal.geometry} initialSource={modal.initialSource} onConfirm={pull} onClose={close}/>}
   {modal?.type==='push'&&view&&<PushDialog workspaces={workspaces} view={view} selected={selected} onConfirm={push} onClose={close}/>}
-  {modal?.type==='reviews'&&activeId&&<ReviewDialog key={activeId} workspaceId={activeId} workspaces={workspaces} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
+  {modal?.type==='reviews'&&activeId&&<ReviewDialog key={activeId} workspaceId={activeId} workspaces={[...workspaces,...trashed]} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
   {modal?.type==='recovery'&&view&&<Recovery view={view} workspaces={workspaces} onClose={close} onRefresh={()=>refresh()} onFork={switchWorkspace}/>}
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}
-  {modal?.type==='settings'&&<Settings theme={theme} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);setCameras({});setSelections({});close()}}/>}
+  {modal?.type==='settings'&&<Settings theme={theme} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);setCameras({});setSelections({});close()}}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close} searchItems={searchItems}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}
   {(modal?.type==='create'||modal?.type==='rename')&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><form className="small-dialog" role="dialog" aria-modal="true" aria-label={modal.type==='rename'?'Rename workspace':'New workspace'} onSubmit={e=>{e.preventDefault();create()}}><header className="modal-header"><strong>{modal.type==='rename'?'Rename workspace':'New workspace'}</strong><button className="icon-button" type="button" aria-label="Close" onClick={close}><Icon name="x"/></button></header><div className="dialog-content">{modal.type==='create'&&<div className="segmented">{(['Universe','Canvas'] as const).map(k=><button type="button" key={k} className={kind===k?'active':''} onClick={()=>setKind(k)}><Icon name={k.toLowerCase()}/>{k}</button>)}</div>}<label>Name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={kind==='Universe'?'e.g. Philosophy':'e.g. Video research'}/></label></div><footer className="dialog-footer"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" disabled={!name.trim()} className="primary-button">{modal.type==='rename'?'Save':'Create'}</button></footer></form></div>}
-  {modal?.type==='preview'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="small-dialog" role="dialog" aria-modal="true" aria-label="Workspace preview"><header className="modal-header"><strong>{target?.name??modal.reference.fallback}</strong><button className="icon-button" autoFocus aria-label="Close preview" onClick={close}><Icon name="x"/></button></header><div className="dialog-content preview-content">{targetView?<><small>{targetView.kind} · {targetView.placements.length} elements</small>{targetView.placements.slice(0,6).map(p=><div className="preview-card" key={p.id}><DocumentView content={p.content} workspaces={workspaces} onPreview={r=>open({type:'preview',reference:r})}/></div>)}</>:<p>This workspace is unavailable. The saved reference is retained.</p>}</div><footer className="dialog-footer"><button className="secondary-button" onClick={close}>Close</button>{target&&<button className="primary-button" onClick={()=>switchWorkspace(target.id)}>Open workspace</button>}</footer></section></div>}
+  {modal?.type==='preview'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="small-dialog" role="dialog" aria-modal="true" aria-label="Workspace preview"><header className="modal-header"><strong>{target?.name??trashTarget?.name??modal.reference.fallback}</strong><button className="icon-button" autoFocus aria-label="Close preview" onClick={close}><Icon name="x"/></button></header><div className="dialog-content preview-content">{targetView?<><small>{targetView.kind} · {targetView.placements.length} elements</small>{targetView.placements.slice(0,6).map(p=><div className="preview-card" key={p.id}><DocumentView content={p.content} workspaces={workspaces} onPreview={r=>open({type:'preview',reference:r})}/></div>)}</>:<p>{trashTarget? "This workspace is in Trash. Restore it to open it again.":"This workspace is unavailable. The saved reference is retained."}</p>}</div><footer className="dialog-footer"><button className="secondary-button" onClick={close}>Close</button>{trashTarget&&<button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button>}{target&&<button className="primary-button" onClick={()=>switchWorkspace(target.id)}>Open workspace</button>}</footer></section></div>}
  </div>
 }

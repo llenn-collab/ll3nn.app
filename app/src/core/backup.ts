@@ -4,11 +4,11 @@ import {existsSync,fsyncSync,openSync,closeSync,linkSync,unlinkSync,readdirSync,
 import {join,dirname} from 'node:path'
 import {SCHEMA_VERSION} from './schema'
 import type {Library} from './library'
-export type LibrarySummary={workspaces:number;placements:number;originals:number;commits:number;proposals:number;names:string[]}
+export type LibrarySummary={workspaces:number;placements:number;originals:number;commits:number;proposals:number;names:string[];trashedWorkspaces:number}
 export function verifyLibrary(path:string):LibrarySummary{
  const db=new Database(path,{readonly:true,fileMustExist:true})
  try{
-  if(![1,SCHEMA_VERSION].includes(Number(db.pragma('user_version',{simple:true}))))throw new Error('Unsupported library schema')
+  if(![1,2,SCHEMA_VERSION].includes(Number(db.pragma('user_version',{simple:true}))))throw new Error('Unsupported library schema')
   if(db.pragma('integrity_check',{simple:true})!=='ok'||(db.pragma('foreign_key_check') as unknown[]).length)throw new Error('Library integrity check failed')
   const count=(table:string)=>(db.prepare('SELECT count(*) n FROM '+table).get() as {n:number}).n
   for(const r of db.prepare('SELECT hash,bytes FROM originals').iterate() as Iterable<{hash:string;bytes:Buffer}>){if(createHash('sha256').update(r.bytes).digest('hex')!==r.hash)throw new Error('Original image checksum mismatch')}
@@ -19,7 +19,7 @@ export function verifyLibrary(path:string):LibrarySummary{
     UNION ALL SELECT json_extract(p.value,'$.source.mediaHash') hash FROM proposals c,json_each(c.changes) p
   ) WHERE hash IS NOT NULL AND hash NOT IN (SELECT hash FROM originals)`).get() as {n:number}
   if(historyMissing.n)throw new Error('Historical original image missing')
-  return {workspaces:count('workspaces'),placements:count('placements'),originals:count('originals'),commits:count('commits'),proposals:count('proposals'),names:(db.prepare('SELECT name FROM workspaces').all() as {name:string}[]).map(w=>w.name)}
+  return {trashedWorkspaces:Number(db.pragma('user_version',{simple:true}))>=3?(db.prepare('SELECT count(*) n FROM workspaces WHERE trashedAt IS NOT NULL').get() as {n:number}).n:0,workspaces:count('workspaces'),placements:count('placements'),originals:count('originals'),commits:count('commits'),proposals:count('proposals'),names:(db.prepare('SELECT name FROM workspaces').all() as {name:string}[]).map(w=>w.name)}
  }finally{db.close()}
 }
 function publish(temp:string,destination:string){

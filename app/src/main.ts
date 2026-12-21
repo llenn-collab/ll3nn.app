@@ -31,18 +31,21 @@ function createWindow(){
 function authorized(event:Electron.IpcMainEvent|Electron.IpcMainInvokeEvent){
   return !!window&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame
 }
+if(testLibrary)app.setPath('userData',join(dirname(resolve(testLibrary)),'test-profile'))
 if(!app.requestSingleInstanceLock()){app.quit()}
 else{
   app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.focus()}})
   app.whenReady().then(()=>{
     manager=new LibraryManager(testLibrary?dirname(resolve(testLibrary)):app.getPath('userData'),testLibrary)
     const library=getLibrary()
-    if(!library.listWorkspaces().length){
+    if(!library.listWorkspaces().length&&!library.listTrashedWorkspaces().length&&!library.getSetting('initialized',false)){
       const u=library.createWorkspace('Universe','Psychology')
       library.createWorkspace('Canvas','Video')
       library.add(u.id,{x:150,y:160,width:280},textDocument('Rain on the roof'))
       library.setSetting('activeWorkspace',u.id)
     }
+    library.setSetting('initialized',true)
+    const active=library.getSetting<string|null>('activeWorkspace',null);if(active&&!library.listWorkspaces().some(w=>w.id===active))library.setSetting('activeWorkspace',library.listWorkspaces().at(-1)?.id??null)
     const storedTheme=library.getSetting<'system'|'light'|'dark'>('theme','system')
     nativeTheme.themeSource=storedTheme
     session.defaultSession.setPermissionRequestHandler((_wc,_p,callback)=>callback(false))

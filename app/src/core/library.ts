@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { schema, SCHEMA_VERSION, migration2 } from './schema'
+import { schema, SCHEMA_VERSION, migration2, migration3 } from './schema'
 import { History } from './history'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
@@ -42,23 +42,52 @@ export class Library {
           const fd=openSync(temp,'r');try{fsyncSync(fd)}finally{closeSync(fd)};renameSync(temp,dest)
         }finally{if(existsSync(temp))unlinkSync(temp)}
       }
-      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2)})()
+      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2);if(version<=2)this.db.exec(migration3)})()
       if(path!==':memory:')this.db.pragma('journal_mode = WAL')
       this.db.pragma('synchronous = FULL')
     }catch(e){this.db.close();throw e}
   }
   close(){this.history.clear();this.db.close()}
-  listWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces ORDER BY createdAt,id').all() as Workspace[]}
-  workspace(id:string):Workspace{
+  listWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NULL ORDER BY createdAt,rowid').all() as Workspace[]}
+  workspace(id:string,historical=false):Workspace{
     const w=this.db.prepare('SELECT * FROM workspaces WHERE id=?').get(id) as Workspace|undefined
     if(!w)throw new Error('Workspace not found')
+    if(w.trashedAt!=null&&!historical)throw new Error('Workspace is in Trash')
     return w
   }
   createWorkspace(kind:WorkspaceKind,name:string,forkOf:string|null=null):Workspace{
     if(kind!=='Universe'&&kind!=='Canvas')throw new Error('Invalid workspace kind')
-    const w={id:randomUUID(),kind,name:validName(name),createdAt:Date.now(),forkOf}
-    this.db.prepare('INSERT INTO workspaces VALUES(@id,@kind,@name,@createdAt,@forkOf)').run(w);return w
+    if(forkOf)this.workspace(forkOf)
+    const w={id:randomUUID(),kind,name:validName(name),createdAt:Date.now(),forkOf,trashedAt:null,lifecycle:0}
+    this.db.prepare('INSERT INTO workspaces(id,kind,name,createdAt,forkOf,trashedAt,lifecycle) VALUES(@id,@kind,@name,@createdAt,@forkOf,@trashedAt,@lifecycle)').run(w);return w
   }
+  listTrashedWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NOT NULL ORDER BY trashedAt DESC,rowid DESC').all() as Workspace[]}
+  workspaceTrashImpact(id:string){
+    const workspace=this.workspace(id,true)
+    const snapshot=this.snapshot(id)
+    const pending=this.db.prepare("SELECT id,version FROM proposals WHERE status='pending' AND (fromWorkspaceId=? OR toWorkspaceId=?) ORDER BY id").all(id,id)
+    const placements=snapshot.placements.filter(p=>!p.deleted).length
+    return {workspace,placements,pendingReviews:pending.length,token:createHash('sha256').update(JSON.stringify({workspace,snapshot,pending})).digest('hex')}
+  }
+  trashWorkspace(id:string,token:string){
+    return this.db.transaction(()=>{
+      const w=this.workspace(id,true);if(w.trashedAt!=null)return w
+      if(this.workspaceTrashImpact(id).token!==token)throw new Error('Workspace changed; review the updated impact before moving to Trash')
+      this.db.prepare('UPDATE workspaces SET trashedAt=?,lifecycle=lifecycle+1 WHERE id=?').run(Date.now(),id)
+      if(this.getSetting<string|null>('activeWorkspace',null)===id)this.setSetting('activeWorkspace',this.listWorkspaces().at(-1)?.id??null)
+      return this.workspace(id,true)
+    })()
+  }
+  restoreWorkspace(id:string){
+    return this.db.transaction(()=>{
+      const w=this.workspace(id,true);if(w.trashedAt==null)return w
+      this.db.prepare('UPDATE workspaces SET trashedAt=NULL,lifecycle=lifecycle+1 WHERE id=?').run(id)
+      if(!this.getSetting('activeWorkspace',null))this.setSetting('activeWorkspace',id)
+      return this.workspace(id)
+    })()
+  }
+  private paused(p:Proposal){return p.status==='pending'&&[p.fromWorkspaceId,p.toWorkspaceId].some(id=>this.workspace(id,true).trashedAt!=null)}
+  private assertProposalActive(p:Proposal){if(this.paused(p))throw new Error('Review paused: a workspace is in Trash')}
   renameWorkspace(id:string,name:string){this.workspace(id);this.db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(validName(name),id);return this.workspace(id)}
   private rows(id:string):Row[]{return this.db.prepare('SELECT * FROM placements WHERE workspaceId=? ORDER BY rowid').all(id) as Row[]}
   private snapshot(id:string):Snapshot{return {placements:this.rows(id),connections:this.db.prepare('SELECT * FROM connections WHERE workspaceId=? ORDER BY rowid').all(id) as Connection[]}}
@@ -112,8 +141,8 @@ export class Library {
     this.record(id,before,after,key)
     return result
   }
-  undo(id:string){return this.history.undo(id,(s,previous)=>this.restoreSnapshot(id,s,previous))}
-  redo(id:string){return this.history.redo(id,(s,previous)=>this.restoreSnapshot(id,s,previous))}
+  undo(id:string){this.workspace(id);return this.history.undo(id,(s,previous)=>this.restoreSnapshot(id,s,previous))}
+  redo(id:string){this.workspace(id);return this.history.redo(id,(s,previous)=>this.restoreSnapshot(id,s,previous))}
   private revision(itemId:string,doc:Document){
     const id=randomUUID();this.db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').run(id,itemId,validateDoc(doc),Date.now());return id
   }
@@ -126,14 +155,14 @@ export class Library {
   private row(id:string,allowDeleted=false):Row{
     const p=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
     if(!p||(!allowDeleted&&p.deleted))throw new Error('Placement not found')
-    return p
+    this.workspace(p.workspaceId);return p
   }
   private unpack(row:Row,doc?:Document):Placement{
     return {...row,content:doc??this.revisionContent(row.revisionId),crop:row.crop?JSON.parse(row.crop) as Crop:null,locked:!!row.locked,converted:!!row.converted,deleted:!!row.deleted}
   }
   placement(id:string,allowDeleted=false){return this.unpack(this.row(id,allowDeleted))}
-  readWorkspace(id:string):WorkspaceView{
-    const w=this.workspace(id)
+  readWorkspace(id:string,historical=false):WorkspaceView{
+    const w=this.workspace(id,historical)
     const {placements,connections}=this.snapshot(id)
     const visible=placements.filter(p=>!p.deleted)
     const ids=new Set(visible.map(p=>p.id))
@@ -240,7 +269,7 @@ export class Library {
   removedConnections(id:string):Connection[]{this.workspace(id);return this.db.prepare('SELECT * FROM removed_connections WHERE workspaceId=? AND id NOT IN (SELECT id FROM connections)').all(id) as Connection[]}
   private connection(id:string):Connection{
     const c=this.db.prepare('SELECT * FROM connections WHERE id=?').get(id) as Connection|undefined
-    if(!c)throw new Error('Connection not found');return c
+    if(!c)throw new Error('Connection not found');this.workspace(c.workspaceId);return c
   }
   private insertConnection(c:Connection){
     this.db.prepare('INSERT INTO connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c);return c
@@ -254,7 +283,7 @@ export class Library {
     const c=this.connection(id);return this.mutate(c.workspaceId,()=>{this.db.prepare('INSERT OR REPLACE INTO removed_connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c);this.db.prepare('DELETE FROM connections WHERE id=?').run(id);return true})
   }
   trash(ids:string[]){const rows=this.selection(ids);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=1 WHERE id=?').run(r.id);return true})}
-  bin(id:string){this.workspace(id);return this.rows(id).filter(r=>r.deleted).map(r=>this.unpack(r))}
+  bin(id:string,historical=false){this.workspace(id,historical);return this.rows(id).filter(r=>r.deleted).map(r=>this.unpack(r))}
   restoreBin(ids:string[]){const rows=this.selection(ids,true);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=0 WHERE id=?').run(r.id);return true})}
   clearBin(id:string){
     this.workspace(id);return this.db.transaction(()=>{
@@ -266,18 +295,18 @@ export class Library {
     const w=this.readWorkspace(id),commit={id:randomUUID(),workspaceId:id,label:validName(label),createdAt:Date.now()}
     this.db.prepare('INSERT INTO commits VALUES(?,?,?,?,?)').run(commit.id,id,commit.label,commit.createdAt,JSON.stringify(w));return commit
   }
-  listCommits(id:string):Commit[]{this.workspace(id);return this.db.prepare('SELECT id,workspaceId,label,createdAt FROM commits WHERE workspaceId=? ORDER BY createdAt DESC,rowid DESC').all(id) as Commit[]}
+  listCommits(id:string,historical=false):Commit[]{this.workspace(id,historical);return this.db.prepare('SELECT id,workspaceId,label,createdAt FROM commits WHERE workspaceId=? ORDER BY createdAt DESC,rowid DESC').all(id) as Commit[]}
   readCommit(id:string):WorkspaceView{
     const r=this.db.prepare('SELECT snapshot FROM commits WHERE id=?').get(id) as {snapshot:string}|undefined
     if(!r)throw new Error('Commit not found');return JSON.parse(r.snapshot) as WorkspaceView
   }
   pullFromCommit(commitId:string,placementId:string,destination:string,g:Geometry){
-    const source=this.readCommit(commitId).placements.find(p=>p.id===placementId)
+    const saved=this.readCommit(commitId);this.workspace(saved.id);const source=saved.placements.find(p=>p.id===placementId)
     if(!source)throw new Error('Historical element not found')
     return this.mutate(destination,()=>this.placeSnapshot(source,destination,g))
   }
   forkWorkspace(id:string,name:string,commitId?:string){
-    const source=commitId?this.readCommit(commitId):this.readWorkspace(id)
+    this.workspace(id);const source=commitId?this.readCommit(commitId):this.readWorkspace(id)
     if(source.id!==id)throw new Error('Commit belongs to another workspace')
     return this.db.transaction(()=>{
       const fork=this.createWorkspace(source.kind,name,id),ids=new Map<string,string>(),groups=new Map<string,string>()
@@ -336,15 +365,15 @@ export class Library {
     return p
   }
   private unpackProposal(row:Omit<Proposal,'changes'|'dependencies'>&{changes:string;dependencies:string}):Proposal{
-    return {...row,changes:JSON.parse(row.changes),dependencies:JSON.parse(row.dependencies)}
+    const p={...row,changes:JSON.parse(row.changes),dependencies:JSON.parse(row.dependencies)} as Proposal;return {...p,paused:this.paused(p)}
   }
   proposal(id:string):Proposal{
     const row=this.db.prepare('SELECT * FROM proposals WHERE id=?').get(id) as Parameters<Library['unpackProposal']>[0]|undefined
     if(!row)throw new Error('Review request not found')
     return this.unpackProposal(row)
   }
-  listProposals(workspaceId:string,direction:'incoming'|'outgoing'|'all'='all'):Proposal[]{
-    this.workspace(workspaceId)
+  listProposals(workspaceId:string,direction:'incoming'|'outgoing'|'all'='all',historical=false):Proposal[]{
+    this.workspace(workspaceId,historical)
     const where=direction==='incoming'?'toWorkspaceId=?':direction==='outgoing'?'fromWorkspaceId=?':'(toWorkspaceId=? OR fromWorkspaceId=?)'
     return (this.db.prepare('SELECT * FROM proposals WHERE '+where+' ORDER BY createdAt DESC,rowid DESC').all(...(direction==='all'?[workspaceId,workspaceId]:[workspaceId])) as Parameters<Library['unpackProposal']>[0][]).map(p=>this.unpackProposal(p))
   }
@@ -389,7 +418,7 @@ export class Library {
   }
   updatePush(ids:string[]):Proposal[]{
     return this.db.transaction(()=>[...new Set(ids)].flatMap(id=>{
-      const p=this.proposal(id);if(p.status!=='pending')return []
+      const p=this.proposal(id);if(p.status!=='pending')return [];this.assertProposalActive(p)
       const changes=p.changes.map(c=>{
         if(isPlacementChange(c))return {...this.buildPlacementChange(this.placement(c.source.id,c.operation==='remove'),p.toWorkspaceId,c.operation,c.targetId??undefined),id:c.id}
         const source=c.operation==='connect'?this.connection(c.source.id):c.source
@@ -399,14 +428,16 @@ export class Library {
       return [this.proposal(id)]
     }))()
   }
-  withdraw(id:string){const p=this.proposal(id);if(p.status!=='pending')throw new Error('Only pending requests may be withdrawn');this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE id=?").run(Date.now(),id);return this.proposal(id)}
+  withdraw(id:string){const p=this.proposal(id);this.assertProposalActive(p);if(p.status!=='pending')throw new Error('Only pending requests may be withdrawn');this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE id=?").run(Date.now(),id);return this.proposal(id)}
   breakSharing(ids:string[]){const rows=this.selection(ids);return this.mutate(rows[0].workspaceId,()=>rows.map(r=>this.detach(r)))}
   review(id:string):ProposalReview{
     const p=this.proposal(id)
     const blocked:string[]=[]
+    if(p.paused)blocked.push("Review paused: "+[p.fromWorkspaceId,p.toWorkspaceId].map(id=>this.workspace(id,true)).filter(w=>w.trashedAt!=null).map(w=>w.kind+" "+w.name+" is in Trash").join("; "))
     let dependencyChanged=false
     const dependencies=p.dependencies.map(d=>{
       const actual=this.proposal(d.id)
+      if(actual.paused)blocked.push('Prerequisite paused: workspace in Trash')
       if(actual.status!=='accepted')blocked.push('Prerequisite '+d.id.slice(0,8)+' is '+actual.status)
       if(actual.version!==d.version)dependencyChanged=true
       return {id:d.id,version:actual.version,status:actual.status}
@@ -419,7 +450,7 @@ export class Library {
       const conflict=sourceChanged||targetChanged
       return {id:c.id,operation:c.operation,sourceId:c.source.id,targetId:c.targetId,submitted:c.source.content,original:c.originalRevisionId?this.revisionContent(c.originalRevisionId):null,current:target?this.revisionContent(target.revisionId):null,sourceChanged,targetChanged,conflict,label:c.operation==='remove'?'Remove element':c.targetId?'Update element':'Add element'}
     })
-    const token=createHash('sha256').update(JSON.stringify({id:p.id,version:p.version,status:p.status,dependencies,changes,sourceStates:p.changes.map(c=>isPlacementChange(c)?this.maybeRow(c.source.id,true):this.db.prepare('SELECT * FROM connections WHERE id=?').get(c.source.id)),targetStates:p.changes.map(c=>c.targetId?(isPlacementChange(c)?this.maybeRow(c.targetId,true):this.db.prepare('SELECT * FROM connections WHERE id=?').get(c.targetId)):null)})).digest('hex')
+    const token=createHash('sha256').update(JSON.stringify({id:p.id,version:p.version,status:p.status,workspaceLifecycle:[this.workspace(p.fromWorkspaceId,true).lifecycle,this.workspace(p.toWorkspaceId,true).lifecycle],dependencies,changes,sourceStates:p.changes.map(c=>isPlacementChange(c)?this.maybeRow(c.source.id,true):this.db.prepare('SELECT * FROM connections WHERE id=?').get(c.source.id)),targetStates:p.changes.map(c=>c.targetId?(isPlacementChange(c)?this.maybeRow(c.targetId,true):this.db.prepare('SELECT * FROM connections WHERE id=?').get(c.targetId)):null)})).digest('hex')
     return {proposal:p,changes,token,blocked,dependencyChanged}
   }
   private detach(row:Row){
@@ -431,6 +462,7 @@ export class Library {
   accept(id:string,token:string,choices:Resolutions={},acknowledgeDependencies=false):Proposal{
     const initial=this.proposal(id)
     if(initial.status==='accepted')return initial
+    this.assertProposalActive(initial)
     const adopted=new Map<string,{itemId:string;sharedRevisionId:string}>()
     return this.mutate(initial.toWorkspaceId,()=>{
       const r=this.review(id),p=r.proposal
@@ -503,6 +535,7 @@ export class Library {
     return this.db.transaction(()=>{
       const r=this.review(id),p=r.proposal
       if(p.status==='rejected')return p
+      this.assertProposalActive(p)
       if(p.status!=='pending')throw new Error('Review already resolved')
       if(r.token!==token)throw new Error('Review changed; compare again')
       for(const c of p.changes)if(isPlacementChange(c)&&c.targetId){

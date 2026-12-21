@@ -19,13 +19,13 @@ export const WorkspaceReference=Node.create<RefOptions>({
     let ref=node.attrs as Reference
     const update=()=>{
       const w=options.workspaces().find(w=>w.id===ref.targetId&&w.kind===ref.targetKind)
-      dom.dataset.state=w?'resolved':'unresolved'
-      dom.title=w?'Preview '+w.name:'Missing workspace: '+ref.fallback
+      dom.dataset.state=w?.trashedAt!=null?'trashed':w?'resolved':'unresolved'
+      dom.title=w?.trashedAt!=null?'In Trash: '+w.name:w?'Preview '+w.name:'Missing workspace: '+ref.fallback
       dom.replaceChildren()
       const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('width','14');icon.setAttribute('height','14');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.7');icon.setAttribute('aria-hidden','true')
       const path=document.createElementNS('http://www.w3.org/2000/svg','path')
       path.setAttribute('d',ref.targetKind==='Universe'?'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18':'M3 3h18v18H3zM3 8h18M8 8v13')
-      icon.append(path);const label=document.createElement('span');label.textContent=w?.name??ref.fallback;dom.append(icon,label)
+      icon.append(path);const label=document.createElement('span');label.textContent=(w?.name??ref.fallback)+(w?.trashedAt!=null?' (In Trash)':'');dom.append(icon,label)
     }
     update()
     dom.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();options.preview(ref)})

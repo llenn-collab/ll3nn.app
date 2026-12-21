@@ -1,5 +1,18 @@
-# Design handoff
+# ll3nn · Current development handoff
 
-## Design interview (2026-12-17)
+Updated 2026-12-21. The design interview is closed through Q124. Do not restart it or treat old examples as approved requirements.
 
-[Private Intelligence System glossary](GLOSSARY.md) records the owner's vocabulary through round fifteen. The owner authors the map and invokes AI for specific purposes. Divination and forecasting are personal interests with no privileged role in the map. The owner can reconstruct past maps and set material aside. Permanent erasure remains open. The [experience sketch](docs/experience.md) covers Q19–116. State is provisional. Owner-built frameworks are core. Q117 confirmed shared understanding and closed the interview. The agreed first trial covers a linked grocery list, locked grouping and inbox return. No prototype built or trial run. Defer agent lock mechanics. Reconciled [decisions and lessons](NOTES.md) with the closed interview. Checked documentation links and Markdown whitespace. Documentation only. Existing runtime and recovery procedures are unchanged.
+The canonical repository is `~/Documents/ll3nn`, branch `main`. The runnable app is `ll3nn.app` at its root, version 0.3.0, schema 3. The working library is `data/ll3nn-library.sqlite`; never use it as a fixture. No GitHub remote has been configured. The original project creation materials and superseded checkout are retained in the private archive.
+
+## Read first
+
+- [Current release state and open gates](docs/current-state.md)
+- [Product decisions](bundle/product.md), [feature map](bundle/feature-map.md), [experience map](bundle/design.md), [architecture checks](bundle/architecture.md), [durable knowledge](KNOWLEDGE.md)
+- [Original execution plan](bundle/execution-plan.md), [upgrade plan](bundle/upgrade-plan.md), [execution ledger](app/docs/build-notes.md)
+- [T3 Code Design Kit](upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) and [visual comparison](app/out/upgrade-evidence/visual-report.html) (local, ignored)
+
+## Next action
+
+Finish C's interactive save/drop failure-injection gate first. Then complete renderer profiling and remaining placement/restore previews and verification. A and B are implemented; C is a verified runnable candidate, not certified complete against every original gate. D is deferred. No permanent workspace erasure, agent, sync, internal research browser or local video scope has been approved for this release.
+
+Preserve real data, stable IDs, prior revisions and review semantics. Use separate disposable libraries. Verify each increment and update the execution ledger and current-state document together. Build and replace the sole installed application using the local installer, not extra runnable copies. See [README](README.md) for setup.

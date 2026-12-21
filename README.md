@@ -2,17 +2,19 @@
 
 This is the canonical working repository. The application is local-first and the user library is private. Do not add local databases, backup archives, or build products to Git.
 
+Start with [HANDOFF.md](HANDOFF.md) and [current release status](docs/current-state.md). The [product brief](bundle/product.md), [design](bundle/design.md), [architecture](bundle/architecture.md), [upgrade plan](bundle/upgrade-plan.md) and [knowledge](KNOWLEDGE.md) preserve the creation decisions.
+
 ## Directory map
 
 | Path | Purpose |
 | --- | --- |
 | `app/` | Electron/React/SQLite source, tests, migrations and build scripts |
 | `bundle/`, `docs/` | Versioned design and execution references |
-| `upgrade-handoff/` | Local upgrade handoff and T3 reference kit (ignored) |
+| `upgrade-handoff/` | Governing T3 design reference (ignored; original handoff archived) |
 | `ll3nn.app` | Single runnable Mac application (ignored) |
 | `data/ll3nn-library.sqlite` | Authoritative working database (ignored) |
 | `data/backups/` | Local automatic and manual backups (ignored) |
-| `private/archive/` | Verified former libraries, original design checkout and original handoffs (ignored) |
+| `private/archive/` | Verified former libraries, original-design-and-handoffs.tar.gz, historical-build-test-fixtures.tar.gz (ignored) |
 | `app/out/upgrade-evidence/visual-report.html` | Rendered design comparison and test evidence (ignored) |
 
 ## Development
@@ -21,7 +23,7 @@ From the repository root:
 
 ```sh
 cd app
-npm ci --ignore-scripts --no-audit --no-fund
+env -u npm_config_allow_scripts -u NPM_CONFIG_ALLOW_SCRIPTS npm_config_userconfig="$PWD/.npmrc" npm ci --ignore-scripts --no-audit --no-fund
 node node_modules/electron/install.js
 npm run typecheck
 npm test

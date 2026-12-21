@@ -11,7 +11,7 @@ npm run typecheck
 npm start
 npm run package
 ```
-Packaged app: out/ll3nn-darwin-arm64/ll3nn.app. Native SQLite uses the bundled Node-API prebuild, checked in both Node and Electron.
+The transient package is out/ll3nn-darwin-arm64/ll3nn.app. Use ./scripts/install-local.sh from app/ to replace the sole runnable app at ../ll3nn.app after quitting it. Native SQLite uses the bundled Node-API prebuild, checked in both Node and Electron.
 
 CLI and desktop share the same core:
 ```sh
@@ -21,4 +21,6 @@ npm run cli -- /tmp/ll3nn-sample.sqlite read WORKSPACE_ID
 npm run cli -- /tmp/ll3nn-sample.sqlite execute '{"type":"list"}'
 ```
 
-The desktop library defaults to Electron's application data folder, not the source checkout. The installed app is ~/Applications/ll3nn.app. On first use, open Settings > Library and choose a backup folder (preferably on a separate drive). Automatic backups run daily after changes; manual backups are retained separately. Double-click empty canvas space to write. Drag the grip to move; drag the lower-right handle to resize. Drag blank space or scroll to pan, pinch/⌘ scroll to zoom. ⌘K opens commands, ⌘, settings, @ inserts a workspace reference. ⌘Z and ⇧⌘Z act in the current workspace.
+The canonical installation at ~/Documents/ll3nn/ll3nn.app opens ~/Documents/ll3nn/data/ll3nn-library.sqlite through the macOS application-support locator. Automatic backups are configured in data/backups; a separate drive is recommended for disaster recovery. A fresh, unconsolidated installation defaults to Electron application support. Automatic backups run daily after changes; manual backups are retained separately. Double-click empty canvas space to write. Drag the grip to move; drag the lower-right handle to resize. Drag blank space or scroll to pan, pinch/⌘ scroll to zoom. ⌘K opens commands, ⌘, settings, @ inserts a workspace reference. ⌘Z and ⇧⌘Z act in the current workspace.
+
+See [current release status](../docs/current-state.md) and [handoff](../HANDOFF.md) for remaining gates. Never run development tests against data/.

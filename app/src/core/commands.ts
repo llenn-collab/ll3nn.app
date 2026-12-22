@@ -1,9 +1,9 @@
 import type {SearchResult} from './search'
 import type { Library,Commit,CaptureEntry,ArrangeMode } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
-import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection } from './types'
-export type UISettings={sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number}
-export const defaultUISettings:UISettings={sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:0.65,fontSize:14}
+import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, Section, SectionPatch, ConnectionStyle } from './types'
+import {defaultUISettings,readUISettings,updateUISettings,type UISettings} from './preferences'
+export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
 export type Command =
   | {type:'list'}
@@ -19,6 +19,12 @@ export type Command =
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
+  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null}
+  | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
+  | {type:'updateSection';id:string;patch:SectionPatch}
+  | {type:'deleteSection';id:string;deleteContents?:boolean}
+  | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
+  | {type:'duplicateSelection';ids:string[]}
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
   | {type:'navigation'}
@@ -64,7 +70,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'}?Navigation:
-  C extends {type:'captureBatch'|'arrangeSelection'}?Placement[]:
+  C extends {type:'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
@@ -76,13 +82,14 @@ export type CommandResult<C extends Command> =
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
   C extends {type:'search'}?SearchResult[]:
   C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'}?Placement[]:
-  C extends {type:'connect'|'editConnection'}?Connection:
+  C extends {type:'connect'|'editConnection'|'styleConnection'}?Connection:
+  C extends {type:'createSection'|'updateSection'}?Section:
   C extends {type:'removedConnections'}?Connection[]:
   C extends {type:'commit'}?Commit:
   C extends {type:'listCommits'}?Commit[]:
   C extends {type:'media'}?string|null:
   C extends {type:'storage'}?ReturnType<Library['storage']>:
-  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'}?boolean:
+  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
   C extends {type:'uiSettings'|'setUISettings'}?UISettings:
   C extends {type:'theme'}?Theme:
@@ -104,6 +111,12 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
+    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId);break
+    case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break
+    case 'updateSection':value=l.updateSection(command.id,command.patch);break
+    case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true);break
+    case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
+    case 'duplicateSelection':value=l.duplicateSelection(command.ids);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
     case 'setCamera':{
       if(command.session!==l.sessionId)throw new Error('Library changed')
@@ -151,11 +164,10 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'media': {const m=l.media(command.hash);value=m?'data:'+m.mime+';base64,'+m.bytes.toString('base64'):null;break}
     case 'crop': value=l.crop(command.id,command.crop);break
     case 'storage': value=l.storage();break
-    case 'uiSettings':value=l.getSetting('uiSettings',defaultUISettings);break
+    case 'uiSettings':value=readUISettings(l.getSetting<Partial<UISettings>|null>('uiSettings',null));break
     case 'setUISettings': {
-      const old=l.getSetting('uiSettings',defaultUISettings),p=command.patch
-      const clamp=(n:unknown,fallback:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback
-      value=l.setSetting('uiSettings',{sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),collapsed:typeof p.collapsed==='boolean'?p.collapsed:old.collapsed,folded:p.folded?{Universe:!!p.folded.Universe,Canvas:!!p.folded.Canvas}:old.folded,grid:clamp(p.grid,old.grid,0,1),fontSize:clamp(p.fontSize,old.fontSize,12,20)});break
+      const old=readUISettings(l.getSetting<Partial<UISettings>|null>('uiSettings',null))
+      value=l.setSetting('uiSettings',updateUISettings(old,command.patch));break
     }
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break

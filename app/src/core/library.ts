@@ -2,22 +2,29 @@ import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { schema, SCHEMA_VERSION, migration2, migration3 } from './schema'
+import { schema, SCHEMA_VERSION, migration2, migration3, migration4 } from './schema'
 import { History } from './history'
 import {assertTestPath} from './testIsolation'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
-import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, textDocument } from './types'
+import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, type Section, type SectionPatch, type ConnectionStyle, defaultConnectionStyle, textDocument } from './types'
 type Row = Omit<Placement,'content'|'crop'|'locked'|'converted'|'deleted'> & {crop:string|null;locked:number;converted:number;deleted:number}
 export type CaptureEntry={kind:'text';content:Document}|{kind:'link'|'imageReference';url:string}|{kind:'image';bytes:Uint8Array;mime:string}
 export type ArrangeMode='nudge'|'left'|'top'|'distribute'
 export type Commit={id:string;workspaceId:string;label:string;createdAt:number}
-type Snapshot = {placements:Row[];connections:Connection[]}
-const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted'
+type SectionRow=Omit<Section,'locked'|'collapsed'>&{locked:number;collapsed:number}
+type Snapshot = {placements:Row[];connections:Connection[];sections?:SectionRow[]}
+const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted,sectionId'
 const bindings=columns.split(',').map(c=>'@'+c).join(',')
+const edgeColumns='id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor'
+const edgeBindings=edgeColumns.split(',').map(c=>'@'+c).join(',')
+const sectionColumns='id,workspaceId,parentId,title,x,y,width,height,color,collapsed,locked'
+const sectionBindings=sectionColumns.split(',').map(c=>'@'+c).join(',')
+const unpackSection=(r:SectionRow):Section=>({...r,locked:!!r.locked,collapsed:!!r.collapsed})
 const validName=(v:string)=>{if(typeof v!=='string'||!v.trim()||v.length>300)throw new Error('Enter a workspace name');return v.trim()}
 function geometry(g:Geometry){if(!Number.isFinite(g.x)||!Number.isFinite(g.y)||!Number.isFinite(g.width)||g.width<80||g.width>100000)throw new Error('Invalid placement geometry');return g}
+function assertUnlocked(rows:Row[]){if(rows.some(r=>r.locked))throw new Error('Unlock protected material before making this change')}
 function validateDoc(doc:Document){
   if(!doc||doc.type!=='doc'||!Array.isArray(doc.content))throw new Error('Invalid text document')
   const serialized=JSON.stringify(doc)
@@ -48,7 +55,7 @@ export class Library {
           const fd=openSync(temp,'r');try{fsyncSync(fd)}finally{closeSync(fd)};renameSync(temp,dest)
         }finally{if(existsSync(temp))unlinkSync(temp)}
       }
-      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2);if(version<=2)this.db.exec(migration3)})()
+      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2);if(version<=2)this.db.exec(migration3);if(version<=3)this.db.exec(migration4)})()
       if(path!==':memory:')this.db.pragma('journal_mode = WAL')
       this.db.pragma('synchronous = FULL')
     }catch(e){this.db.close();throw e}
@@ -79,6 +86,7 @@ export class Library {
     return this.db.transaction(()=>{
       const w=this.workspace(id,true);if(w.trashedAt!=null)return w
       if(this.workspaceTrashImpact(id).token!==token)throw new Error('Workspace changed; review the updated impact before moving to Trash')
+      this.assertWritable(this.rows(id).filter(p=>!p.deleted));if(this.sectionRows(id).some(s=>s.locked))throw new Error('Unlock protected sections first')
       this.db.prepare('UPDATE workspaces SET trashedAt=?,lifecycle=lifecycle+1 WHERE id=?').run(Date.now(),id)
       if(this.getSetting<string|null>('activeWorkspace',null)===id){const live=this.listWorkspaces(),recent=this.getSetting<{recent:string[]}>('navigation',{recent:[]}).recent;this.setSetting('activeWorkspace',recent.find(x=>live.some(w=>w.id===x))??live.at(-1)?.id??null)}
       return this.workspace(id,true)
@@ -96,13 +104,23 @@ export class Library {
   private assertProposalActive(p:Proposal){if(this.paused(p))throw new Error('Review paused: a workspace is in Trash')}
   renameWorkspace(id:string,name:string){this.workspace(id);this.db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(validName(name),id);return this.workspace(id)}
   private rows(id:string):Row[]{return this.db.prepare('SELECT * FROM placements WHERE workspaceId=? ORDER BY rowid').all(id) as Row[]}
-  private snapshot(id:string):Snapshot{return {placements:this.rows(id),connections:this.db.prepare('SELECT * FROM connections WHERE workspaceId=? ORDER BY rowid').all(id) as Connection[]}}
+  private sectionRows(id:string):SectionRow[]{return this.db.prepare('SELECT * FROM sections WHERE workspaceId=? ORDER BY rowid').all(id) as SectionRow[]}
+  private snapshot(id:string):Snapshot{return {placements:this.rows(id),connections:this.db.prepare('SELECT * FROM connections WHERE workspaceId=? ORDER BY rowid').all(id) as Connection[],sections:this.sectionRows(id)}}
   private restoreSnapshot(id:string,s:Snapshot,previous:Snapshot){
     this.db.transaction(()=>{
       const live=new Map(this.rows(id).map(p=>[p.id,p])),before=new Map(previous.placements.map(p=>[p.id,p])),after=new Map(s.placements.map(p=>[p.id,p]))
       const prevEdges=new Map(previous.connections.map(c=>[c.id,c])),nextEdges=new Map(s.connections.map(c=>[c.id,c]))
+      const liveSections=new Map(this.sectionRows(id).map(r=>[r.id,r])),prevSections=new Map((previous.sections??[]).map(r=>[r.id,r])),nextSections=new Map((s.sections??[]).map(r=>[r.id,r]))
+      // Parent/child and placement membership references are deferred to transaction commit.
+      for(const [key,r] of nextSections){
+        const now=liveSections.get(key),expected=prevSections.get(key)
+        if(now?.locked&&expected&&Object.keys(r).some(k=>k!=='locked'&&JSON.stringify(r[k as keyof SectionRow])!==JSON.stringify(expected[k as keyof SectionRow])))throw new Error('Unlock protected section first')
+        if(!now)this.insertSection(r)
+        else if(expected){const next={...now};for(const k of Object.keys(r) as (keyof SectionRow)[])if(JSON.stringify(r[k])!==JSON.stringify(expected[k]))Object.assign(next,{[k]:r[k]});this.writeSection(next)}
+      }
       for(const [key,c] of prevEdges)if(!nextEdges.has(key))this.db.prepare('DELETE FROM connections WHERE id=? AND workspaceId=?').run(key,id)
       for(const [key,p] of before)if(!after.has(key)&&live.has(key)){
+        this.assertWritable([live.get(key)!])
         this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(key,key)
         this.db.prepare('DELETE FROM placements WHERE id=? AND workspaceId=?').run(key,id)
       }
@@ -111,6 +129,7 @@ export class Library {
         if(!now){this.insertRow(p);continue}
         if(!expected)continue
         const changed=(k:keyof Row)=>JSON.stringify(p[k])!==JSON.stringify(expected[k])
+        if(columns.split(',').some(k=>k!=='locked'&&changed(k as keyof Row)))this.assertWritable([now])
         const next={...now}
         for(const k of columns.split(',') as (keyof Row)[])if(changed(k))(next as Record<string,unknown>)[k]=p[k]
         // Cross-workspace decisions are durable. An older undo may change wording,
@@ -127,7 +146,11 @@ export class Library {
       for(const [key,c] of nextEdges){
         const old=prevEdges.get(key)
         if(old&&JSON.stringify(old)===JSON.stringify(c))continue
-        if(this.maybeRow(c.fromId,true)&&this.maybeRow(c.toId,true))this.db.prepare('INSERT OR REPLACE INTO connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c)
+        if(this.maybeRow(c.fromId,true)&&this.maybeRow(c.toId,true))this.db.prepare('INSERT OR REPLACE INTO connections('+edgeColumns+') VALUES('+edgeBindings+')').run({...defaultConnectionStyle,...c})
+      }
+      for(const [key,r] of prevSections)if(!nextSections.has(key)&&liveSections.has(key)){
+        if(liveSections.get(key)!.locked)throw new Error('Unlock protected section first')
+        this.db.prepare('DELETE FROM sections WHERE id=? AND workspaceId=?').run(key,id)
       }
     })()
   }
@@ -136,7 +159,7 @@ export class Library {
       const other=new Map(b.map(p=>[p.id,JSON.stringify(p)]))
       return a.filter(p=>JSON.stringify(p)!==other.get(p.id))
     }
-    this.history.record(id,{placements:delta(before.placements,after.placements),connections:delta(before.connections,after.connections)},{placements:delta(after.placements,before.placements),connections:delta(after.connections,before.connections)},key)
+    this.history.record(id,{placements:delta(before.placements,after.placements),connections:delta(before.connections,after.connections),sections:delta(before.sections??[],after.sections??[])},{placements:delta(after.placements,before.placements),connections:delta(after.connections,before.connections),sections:delta(after.sections??[],before.sections??[])},key)
   }
   private mutate<T>(id:string,operation:()=>T,key?:string,beforeTransform?:(s:Snapshot)=>Snapshot):T{
     this.workspace(id)
@@ -157,7 +180,7 @@ export class Library {
     if(!r)throw new Error('Revision not found')
     return JSON.parse(r.content) as Document
   }
-  private insertRow(row:Row){this.db.prepare('INSERT INTO placements('+columns+') VALUES('+bindings+')').run(row)}
+  private insertRow(row:Row){this.db.prepare('INSERT INTO placements('+columns+') VALUES('+bindings+')').run({...row,sectionId:row.sectionId??null})}
   private row(id:string,allowDeleted=false):Row{
     const p=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
     if(!p||(!allowDeleted&&p.deleted))throw new Error('Placement not found')
@@ -169,11 +192,11 @@ export class Library {
   placement(id:string,allowDeleted=false){return this.unpack(this.row(id,allowDeleted))}
   readWorkspace(id:string,historical=false):WorkspaceView{
     const w=this.workspace(id,historical)
-    const {placements,connections}=this.snapshot(id)
+    const {placements,connections,sections}=this.snapshot(id)
     const visible=placements.filter(p=>!p.deleted)
     const ids=new Set(visible.map(p=>p.id))
     const docs=new Map((this.db.prepare('SELECT DISTINCT r.id,r.content FROM revisions r JOIN placements p ON p.revisionId=r.id WHERE p.workspaceId=? AND p.deleted=0').all(id) as {id:string;content:string}[]).map(r=>[r.id,JSON.parse(r.content) as Document]))
-    return {...w,placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))}
+    return {...w,sections:(sections??[]).map(unpackSection),placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))}
   }
   add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'>>={}):Placement{
     geometry(g);validateDoc(doc)
@@ -181,7 +204,7 @@ export class Library {
     const result=this.db.transaction(()=>{
       const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
       const revisionId=this.revision(itemId,doc)
-      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0}
+      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null}
       this.insertRow(row);return this.unpack(row)
     })()
     this.record(id,{placements:[],connections:[]},{placements:[this.row(result.id)],connections:[]});return result
@@ -189,6 +212,7 @@ export class Library {
   edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string){
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
+    this.assertWritable([row])
     if(expectedRevisionId!==undefined&&row.revisionId!==expectedRevisionId)throw new Error("The saved revision changed; your unsaved text was retained.")
     const result=this.db.transaction(()=>{
       const revisionId=this.revision(row.itemId,doc)
@@ -201,12 +225,12 @@ export class Library {
     this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined);return result
   }
   arrange(id:string,patch:Partial<Geometry>){
-    const row=this.row(id);if(row.locked)throw new Error('Placement is locked')
+    const row=this.row(id);this.assertWritable([row])
     const g=geometry({x:patch.x??row.x,y:patch.y??row.y,width:patch.width??row.width})
     return this.mutate(row.workspaceId,()=>{
       if(row.groupId&&(g.x!==row.x||g.y!==row.y||g.width!==row.width)){
         const members=this.rows(row.workspaceId).filter(p=>!p.deleted&&p.groupId===row.groupId)
-        if(members.some(p=>p.locked))throw new Error('A group member is locked')
+        this.assertWritable(members)
         const scale=g.width/row.width
         const next=members.map(p=>({id:p.id,...geometry({x:g.x+(p.x-row.x)*scale,y:g.y+(p.y-row.y),width:p.width*scale})}))
         const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?')
@@ -232,7 +256,7 @@ export class Library {
         else throw new Error('Unsupported capture')
         this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
         const revisionId=this.revision(itemId,doc)
-        const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,...pos,kind,mediaHash,url,crop:null,locked:0,converted:0,groupId:null,deleted:0}
+        const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,...pos,kind,mediaHash,url,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null}
         this.insertRow(row);return this.unpack(row)
       })
       this.setSetting(key,{workspaceId:id,ids:result.map(p=>p.id)})
@@ -243,7 +267,7 @@ export class Library {
     const chosen=this.selection(ids),id=chosen[0].workspaceId
     const groups=new Set(chosen.map(p=>p.groupId).filter(Boolean)),keys=new Set(chosen.map(p=>p.id))
     const rows=this.rows(id).filter(p=>!p.deleted&&(keys.has(p.id)||p.groupId&&groups.has(p.groupId)))
-    if(rows.some(p=>p.locked))throw new Error('Unlock the entire selection first')
+    this.assertWritable(rows)
     if(mode!=='nudge'&&groups.size)throw new Error('Ungroup before aligning or distributing')
     if(!['nudge','left','top','distribute'].includes(mode)||!Number.isFinite(dx)||!Number.isFinite(dy))throw new Error('Invalid arrangement')
     const sorted=[...rows].sort((a,b)=>a.x-b.x),left=Math.min(...rows.map(p=>p.x)),top=Math.min(...rows.map(p=>p.y))
@@ -253,6 +277,32 @@ export class Library {
       let x=left;const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
       for(const p of sorted){const next=geometry({...p,x:mode==='nudge'?p.x+dx:mode==='left'?left:mode==='distribute'?x:p.x,y:mode==='nudge'?p.y+dy:mode==='top'?top:p.y});update.run(next.x,next.y,p.id);x+=p.width+gap}
       return rows.map(p=>this.placement(p.id))
+    })
+  }
+  private collective(ids:string[]){
+    const chosen=this.selection(ids),keys=new Set([...chosen,...this.groupProtection(chosen)].map(p=>p.id))
+    return this.rows(chosen[0].workspaceId).filter(p=>!p.deleted&&keys.has(p.id))
+  }
+  transformSelection(ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},scale:number,sectionId?:string|null){
+    const rows=this.collective(ids);this.assertWritable(rows)
+    if(sectionId)this.checkSectionDestination(sectionId,rows[0].workspaceId)
+    if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y,delta.x,delta.y].every(Number.isFinite))throw new Error('Invalid collective transform')
+    const next=rows.map(p=>({id:p.id,...geometry({x:anchor.x+(p.x-anchor.x)*scale+delta.x,y:anchor.y+(p.y-anchor.y)*scale+delta.y,width:p.width*scale})}))
+    return this.mutate(rows[0].workspaceId,()=>{const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?');for(const p of next){update.run(p.x,p.y,p.width,p.id);if(sectionId!==undefined)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(sectionId,p.id)}return next.map(p=>this.placement(p.id))})
+  }
+  duplicateSelection(ids:string[]){
+    const rows=this.collective(ids),workspaceId=rows[0].workspaceId
+    return this.mutate(workspaceId,()=>{
+      const copies=new Map<string,string>(),groups=new Map<string,string>()
+      for(const p of rows){
+        const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
+        const revisionId=this.revision(itemId,this.revisionContent(p.revisionId))
+        let groupId=null;if(p.groupId){if(!groups.has(p.groupId))groups.set(p.groupId,randomUUID());groupId=groups.get(p.groupId)!}
+        const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:0,groupId,sectionId:null,x:p.x+32,y:p.y+32}
+        geometry(row);this.insertRow(row);copies.set(p.id,row.id)
+      }
+      for(const c of this.readWorkspace(workspaceId).connections){const fromId=copies.get(c.fromId),toId=copies.get(c.toId);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),originId:null,fromId,toId})}
+      return [...copies.values()].map(id=>this.placement(id))
     })
   }
   private storeOriginal(bytes:Buffer,_mime:string){
@@ -280,13 +330,13 @@ export class Library {
   }
   media(hash:string){return this.db.prepare('SELECT mime,bytes FROM originals WHERE hash=?').get(hash) as {mime:string;bytes:Buffer}|undefined}
   keepOffline(id:string,bytes:Buffer,mime:string){
-    const p=this.row(id);if(p.kind!=='image')throw new Error('Only images can be kept offline')
+    const p=this.row(id);if(p.kind!=='image')throw new Error('Only images can be kept offline');this.assertWritable([p])
     return this.mutate(p.workspaceId,()=>{
       const hash=this.storeOriginal(bytes,mime);this.db.prepare('UPDATE placements SET mediaHash=? WHERE id=?').run(hash,id);return this.placement(id)
     })
   }
   crop(id:string,crop:Crop|null){
-    const p=this.row(id);if(p.kind!=='image')throw new Error('Only images can be cropped')
+    const p=this.row(id);if(p.kind!=='image')throw new Error('Only images can be cropped');this.assertWritable([p])
     if(crop&&(![crop.x,crop.y,crop.w,crop.h].every(Number.isFinite)||crop.x<0||crop.y<0||crop.w<=0||crop.h<=0||crop.x+crop.w>1.000001||crop.y+crop.h>1.000001))throw new Error('Invalid crop')
     return this.mutate(p.workspaceId,()=>{this.db.prepare('UPDATE placements SET crop=? WHERE id=?').run(crop?JSON.stringify(crop):null,id);return this.placement(id)})
   }
@@ -308,8 +358,80 @@ export class Library {
     if(rows.some(r=>r.workspaceId!==rows[0].workspaceId||deleted&&!r.deleted))throw new Error('Select material in one workspace')
     return rows
   }
+  private sectionRow(id:string){
+    const r=this.db.prepare('SELECT * FROM sections WHERE id=?').get(id) as SectionRow|undefined
+    if(!r)throw new Error('Section not found');this.workspace(r.workspaceId);return r
+  }
+  private insertSection(r:SectionRow){this.db.prepare('INSERT INTO sections('+sectionColumns+') VALUES('+sectionBindings+')').run(r)}
+  private writeSection(r:SectionRow){this.db.prepare('UPDATE sections SET '+sectionColumns.split(',').filter(k=>k!=='id').map(k=>k+'=@'+k).join(',')+' WHERE id=@id').run(r)}
+  private ancestors(id:string|null|undefined):SectionRow[]{
+    const out:SectionRow[]=[],seen=new Set<string>()
+    while(id){if(seen.has(id))throw new Error('Section cycle');seen.add(id);const row=this.sectionRow(id);out.push(row);id=row.parentId}
+    return out
+  }
+  private assertWritable(rows:Row[]){assertUnlocked(rows);for(const r of rows)if(this.ancestors(r.sectionId).some(s=>s.locked))throw new Error('Unlock protected section first')}
+  private checkSectionDestination(id:string,workspaceId:string,excluded?:Set<string>){
+    const chain=this.ancestors(id);if(chain.some(r=>r.workspaceId!==workspaceId))throw new Error('Section belongs to another workspace')
+    if(chain.some(r=>excluded?.has(r.id)))throw new Error('Section cycle')
+    if(chain.some(r=>r.locked))throw new Error('Unlock protected section first')
+  }
+  private subtree(s:SectionRow){
+    const rows=this.sectionRows(s.workspaceId),ids=new Set([s.id])
+    let changed=true;while(changed){changed=false;for(const row of rows)if(row.parentId&&ids.has(row.parentId)&&!ids.has(row.id)){ids.add(row.id);changed=true}}
+    return {ids,sections:rows.filter(r=>ids.has(r.id)),placements:this.rows(s.workspaceId).filter(p=>p.sectionId&&ids.has(p.sectionId))}
+  }
+  private validateSection(r:SectionRow){
+    geometry(r);if(!Number.isFinite(r.height)||r.height<60||r.height>100000||!['neutral','blue','green','amber','red','purple'].includes(r.color))throw new Error('Invalid section')
+    r.title=validName(r.title);return r
+  }
+  createSection(workspaceId:string,title:string,g:Geometry&{height:number},ids:string[]=[],parentId:string|null=null){
+    this.workspace(workspaceId)
+    const members=ids.length?this.collective(ids):[]
+    if(members.some(p=>p.workspaceId!==workspaceId))throw new Error('Select material in one workspace')
+    this.assertWritable(members);if(parentId)this.checkSectionDestination(parentId,workspaceId)
+    const section=this.validateSection({id:randomUUID(),workspaceId,parentId,title,x:g.x,y:g.y,width:g.width,height:g.height,color:'neutral',collapsed:0,locked:0})
+    return this.mutate(workspaceId,()=>{this.insertSection(section);for(const p of members)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(section.id,p.id);return unpackSection(section)})
+  }
+  updateSection(id:string,patch:SectionPatch){
+    const s=this.sectionRow(id);if(Object.keys(patch).some(k=>!['title','x','y','width','height','color','parentId','collapsed','locked'].includes(k))||['locked','collapsed'].some(k=>k in patch&&typeof patch[k as 'locked'|'collapsed']!=='boolean'))throw new Error('Invalid section patch');const next=this.validateSection({...s,...patch,locked:patch.locked===undefined?s.locked:Number(patch.locked),collapsed:patch.collapsed===undefined?s.collapsed:Number(patch.collapsed)})
+    const tree=this.subtree(s),dx=next.x-s.x,dy=next.y-s.y,changes=Object.keys(patch).some(k=>k!=='locked'&&k!=='collapsed')
+    if(this.ancestors(s.parentId).some(r=>r.locked)&&(changes||patch.locked!==undefined))throw new Error('Unlock protected parent section first')
+    if(s.locked&&changes&&patch.locked!==false)throw new Error('Unlock protected section first')
+    if(changes){if(tree.sections.some(r=>r.id!==id&&r.locked))throw new Error('Unlock protected child sections first');assertUnlocked(tree.placements.filter(p=>!p.deleted));if(tree.placements.length)this.assertWritable(this.groupProtection(tree.placements).filter(p=>!tree.placements.some(r=>r.id===p.id)))}
+    if(next.parentId&&next.parentId!==s.parentId)this.checkSectionDestination(next.parentId,s.workspaceId,tree.ids)
+    return this.mutate(s.workspaceId,()=>{
+      if(dx||dy){for(const child of tree.sections)if(child.id!==id)this.writeSection(this.validateSection({...child,x:child.x+dx,y:child.y+dy}));for(const p of tree.placements){const g=geometry({...p,x:p.x+dx,y:p.y+dy});this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?').run(g.x,g.y,p.id)}}
+      this.writeSection(next);return unpackSection(next)
+    })
+  }
+  deleteSection(id:string,deleteContents=false){
+    const s=this.sectionRow(id),tree=this.subtree(s)
+    if(this.ancestors(id).some(r=>r.locked)||tree.sections.some(r=>r.locked))throw new Error('Unlock protected sections first')
+    assertUnlocked(tree.placements);if(tree.placements.length)this.assertWritable(this.groupProtection(tree.placements).filter(p=>!tree.placements.some(r=>r.id===p.id)))
+    return this.mutate(s.workspaceId,()=>{
+      if(deleteContents){
+        for(const p of tree.placements)this.db.prepare('UPDATE placements SET deleted=1,sectionId=NULL WHERE id=?').run(p.id)
+        for(const child of [...tree.sections].reverse())this.db.prepare('DELETE FROM sections WHERE id=?').run(child.id)
+      }else{
+        this.db.prepare('UPDATE placements SET sectionId=? WHERE sectionId=?').run(s.parentId,id)
+        this.db.prepare('UPDATE sections SET parentId=? WHERE parentId=?').run(s.parentId,id)
+        this.db.prepare('DELETE FROM sections WHERE id=?').run(id)
+      }
+      return true
+    })
+  }
+  private groupProtection(rows:Row[]){
+    const groups=new Set(rows.map(r=>r.groupId).filter(Boolean));return this.rows(rows[0].workspaceId).filter(r=>!r.deleted&&r.groupId!==null&&groups.has(r.groupId))
+  }
   flags(ids:string[],patch:{locked?:boolean;converted?:boolean;groupId?:string|null}){
     const rows=this.selection(ids)
+    if(Object.keys(patch).some(k=>!['locked','converted','groupId'].includes(k))||['locked','converted'].some(k=>k in patch&&typeof patch[k as 'locked'|'converted']!=='boolean')||patch.groupId!==undefined&&patch.groupId!==null&&typeof patch.groupId!=='string')throw new Error('Invalid flags')
+    this.assertWritable(rows.map(r=>({...r,locked:0})))
+    if(patch.converted!==undefined||patch.groupId!==undefined){
+      if(patch.locked!==false)this.assertWritable(rows)
+      else this.assertWritable(rows.map(r=>({...r,locked:0})))
+      if(patch.groupId!==undefined){const members=this.groupProtection(rows);this.assertWritable(members.filter(r=>!(patch.locked===false&&rows.some(p=>p.id===r.id))))}
+    }
     return this.mutate(rows[0].workspaceId,()=>rows.map(r=>{
       this.db.prepare('UPDATE placements SET locked=?,converted=?,groupId=? WHERE id=?').run(patch.locked===undefined?r.locked:Number(patch.locked),patch.converted===undefined?r.converted:Number(patch.converted),patch.groupId===undefined?r.groupId:patch.groupId,r.id)
       return this.placement(r.id)
@@ -317,7 +439,7 @@ export class Library {
   }
   group(ids:string[]){if(new Set(ids).size<2)throw new Error('Select at least two elements');return this.flags(ids,{groupId:randomUUID()})}
   tidy(ids:string[]){
-    const rows=this.selection(ids).filter(r=>!r.locked);if(!rows.length)return []
+    const rows=this.selection(ids);this.assertWritable([...rows,...this.groupProtection(rows)])
     return this.mutate(rows[0].workspaceId,()=>{
       const x=Math.min(...rows.map(r=>r.x)),y=Math.min(...rows.map(r=>r.y)),columns=Math.ceil(Math.sqrt(rows.length)),width=Math.max(...rows.map(r=>r.width))+40
       const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
@@ -331,7 +453,12 @@ export class Library {
     if(!c)throw new Error('Connection not found');this.workspace(c.workspaceId);return c
   }
   private insertConnection(c:Connection){
-    this.db.prepare('INSERT INTO connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c);return c
+    const edge={...defaultConnectionStyle,...c};this.db.prepare('INSERT INTO connections('+edgeColumns+') VALUES('+edgeBindings+')').run(edge);return edge
+  }
+  styleConnection(id:string,patch:Partial<ConnectionStyle>){
+    const c=this.connection(id);if(Object.keys(patch).some(k=>!Object.keys(defaultConnectionStyle).includes(k)))throw new Error('Invalid connection patch');const next={...defaultConnectionStyle,...c,...patch}
+    if(typeof next.label!=='string'||next.label.length>300||!['none','forward','both'].includes(next.direction)||!['curved','straight','orthogonal'].includes(next.route)||![next.fromAnchor,next.toAnchor].every(a=>['auto','top','right','bottom','left'].includes(a)))throw new Error('Invalid connection presentation')
+    return this.mutate(c.workspaceId,()=>{this.db.prepare('UPDATE connections SET label=@label,direction=@direction,route=@route,fromAnchor=@fromAnchor,toAnchor=@toAnchor WHERE id=@id').run(next);return next})
   }
   connect(fromId:string,toId:string,explanation=''){
     const [a,b]=this.selection([fromId,toId]);if(!b||a.id===b.id)throw new Error('Select two different elements')
@@ -339,14 +466,15 @@ export class Library {
     return this.mutate(a.workspaceId,()=>this.insertConnection({id:randomUUID(),workspaceId:a.workspaceId,fromId:a.id,toId:b.id,explanation,originId:null}))
   }
   removeConnection(id:string){
-    const c=this.connection(id);return this.mutate(c.workspaceId,()=>{this.db.prepare('INSERT OR REPLACE INTO removed_connections VALUES(@id,@workspaceId,@fromId,@toId,@explanation,@originId)').run(c);this.db.prepare('DELETE FROM connections WHERE id=?').run(id);return true})
+    const c=this.connection(id);return this.mutate(c.workspaceId,()=>{this.db.prepare('INSERT OR REPLACE INTO removed_connections('+edgeColumns+') VALUES('+edgeBindings+')').run(c);this.db.prepare('DELETE FROM connections WHERE id=?').run(id);return true})
   }
-  trash(ids:string[]){const rows=this.selection(ids);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=1 WHERE id=?').run(r.id);return true})}
+  trash(ids:string[]){const rows=this.selection(ids);this.assertWritable([...rows,...this.groupProtection(rows)]);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=1 WHERE id=?').run(r.id);return true})}
   bin(id:string,historical=false){this.workspace(id,historical);return this.rows(id).filter(r=>r.deleted).map(r=>this.unpack(r))}
   restoreBin(ids:string[]){const rows=this.selection(ids,true);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=0 WHERE id=?').run(r.id);return true})}
   clearBin(id:string){
     this.workspace(id);return this.db.transaction(()=>{
-      for(const p of this.rows(id).filter(r=>r.deleted)){this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(p.id,p.id);this.db.prepare('DELETE FROM placements WHERE id=?').run(p.id)}
+      const deleted=this.rows(id).filter(r=>r.deleted);this.assertWritable(deleted)
+      for(const p of deleted){this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(p.id,p.id);this.db.prepare('DELETE FROM placements WHERE id=?').run(p.id)}
       this.history.clear(id);return true
     })()
   }
@@ -357,7 +485,7 @@ export class Library {
   listCommits(id:string,historical=false):Commit[]{this.workspace(id,historical);return this.db.prepare('SELECT id,workspaceId,label,createdAt FROM commits WHERE workspaceId=? ORDER BY createdAt DESC,rowid DESC').all(id) as Commit[]}
   readCommit(id:string):WorkspaceView{
     const r=this.db.prepare('SELECT snapshot FROM commits WHERE id=?').get(id) as {snapshot:string}|undefined
-    if(!r)throw new Error('Commit not found');return JSON.parse(r.snapshot) as WorkspaceView
+    if(!r)throw new Error('Commit not found');const saved=JSON.parse(r.snapshot) as WorkspaceView;return {...saved,sections:saved.sections??[],placements:saved.placements.map(p=>({...p,sectionId:p.sectionId??null})),connections:saved.connections.map(c=>({...defaultConnectionStyle,...c}))}
   }
   pullFromCommit(commitId:string,placementId:string,destination:string,g:Geometry){
     const saved=this.readCommit(commitId);this.workspace(saved.id);const source=saved.placements.find(p=>p.id===placementId)
@@ -368,12 +496,13 @@ export class Library {
     this.workspace(id);const source=commitId?this.readCommit(commitId):this.readWorkspace(id)
     if(source.id!==id)throw new Error('Commit belongs to another workspace')
     return this.db.transaction(()=>{
-      const fork=this.createWorkspace(source.kind,name,id),ids=new Map<string,string>(),groups=new Map<string,string>()
+      const fork=this.createWorkspace(source.kind,name,id),ids=new Map<string,string>(),groups=new Map<string,string>(),sections=new Map((source.sections??[]).map(s=>[s.id,randomUUID()]))
+      for(const s of source.sections??[])this.insertSection({...s,id:sections.get(s.id)!,workspaceId:fork.id,parentId:s.parentId?sections.get(s.parentId)!:null,locked:Number(s.locked),collapsed:Number(s.collapsed)})
       for(const p of source.placements){
         const copy=this.placeSnapshot(p,fork.id,p),row=this.row(copy.id);ids.set(p.id,copy.id)
         let groupId=null
         if(p.groupId){if(!groups.has(p.groupId))groups.set(p.groupId,randomUUID());groupId=groups.get(p.groupId)!}
-        this.db.prepare('UPDATE placements SET locked=?,groupId=? WHERE id=?').run(Number(p.locked),groupId,row.id)
+        this.db.prepare('UPDATE placements SET locked=?,groupId=?,sectionId=? WHERE id=?').run(Number(p.locked),groupId,p.sectionId?sections.get(p.sectionId)??null:null,row.id)
       }
       for(const c of source.connections){const fromId=ids.get(c.fromId),toId=ids.get(c.toId);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),workspaceId:fork.id,fromId,toId,originId:c.id})}
       this.commitWorkspace(fork.id,'Fork starting point');return fork
@@ -395,7 +524,7 @@ export class Library {
   }
   private placeSnapshot(source:Placement,destination:string,g:Geometry):Placement{
     geometry(g)
-    const row:Row={...this.toRow(source),id:randomUUID(),workspaceId:destination,originId:source.id,originWorkspaceId:source.workspaceId,x:g.x,y:g.y,width:g.width,sharedRevisionId:source.revisionId,locked:0,groupId:null,deleted:0}
+    const row:Row={...this.toRow(source),id:randomUUID(),workspaceId:destination,originId:source.id,originWorkspaceId:source.workspaceId,x:g.x,y:g.y,width:g.width,sharedRevisionId:source.revisionId,locked:0,groupId:null,deleted:0,sectionId:null}
     this.insertRow(row);return this.unpack(row)
   }
   pull(sourceId:string,destination:string,g:Geometry,expectedRevisionId:string):Placement{
@@ -493,7 +622,7 @@ export class Library {
     }))()
   }
   withdraw(id:string){const p=this.proposal(id);this.assertProposalActive(p);if(p.status!=='pending')throw new Error('Only pending requests may be withdrawn');this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE id=?").run(Date.now(),id);return this.proposal(id)}
-  breakSharing(ids:string[]){const rows=this.selection(ids);return this.mutate(rows[0].workspaceId,()=>rows.map(r=>this.detach(r)))}
+  breakSharing(ids:string[]){const rows=this.selection(ids);this.assertWritable(rows);return this.mutate(rows[0].workspaceId,()=>rows.map(r=>this.detach(r)))}
   review(id:string):ProposalReview{
     const p=this.proposal(id)
     const blocked:string[]=[]
@@ -518,6 +647,7 @@ export class Library {
     return {proposal:p,changes,token,blocked,dependencyChanged}
   }
   private detach(row:Row){
+    this.assertWritable([row])
     const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
     const revisionId=this.revision(itemId,this.revisionContent(row.revisionId))
     this.db.prepare('UPDATE placements SET itemId=?,revisionId=?,sharedRevisionId=? WHERE id=?').run(itemId,revisionId,revisionId,row.id)
@@ -541,6 +671,7 @@ export class Library {
         if(comparison.conflict&&!choice)throw new Error('Review requires comparison before accepting')
         if(choice&&!['submitted','current','combined'].includes(choice.mode))throw new Error('Invalid review choice')
         const target=c.targetId?this.maybeRow(c.targetId):undefined
+        if(target)this.assertWritable([target])
         if(choice?.mode==='current'){
           if(target&&target.itemId===c.source.itemId)this.detach(target)
           continue
@@ -584,8 +715,8 @@ export class Library {
         })
         const existing=this.findConnection(c.source,p.toWorkspaceId)
         if(existing){
-          this.db.prepare('UPDATE connections SET fromId=?,toId=?,explanation=? WHERE id=?').run(endpoints[0],endpoints[1],c.source.explanation,existing.id)
-        }else this.insertConnection({id:randomUUID(),workspaceId:p.toWorkspaceId,fromId:endpoints[0],toId:endpoints[1],explanation:c.source.explanation,originId:c.source.id})
+          this.db.prepare('UPDATE connections SET fromId=@fromId,toId=@toId,explanation=@explanation,label=@label,direction=@direction,route=@route,fromAnchor=@fromAnchor,toAnchor=@toAnchor WHERE id=@id').run({...defaultConnectionStyle,...c.source,id:existing.id,fromId:endpoints[0],toId:endpoints[1]})
+        }else this.insertConnection({...defaultConnectionStyle,...c.source,id:randomUUID(),workspaceId:p.toWorkspaceId,fromId:endpoints[0],toId:endpoints[1],explanation:c.source.explanation,originId:c.source.id})
       }
       this.db.prepare("UPDATE proposals SET status='accepted',resolvedAt=? WHERE id=?").run(Date.now(),id)
       return this.proposal(id)

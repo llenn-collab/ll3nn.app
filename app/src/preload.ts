@@ -6,6 +6,7 @@ const api={
     if(!result?.ok)throw new Error(result?.error??'Library unavailable')
     return result.value
   },
+  toggleFullscreen:()=>ipcRenderer.invoke('view:fullscreen'),
   chooseFile:()=>ipcRenderer.invoke('library:choose-file'),
   previewMedia:(url:string,youtube:boolean,refresh=false)=>ipcRenderer.invoke('media:preview',url,youtube,refresh),
   keepOffline:(id:string)=>ipcRenderer.invoke('media:offline',id),

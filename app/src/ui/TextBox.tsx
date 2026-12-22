@@ -26,13 +26,14 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
  },[p.revisionId,editor])
  return <EditorContent editor={editor}/>
 }
-type Props=EditorProps & {active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize')=>void;onRefresh?:()=>void;onContext:()=>void}
+type Props=EditorProps & {active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onArm:()=>void}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
- return <article data-box-id={p.id} className={'text-box'+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();if(p.kind==='text')onActivate()}} onContextMenu={e=>{if(!active){e.preventDefault();e.stopPropagation();props.onContext()}}} aria-label="Text box">
+ return <article data-box-id={p.id} className={'text-box'+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();if(p.kind==='text'&&!p.locked)onActivate()}} onContextMenu={e=>{if(!active){e.preventDefault();e.stopPropagation();props.onContext()}}} aria-label="Text box">
   <button className="drag-handle" title={p.locked?'Locked':'Move box'} aria-label="Move box" onPointerDown={e=>{e.stopPropagation();if(!p.locked)onDrag(e,'move')}} tabIndex={selected?0:-1}><Icon name={p.locked?'lock':'move'} size={13}/></button>
+  <button className="connect-handle" title="Connect to another element" aria-label="Connect element" onClick={e=>{if(e.detail===0)props.onArm()}} onPointerDown={e=>{e.stopPropagation();onDrag(e,'connect')}} tabIndex={selected?0:-1}><Icon name="link" size={13}/></button>
   {p.converted&&<span className="converted-marker" title="Converted element"/>}
-  {active&&p.kind==='text'?<ActiveEditor {...props}/>:<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
+  {active&&p.kind==='text'&&!p.locked?<ActiveEditor {...props}/>:<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
   {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
   {!p.locked&&<button aria-label="Resize box" title={p.groupId?"Resize group horizontally and scale positions":"Resize box width"} className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
  </article>

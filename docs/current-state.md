@@ -7,7 +7,9 @@
 - Owner decisions through Q225 supersede earlier deferred-scope statements only where specified in the [product brief](../bundle/product.md). The following v0.3.0 matrix is historical implementation evidence, not the new scope.
 - Phase 0: baseline typecheck and 31/31 tests passed; fixture root/launcher, path guards, CLI subprocess and exact schema-3 restore implemented and verified (33/33 tests). Candidate package and ad hoc signature verified; Electron 45.8.2 native SQLite 3.54.1 opened an isolated fixture. No GUI certification or production replacement. No schema change.
 - Source branch: construction/v0.4.0, application remote main baseline 2bd2cb7. Real working library, private archive and installed binary untouched. No knowledge sync configured or attempted. See ledger for evidence, remaining native and scale gates, and next action.
-- Phases 1–8 remain open: T3 shell and typography, spatial operations, new content types, details/Trash, portability, agent proposals, manual encrypted knowledge sync, integration and release.
+- Phase 1: shell, independent typography/preferences, zoom/fullscreen implemented; CUA packaged checks at 900×650, 1280×800 and fullscreen, both themes. Exact source fidelity/state matrix remains open. See [source map](../app/docs/t3-source-map.md).
+- Phase 2: spatial operations, section hierarchy and connection presentation implemented in candidate schema 4; 50/50 tests, exact 11-table restore and signed isolated package. CUA section create/rename/collapse/lock/unlock verified; native drag, keyboard-only and undo/reopen matrix remains open. Candidate is not installed.
+- Phases 3–8 remain open: new content types, details/Trash, portability, agent proposals, manual encrypted knowledge sync, integration and release.
 
 ## Canonical location and safety
 

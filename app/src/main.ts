@@ -65,6 +65,7 @@ else{
       if(!authorized(event))throw new Error('Unauthorized renderer');return fn(...args)
     })
     handle('library:choose-file',()=>null)
+    handle('view:fullscreen',()=>{if(window)window.setFullScreen(!window.isFullScreen())})
     handle('media:preview',(url:string,youtube:boolean,refresh:boolean)=>previews.data(url,youtube===true,refresh===true))
     handle('media:offline',async(id:string)=>{
       const l=getLibrary(),p=l.placement(id)
@@ -101,7 +102,7 @@ else{
     backupTimer=setInterval(()=>manager?.automatic(),60000)
     manager.automatic()
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {role:'appMenu'}, {label:'Edit',submenu:[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}, {role:'viewMenu'}, {role:'windowMenu'}
+      {role:'appMenu'}, {label:'Edit',submenu:[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}, {label:'View',submenu:[{role:'togglefullscreen'}]}, {role:'windowMenu'}
     ]))
     createWindow()
     app.on('activate',()=>{if(!window&&!quit)createWindow()})

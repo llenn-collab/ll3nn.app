@@ -295,3 +295,64 @@ kbd{height:20px;min-width:20px;line-height:20px;font-size:12px;font-weight:500;b
 @media(max-width:1000px){.backup-cue{display:none}}
 
 .palette-results mark{background:#d3a54344;color:inherit;border-radius:2px}.media-state{font-size:11px;opacity:.75;display:block;margin:4px 0}.palette-filters select{min-width:0;max-width:42%}
+
+/* Q126–147: independent typography and chrome zoom. Canvas coordinates remain CSS world pixels.
+   Source roles: T3 appearanceFonts.ts, original-tailwind.css, SettingsGroup/SettingsRow/Switch. */
+:root{--font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro",system-ui,sans-serif;--font-mono:Menlo,monospace;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-size:var(--interface-size,16px)}
+.titlebar,.sidebar,.overlay>section,.overlay>form,.canvas-controls,.format-toolbar,.trash-toast,.error-toast{zoom:var(--app-zoom,1)}
+.text-box{font-size:var(--canvas-font-size,16px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;container-type:inline-size}
+.text-box code,.text-box pre,.word-diff code,pre,code{font-family:var(--font-mono);font-size:var(--code-font-size,14px)}
+html[data-justify=true] .text-box .document-view>p,html[data-justify=true] .text-box .text-editor>p{text-align:start;text-wrap:pretty}
+@container (min-width:320px){html[data-justify=true] .text-box .document-view>p,html[data-justify=true] .text-box .text-editor>p{text-align:justify;text-align-last:start;hyphens:auto}}
+html[data-reduced-motion=true] *,html[data-reduced-motion=true] *::before,html[data-reduced-motion=true] *::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+.settings-dialog{max-width:calc((100vw - 32px)/var(--app-zoom,1));max-height:calc((100vh - 32px)/var(--app-zoom,1));height:min(690px,calc((100vh - 32px)/var(--app-zoom,1)))}
+.settings-nav{width:224px;overflow-y:auto;flex-shrink:0}
+.settings-nav button span{text-align:left;overflow-wrap:anywhere;white-space:normal}
+.settings-search{display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--accent);border-radius:8px;color:var(--muted-ink);margin:0 2px 6px}
+.settings-search input{background:transparent;border:0;flex:1;min-width:0;width:100%;padding:4px 0;font-size:.875em}
+.settings-search .icon-button{width:22px;min-height:22px;padding:0}
+.settings-content h2{font-size:1.125em}
+.settings-content{overflow:auto;min-width:0}
+.settings-row{gap:12px;align-items:center}
+.settings-row>div:first-child{min-width:0}
+.setting-controls{display:flex;align-items:center;gap:8px;flex:none}
+.setting-reset{width:24px;height:24px;min-height:24px}
+.setting-reset:disabled{opacity:0;pointer-events:none}
+.setting-switch{width:36px;min-height:20px;height:20px;border-radius:12px;background:var(--accent);border:1px solid var(--stroke);padding:2px;justify-content:flex-start;transition:background .15s}
+.setting-switch>span{width:14px;height:14px;border-radius:50%;background:var(--muted-foreground);transition:transform .15s;display:block}
+.setting-switch[aria-checked=true]{background:var(--primary);border-color:var(--primary)}
+.setting-switch[aria-checked=true]>span{transform:translateX(15px);background:var(--primary-foreground)}
+.settings-row input[type=range]{max-width:112px}
+@media(max-width:700px){.settings-nav{width:174px}.settings-content{padding:12px}.settings-row{padding:10px;flex-wrap:wrap}.setting-controls{margin-left:auto}.backup-cue{display:none}}
+/* T3 SettingsSidebarNav/settingsLayout: navigation occupies the full height, header beside it. */
+.settings-dialog{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:48px minmax(0,1fr)}
+.settings-dialog>.modal-header{grid-row:1;grid-column:2}
+.settings-dialog .settings-body{display:contents}
+.settings-dialog .settings-nav{grid-row:1/3;grid-column:1;width:auto;border-right:1px solid var(--stroke)}
+.settings-dialog .settings-content{grid-row:2;grid-column:2}
+.settings-dialog .settings-nav button{font-size:.875em}
+.setting-switch[aria-checked=true]>span{background:var(--background)}
+@media(max-width:700px){.settings-dialog{grid-template-columns:174px minmax(0,1fr)}}
+
+/* Spatial trial: quiet resting boundaries, ephemeral guides and explicit connections. */
+.text-box{border-color:color-mix(in srgb,var(--foreground) 10%,transparent)}
+.text-box:hover{border-color:var(--stroke)}
+.text-box.selected{border-color:color-mix(in srgb,var(--ring) 65%,transparent)}
+.connect-handle{position:absolute;opacity:0;right:4px;top:-23px;padding:3px 5px;height:24px;min-height:0;z-index:3;border:1px solid var(--stroke);background:var(--surface-raised);border-radius:6px;cursor:crosshair;touch-action:none}
+.text-box:hover .connect-handle,.text-box.selected .connect-handle,.connect-handle:focus-visible{opacity:1}
+.connections path{stroke:var(--muted-ink);stroke-width:1.5;opacity:.65;fill:none}
+.connections .connection-preview{stroke:var(--ring);opacity:.9;stroke-dasharray:4 4}
+.snap-guide{position:absolute;pointer-events:none;background:var(--ring);opacity:.7;z-index:5}
+.snap-guide.x{width:1px;top:0;bottom:0}.snap-guide.y{height:1px;left:0;right:0}
+.canvas-viewport.pan-mode,.canvas-viewport.pan-mode *{cursor:grab!important}.canvas-viewport.text-mode{cursor:text}
+.canvas-mode{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:6px 12px;border:1px solid var(--stroke);background:var(--surface-raised);font-size:13px;border-radius:6px;pointer-events:none;z-index:10}
+.overlay{top:calc(52px * var(--app-zoom,1))}
+.overlay>.settings-dialog{max-height:calc((100vh - 52px * var(--app-zoom,1) - 36px)/var(--app-zoom,1))}
+.canvas-section{position:absolute;pointer-events:none!important;border:1px solid var(--stroke);border-radius:10px;background:color-mix(in srgb,var(--panel) 25%,transparent);box-sizing:border-box}
+.canvas-section-header{height:32px;display:flex;align-items:center;gap:6px;padding:0 7px;pointer-events:auto;font-size:13px;color:var(--muted-ink)}
+.canvas-section-header span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canvas-section-header button{border:0;background:transparent;color:inherit;padding:4px 7px}
+.canvas-section.section-target{border-color:var(--ring);box-shadow:inset 0 0 0 1px var(--ring)}
+.section-blue{border-color:#5284cd99}.section-green{border-color:#659e7399}.section-amber{border-color:#c3964399}.section-red{border-color:#cb696699}.section-purple{border-color:#996dce99}
+.connections .connection-arrow{fill:var(--muted-ink);stroke:none}
+.connections .edge-label{fill:var(--muted-ink);font-size:13px;paint-order:stroke;stroke:var(--panel);stroke-width:3px}

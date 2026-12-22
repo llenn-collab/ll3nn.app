@@ -15,3 +15,8 @@ export function fitCamera(rects:{x:number;y:number;width:number;height:number}[]
  const scale=Math.max(.1,Math.min(4,(size.w-100)/Math.max(1,right-x),(size.h-100)/Math.max(1,bottom-y)))
  return {x:size.w/2-(x+right)/2*scale,y:size.h/2-(y+bottom)/2*scale,scale}
 }
+
+// Keep the same world point under the viewport center as chrome/window dimensions change.
+export function recenterCamera(camera:Camera,before:{w:number;h:number},after:{w:number;h:number}):Camera{
+ return {...camera,x:camera.x+(after.w-before.w)/2,y:camera.y+(after.h-before.h)/2}
+}

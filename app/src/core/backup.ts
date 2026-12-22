@@ -10,8 +10,15 @@ export function verifyLibrary(path:string):LibrarySummary{
  assertTestPath(path)
  const db=new Database(path,{readonly:true,fileMustExist:true})
  try{
-  if(![1,2,SCHEMA_VERSION].includes(Number(db.pragma('user_version',{simple:true}))))throw new Error('Unsupported library schema')
+  const version=Number(db.pragma('user_version',{simple:true}))
+  if(!Number.isInteger(version)||version<1||version>SCHEMA_VERSION)throw new Error('Unsupported library schema')
   if(db.pragma('integrity_check',{simple:true})!=='ok'||(db.pragma('foreign_key_check') as unknown[]).length)throw new Error('Library integrity check failed')
+  if(version>=4){
+   const sections=db.prepare('SELECT id,workspaceId,parentId FROM sections').all() as {id:string;workspaceId:string;parentId:string|null}[]
+   const byId=new Map(sections.map(s=>[s.id,s]))
+   for(const s of sections){const seen=new Set([s.id]);let parent=s.parentId;while(parent){const p=byId.get(parent);if(!p||p.workspaceId!==s.workspaceId||seen.has(parent))throw new Error('Invalid section ancestry');seen.add(parent);parent=p.parentId}}
+   if(db.prepare('SELECT 1 FROM placements p JOIN sections s ON p.sectionId=s.id WHERE p.workspaceId<>s.workspaceId LIMIT 1').get())throw new Error('Invalid section membership')
+  }
   const count=(table:string)=>(db.prepare('SELECT count(*) n FROM '+table).get() as {n:number}).n
   for(const r of db.prepare('SELECT hash,bytes FROM originals').iterate() as Iterable<{hash:string;bytes:Buffer}>){if(createHash('sha256').update(r.bytes).digest('hex')!==r.hash)throw new Error('Original image checksum mismatch')}
   const missing=db.prepare('SELECT count(*) n FROM placements WHERE mediaHash IS NOT NULL AND mediaHash NOT IN (SELECT hash FROM originals)').get() as {n:number}

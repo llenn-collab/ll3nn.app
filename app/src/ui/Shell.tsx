@@ -14,12 +14,13 @@ import {DocumentView} from './DocumentView'
 import {PullDialog,PushDialog} from './Reuse'
 import {ReviewDialog} from './Review'
 import {Recovery} from './Recovery'
+import {SectionActions} from './SectionActions'
 import {MaterialActions} from './MaterialActions'
 import {SearchPreview} from './SearchPreview'
 import {Capture} from './Capture'
 import {prepareDrop} from './drop'
 import {ConfirmWorkspaceTrash,WorkspaceTrash,type TrashImpact} from './WorkspaceTrash'
-type Modal={type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'|'workspaceTrash'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
+type Modal={type:'section';id:string}|{type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'|'workspaceTrash'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
 const defaultCamera:Camera={x:0,y:0,scale:1}
 const api=()=>window.ll3nn
 export function Shell(){
@@ -58,7 +59,7 @@ export function Shell(){
  const selected=activeId?selections[activeId]??[]:[]
  const pending=useMemo(()=>activeId?api().execute({type:'proposals',workspaceId:activeId,direction:'incoming'}).filter(p=>p.status==='pending'&&!p.paused).length:0,[activeId,reviewEpoch,workspaces,trashed])
  const updateUI=(patch:Partial<UISettings>)=>{attempt(()=>setUI(api().execute({type:'setUISettings',patch})))}
- useEffect(()=>{document.documentElement.style.setProperty('--interface-size',ui.fontSize+'px');document.documentElement.style.setProperty('--grid-intensity',String(ui.grid))},[ui.fontSize,ui.grid])
+ useEffect(()=>{const root=document.documentElement;root.style.setProperty('--interface-size',ui.fontSize+'px');root.style.setProperty('--canvas-font-size',ui.canvasFontSize+'px');root.style.setProperty('--code-font-size',ui.codeFontSize+'px');root.style.setProperty('--app-zoom',String(ui.appZoom/100));root.style.setProperty('--grid-intensity',String(ui.grid));root.dataset.justify=String(ui.justify);root.dataset.reducedMotion=String(ui.reducedMotion)},[ui])
  useEffect(()=>{window.dispatchEvent(new Event('ll3nn:workspaces-changed'))},[workspaces,trashed])
  const actualTheme=theme==='system'?(systemDark?'dark':'light'):theme
  useEffect(()=>{document.documentElement.dataset.theme=actualTheme;document.documentElement.style.colorScheme=actualTheme},[actualTheme])
@@ -124,7 +125,6 @@ export function Shell(){
   if(!expectedRevisionId){setSaveError('Cannot identify saved revision');return}
   edits.current.set(id,{content,expectedRevisionId});savePending()
  }
- const arrange=(id:string,g:Partial<Geometry>)=>{if(edits.current.size)return;attempt(()=>{api().execute({type:'arrange',id,geometry:g});refresh()})}
  const pull=(source:Placement,g:Geometry)=>{if(activeId)attempt(()=>{const p=api().execute({type:'pull',sourceId:source.id,destination:activeId,geometry:g,expectedRevisionId:source.revisionId});patchPlacement(p);setSelections(old=>({...old,[activeId]:[p.id]}));close()})}
  const push=(destinations:string[],sourceIds:string[],options:PushOptions)=>{if(view)attempt(()=>{api().execute({type:'push',sourceIds,destinations,options});setReviewEpoch(v=>v+1);close()})}
  const captured=(p:Placement)=>{patchPlacement(p);setSelections(old=>({...old,[p.workspaceId]:[p.id]}));close()}
@@ -147,9 +147,6 @@ export function Shell(){
    if(e.key==='Tab'&&modal){const dialog=document.querySelector('[aria-modal=true]');if(dialog){const focusable=[...dialog.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first&&last){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last&&first){e.preventDefault();first.focus()}}}
    if(e.key==='Escape'&&modal){e.preventDefault();close();return}
    if(!modal&&selected.length&&['Backspace','Delete'].includes(e.key)&&(e.target as HTMLElement)?.closest('.canvas-viewport')&&!(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')){e.preventDefault();command({type:'trash',ids:selected});return}
-   if(!modal&&selected.length&&!e.isComposing&&(e.target as HTMLElement)?.closest('.canvas-viewport')&&!(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)&&!e.metaKey&&!e.ctrlKey){
-    e.preventDefault();const n=e.shiftKey?10:1;command({type:'arrangeSelection',ids:selected,mode:'nudge',dx:e.key==='ArrowLeft'?-n:e.key==='ArrowRight'?n:0,dy:e.key==='ArrowUp'?-n:e.key==='ArrowDown'?n:0});return
-   }
    if(!(e.metaKey||e.ctrlKey)||e.isComposing)return
    if(e.key.toLowerCase()==='k'){e.preventDefault();open({type:'palette'});return}
    if(e.key===','){e.preventDefault();open({type:'settings'});return}
@@ -157,16 +154,19 @@ export function Shell(){
  }
  useEffect(()=>{const listener=(e:KeyboardEvent)=>keyboard.current(e);window.addEventListener('keydown',listener,true);return ()=>window.removeEventListener('keydown',listener,true)},[])
  const onResize=(e:PointerEvent)=>{e.preventDefault();resize.current={start:e.clientX,width:sidebarWidth};e.currentTarget.setPointerCapture(e.pointerId)}
- const onResizeMove=(e:PointerEvent)=>{if(resize.current)setSidebarWidth(Math.max(208,Math.min(420,resize.current.width+e.clientX-resize.current.start)))}
+ const onResizeMove=(e:PointerEvent)=>{if(resize.current)setSidebarWidth(Math.max(208,Math.min(420,resize.current.width+(e.clientX-resize.current.start)/(ui.appZoom/100))))}
  const items:PaletteItem[]=[
   {id:'workspace-trash',label:'Workspace Trash',icon:'trash',action:()=>open({type:'workspaceTrash'})},
   ...workspaces.map(w=>({id:'delete:'+w.id,label:'Delete / Move '+w.kind+' '+w.name+' to Trash',icon:'trash',action:()=>requestTrash(w)})),
   ...(activeId?[{id:'pin-current',label:nav.pinned.includes(activeId)?'Unpin current workspace':'Pin current workspace',icon:'bookmark',action:()=>{setNav(api().execute({type:'pinWorkspace',id:activeId}));close()}}]:[]),
   {id:'new',label:'New workspace',icon:'plus',action:()=>open({type:'create'})},
+  {id:'fullscreen',label:'Enter or exit fullscreen',icon:'sidebar',action:()=>{void api().toggleFullscreen();close()}},
   {id:'settings',label:'Settings',detail:'⌘,',icon:'settings',action:()=>open({type:'settings'})},
   {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed});close()}},
   {id:'recovery',label:'Commits, forks and recycle bin',icon:'inbox',action:()=>open({type:'recovery'})},
   {id:'capture',label:'Capture image or link',icon:'plus',action:()=>open({type:'capture',geometry:{x:120,y:120,width:260}})},
+  ...(selected.length===2?[{id:'connect-selected',label:'Connect selected elements',detail:'C',icon:'link',action:()=>command({type:'connect',fromId:selected[0],toId:selected[1]})} as PaletteItem]:[]),
+  ...(selected.length?[{id:'duplicate-selected',label:'Duplicate selected elements',icon:'plus',action:()=>command({type:'duplicateSelection',ids:selected})} as PaletteItem]:[]),
   ...(selected.length?[{id:'actions',label:'Selected material actions',icon:'settings',action:()=>open({type:'actions'})} as PaletteItem]:[]),
   {id:'reviews',label:'Reviews',detail:pending?String(pending)+' pending':undefined,icon:'inbox',action:()=>open({type:'reviews'})},
   {id:'pull',label:'Pull material',icon:'link',action:()=>open({type:'pull',geometry:{x:120,y:120,width:260}})},
@@ -185,11 +185,11 @@ export function Shell(){
    <button className="icon-button no-drag" title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed})}}><Icon name="sidebar"/></button>
    <button className="icon-button no-drag" aria-label="Back" disabled={!back.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('back')}>‹</button><button className="icon-button no-drag" aria-label="Forward" disabled={!forward.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('forward')}>›</button>
    <div className="breadcrumb">{view&&<><Icon name={view.kind.toLowerCase()}/><span>{view.name}</span><small>{view.kind}</small></>}</div>
-   <div className="titlebar-right"><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button>{backupNeeded&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Set up backup</button>}<span className="save-state"><Icon name={saveError?'x':'check'} size={13}/>{saveError?'Not saved':'Saved locally'}</span></div>
+   <div className="titlebar-right"><button className="icon-button no-drag" aria-label="Enter or exit fullscreen" title="Enter or exit fullscreen" onClick={()=>void api().toggleFullscreen()}>⛶</button><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button>{backupNeeded&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Set up backup</button>}<span className="save-state"><Icon name={saveError?'x':'check'} size={13}/>{saveError?'Not saved':'Saved locally'}</span></div>
   </header>
   <div className="shell-content">
    <Sidebar pinned={nav.pinned} recent={nav.recent} onPin={id=>setNav(api().execute({type:'pinWorkspace',id}))} workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} folded={ui.folded} onFold={folded=>updateUI({folded})} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})}/>
-   {view?<Workspace key={view.id} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onArrange={arrange} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
+   {view?<Workspace key={view.id} ui={ui} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onSection={c=>command(c)} onSectionActions={id=>open({type:'section',id})} onTransform={(ids,anchor,delta,scale,sectionId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'transformSelection',ids,anchor,delta,scale,sectionId});refresh()})}} onConnect={(fromId,toId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'connect',fromId,toId});refresh()})}} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
   </div>
   {notice&&<div className="trash-toast" role="status"><span>{notice.name} moved to Trash</span><button onClick={()=>restoreWorkspace(notice.id)}>Undo</button><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="x"/></button></div>}
   {modal?.type==='workspaceTrash'&&<WorkspaceTrash entries={trashed} active={workspaces} onClose={close} onRestore={restoreWorkspace}/>}
@@ -200,6 +200,7 @@ export function Shell(){
   {modal?.type==='push'&&view&&<PushDialog workspaces={workspaces} view={view} selected={selected} onConfirm={push} onClose={close}/>}
   {modal?.type==='reviews'&&activeId&&<ReviewDialog key={activeId} workspaceId={activeId} workspaces={[...workspaces,...trashed]} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
   {modal?.type==='recovery'&&view&&<Recovery view={view} workspaces={workspaces} onClose={close} onRefresh={()=>refresh()} onFork={switchWorkspace}/>}
+  {modal?.type==='section'&&view&&view.sections?.some(s=>s.id===modal.id)&&<SectionActions section={view.sections.find(s=>s.id===modal.id)!} view={view} onClose={close} onCommand={command}/>}
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}

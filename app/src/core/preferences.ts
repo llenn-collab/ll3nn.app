@@ -1,0 +1,39 @@
+// Independent sizes follow Q126–147; old library settings are normalized without rewriting content.
+export const interfaceSizes=[14,15,16,17,18] as const
+export const canvasSizes=[12,14,16,18,20,24,28,32] as const
+export const codeSizes=[12,13,14,15,16] as const
+export const appZooms=[75,80,90,100,110,125,150] as const
+export const gridSpacings=[12,16,24,32,48,64] as const
+export type SnapMode='off'|'subtle'|'standard'|'strong'
+export type UISettings={
+ sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
+ canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
+ justify:boolean;reducedMotion:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
+}
+export const defaultUISettings:UISettings={
+ sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
+ canvasFontSize:16,codeFontSize:14,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,
+ snapMode:'subtle',gridSnap:false,initialTextWidth:520,syncReminders:false
+}
+const clamp=(v:unknown,fallback:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):fallback
+const choice=(v:unknown,fallback:number,choices:readonly number[])=>typeof v==='number'&&choices.includes(v)?v:fallback
+const bool=(v:unknown,fallback:boolean)=>typeof v==='boolean'?v:fallback
+const nearest=(n:number,values:readonly number[])=>values.reduce((a,b)=>Math.abs(n-b)<Math.abs(n-a)?b:a)
+export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISettings{
+ return {
+  sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),
+  collapsed:bool(p.collapsed,old.collapsed),folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
+  grid:clamp(p.grid,old.grid,0,1),fontSize:choice(p.fontSize,old.fontSize,interfaceSizes),
+  canvasFontSize:choice(p.canvasFontSize,old.canvasFontSize,canvasSizes),codeFontSize:choice(p.codeFontSize,old.codeFontSize,codeSizes),
+  appZoom:choice(p.appZoom,old.appZoom,appZooms),gridVisible:bool(p.gridVisible,old.gridVisible),gridSpacing:choice(p.gridSpacing,old.gridSpacing,gridSpacings),
+  justify:bool(p.justify,old.justify),reducedMotion:bool(p.reducedMotion,old.reducedMotion),
+  snapMode:p.snapMode&&(['off','subtle','standard','strong'] as const).includes(p.snapMode)?p.snapMode:old.snapMode,
+  gridSnap:bool(p.gridSnap,old.gridSnap),initialTextWidth:clamp(p.initialTextWidth,old.initialTextWidth,240,1000),syncReminders:bool(p.syncReminders,old.syncReminders)
+ }
+}
+export function readUISettings(stored:Partial<UISettings>|null):UISettings{
+ if(!stored||typeof stored!=='object')return defaultUISettings
+ const legacy=typeof stored.fontSize==='number'&&Number.isFinite(stored.fontSize)?stored.fontSize:null
+ // v0.3 used one preference for both surfaces. Retain the closest allowed size.
+ return updateUISettings({...defaultUISettings,fontSize:legacy===null?16:nearest(legacy,interfaceSizes),canvasFontSize:legacy===null?16:nearest(legacy,canvasSizes)},stored)
+}

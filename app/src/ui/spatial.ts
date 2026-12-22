@@ -1,0 +1,71 @@
+import type {Anchor,ConnectionStyle,Section} from '../core/types'
+import type {SnapMode} from '../core/preferences'
+import type {Point} from './camera'
+export type Rect=Point&{width:number;height:number}
+export type Direction='ArrowLeft'|'ArrowRight'|'ArrowUp'|'ArrowDown'
+export const rectCenter=(r:Rect):Point=>({x:r.x+r.width/2,y:r.y+r.height/2})
+export function bounds(rects:Rect[]):Rect{
+ const x=Math.min(...rects.map(r=>r.x)),y=Math.min(...rects.map(r=>r.y))
+ return {x,y,width:Math.max(...rects.map(r=>r.x+r.width))-x,height:Math.max(...rects.map(r=>r.y+r.height))-y}
+}
+export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction:Direction,exclude:string[]):string|null{
+ const excluded=new Set(exclude),horizontal=direction==='ArrowLeft'||direction==='ArrowRight',sign=direction==='ArrowLeft'||direction==='ArrowUp'?-1:1
+ let best:string|null=null,score=Infinity
+ for(const item of items){if(excluded.has(item.id))continue
+  const c=rectCenter(item),dx=c.x-origin.x,dy=c.y-origin.y
+  const forward=(horizontal?dx:dy)*sign,side=Math.abs(horizontal?dy:dx)
+  if(exclude.length&&forward<=0)continue
+  const cost=exclude.length?forward+side*2+Math.hypot(forward,side)*.1:Math.hypot(dx,dy)
+  if(cost<score||cost===score&&item.id<(best??'')){best=item.id;score=cost}
+ }return best
+}
+export type Guide={axis:'x'|'y';at:number}
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,bypass:boolean):{delta:Point;guides:Guide[]}{
+ if(bypass)return {delta:raw,guides:[]}
+ const delta={...raw},guides:Guide[]=[]
+ if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
+ if(mode==='off'||gridSpacing>0)return {delta,guides}
+ const threshold=({subtle:4,standard:7,strong:11})[mode]/Math.max(.05,scale)
+ for(const axis of ['x','y'] as const){
+  const other=axis==='x'?'y':'x',dimension=axis==='x'?'width':'height',cross=axis==='x'?'height':'width'
+  const start=moving[axis]+raw[axis],crossStart=moving[other]+raw[other],span=moving[dimension]
+  const anchors=[start,start+span/2,start+span]
+  let best=threshold+1e-8,offset=0,at=0
+  const candidate=(from:number,to:number)=>{const d=to-from;if(Math.abs(d)<best){best=Math.abs(d);offset=d;at=to}}
+  const nearby=targets.filter(r=>r[other]<=crossStart+moving[cross]+threshold*3&&r[other]+r[cross]>=crossStart-threshold*3)
+  for(const r of nearby)for(const from of anchors)for(const to of [r[axis],r[axis]+r[dimension]/2,r[axis]+r[dimension]])candidate(from,to)
+  // Equal spacing between opposing neighbors, within the same row/column.
+  let before=-Infinity,after=Infinity
+  for(const r of nearby){const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
+  if(Number.isFinite(before)&&Number.isFinite(after)&&after-before>=span)candidate(start,(before+after-span)/2)
+  if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
+ }
+ return {delta,guides}
+}
+export function connectionPath(a:Point,b:Point,route:ConnectionStyle['route']='curved'){
+ if(route==='straight')return `M ${a.x} ${a.y} L ${b.x} ${b.y}`
+ if(route==='orthogonal'){const x=(a.x+b.x)/2;return `M ${a.x} ${a.y} H ${x} V ${b.y} H ${b.x}`}
+ const dx=b.x-a.x,dy=b.y-a.y
+ if(Math.abs(dx)>=Math.abs(dy)){const mid=a.x+dx/2;return 'M '+a.x+' '+a.y+' C '+mid+' '+a.y+' '+mid+' '+b.y+' '+b.x+' '+b.y}
+ const mid=a.y+dy/2;return 'M '+a.x+' '+a.y+' C '+a.x+' '+mid+' '+b.x+' '+mid+' '+b.x+' '+b.y
+}
+
+export function anchorPoint(r:Rect,toward:Point,anchor:Anchor='auto'):Point{
+ const c=rectCenter(r),dx=toward.x-c.x,dy=toward.y-c.y
+ if(anchor==='top')return {x:c.x,y:r.y}
+ if(anchor==='bottom')return {x:c.x,y:r.y+r.height}
+ if(anchor==='left')return {x:r.x,y:c.y}
+ if(anchor==='right')return {x:r.x+r.width,y:c.y}
+ const t=1/Math.max(Math.abs(dx)/(r.width/2),Math.abs(dy)/(r.height/2),.00001)
+ return {x:c.x+dx*t,y:c.y+dy*t}
+}
+export function sectionProjection(sections:Section[],id:string|null|undefined):Section|undefined{
+ const byId=new Map(sections.map(s=>[s.id,s])),seen=new Set<string>();let collapsed:Section|undefined
+ while(id&&!seen.has(id)){seen.add(id);const s=byId.get(id);if(!s)break;if(s.collapsed)collapsed=s;id=s.parentId}
+ return collapsed
+}
+export function sectionTarget(sections:Section[],p:Point):Section|undefined{
+ const byId=new Map(sections.map(s=>[s.id,s]))
+ const depth=(s:Section)=>{let n=0,id=s.parentId;const seen=new Set([s.id]);while(id&&!seen.has(id)){seen.add(id);n++;id=byId.get(id)?.parentId??null}return n}
+ return sections.filter(s=>!sectionProjection(sections,s.id)&&p.x>s.x&&p.x<s.x+s.width&&p.y>s.y+32&&p.y<s.y+s.height).sort((a,b)=>depth(b)-depth(a)||a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+}

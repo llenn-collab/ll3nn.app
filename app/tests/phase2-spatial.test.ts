@@ -1,0 +1,48 @@
+import {test,expect} from 'vitest'
+import {openLibrary} from '../src/core/library'
+import {textDocument} from '../src/core/types'
+import {nearestSpatial,snapMovement,connectionPath} from '../src/ui/spatial'
+const a={id:'a',x:0,y:0,width:100,height:60},b={id:'b',x:200,y:0,width:100,height:60},c={id:'c',x:0,y:150,width:100,height:60}
+test('directional spatial selection is deterministic and excludes items behind the direction',()=>{
+ expect(nearestSpatial([a,b,c],{x:50,y:30},'ArrowRight',['a'])).toBe('b')
+ expect(nearestSpatial([a,b,c],{x:50,y:30},'ArrowDown',['a'])).toBe('c')
+ expect(nearestSpatial([a,b,c],{x:50,y:30},'ArrowLeft',['a'])).toBeNull()
+ expect(nearestSpatial([a,b,c],{x:50,y:30},'ArrowRight',[])).toBe('a')
+})
+test('screen-pixel snapping threshold scales with camera, bypass and rigid grid are independent',()=>{
+ const moving={x:0,y:0,width:100,height:60}
+ expect(snapMovement(moving,[b],{x:97,y:0},1,'subtle',0,false).delta.x).toBe(100)
+ expect(snapMovement(moving,[b],{x:97,y:0},2,'subtle',0,false).delta.x).toBe(97)
+ expect(snapMovement(moving,[b],{x:97,y:0},1,'off',24,false).delta.x).toBe(96)
+ expect(snapMovement(moving,[b],{x:97,y:0},1,'strong',24,true).delta).toEqual({x:97,y:0})
+})
+test('ordinary connections default to a curved path, geometry remains independent of relationships',()=>{
+ expect(connectionPath({x:100,y:0},{x:200,y:100})).toMatch(/^M 100 0 C /)
+})
+test('collective transform expands groups once, preserves relative geometry, undo and lock',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','A'),p=l.add(w.id,{x:10,y:20,width:100}),q=l.add(w.id,{x:210,y:120,width:100}),r=l.add(w.id,{x:800,y:400,width:100})
+  l.group([p.id,q.id])
+  l.transformSelection([p.id,q.id],{x:10,y:20},{x:20,y:10},2)
+  expect(l.placement(p.id)).toMatchObject({x:30,y:30,width:200})
+  expect(l.placement(q.id)).toMatchObject({x:430,y:230,width:200})
+  expect(l.placement(r.id)).toMatchObject({x:800,y:400,width:100})
+  l.undo(w.id);expect(l.placement(q.id)).toMatchObject({x:210,y:120,width:100})
+  l.flags([q.id],{locked:true})
+  expect(()=>l.transformSelection([p.id],{x:0,y:0},{x:0,y:0},2)).toThrow(/lock/i)
+ }finally{l.close()}
+})
+test('duplicate preserves selected internal links without sharing identities or moving originals',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Universe','A'),p=l.add(w.id,{x:10,y:20,width:100},textDocument('one')),q=l.add(w.id,{x:210,y:120,width:100},textDocument('two')),r=l.add(w.id,{x:800,y:400,width:100})
+  l.connect(p.id,q.id,'inside');l.connect(q.id,r.id,'outside')
+  l.flags([p.id],{locked:true})
+  const copies=l.duplicateSelection([p.id,q.id])
+  expect(copies).toHaveLength(2);expect(copies[0].itemId).not.toBe(p.itemId);expect(copies[0].content).toEqual(p.content)
+  expect(copies[0]).toMatchObject({x:42,y:52,locked:false})
+  expect(l.readWorkspace(w.id).connections.filter(c=>copies.some(p=>p.id===c.fromId))).toHaveLength(1)
+  expect(l.placement(p.id).x).toBe(10);l.undo(w.id);expect(l.readWorkspace(w.id).placements).toHaveLength(3)
+ }finally{l.close()}
+})

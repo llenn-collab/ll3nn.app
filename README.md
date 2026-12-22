@@ -36,12 +36,12 @@ To replace the sole runnable app after a new build, first quit ll3nn, then run:
 open ll3nn.app
 ```
 
-The installer verifies the package before replacing the existing app and removes its redundant generated application bundle. It never changes the working database. Do not run test fixtures against the working database. Use a separate disposable test directory and `LL3NN_TEST_LIBRARY`.
+The installer verifies the package before replacing the existing app and removes its redundant generated application bundle. It never changes the working database. Do not run test fixtures against the working database. `npm test` now creates a new marked private fixture with isolated HOME, TMPDIR, profile, backups, key-store and remote placeholders. For other test commands, use `node scripts/with-test-library.cjs -- COMMAND [ARGS]` from app/. This supplies both LL3NN_TEST_ROOT and LL3NN_TEST_LIBRARY; the core rejects missing paths, escapes and symlinks. For a full fixture round trip: `node scripts/with-test-library.cjs -- node --import tsx scripts/phase0-verify.ts`. The launcher prints its disposable fixture location. Never point it at the working library. The key-store and remote directories are placeholders for future tests, not real integrations.
 
 The system-managed locator at `~/Library/Application Support/ll3nn/library-location.json` points to the working database. Leave the locator in place. If the repository is moved, update the locator while the app is closed, or use the app's verified library move workflow. Local automatic backups are enabled; a separate external backup is recommended to protect against disk loss.
 
 ## GitHub
 
-The existing implementation history is preserved on branch `main`. No remote is configured. Create an empty private GitHub repository before adding a remote and pushing. Review the tracked source and design documents before publication; the local data, archives, handoff kit, evidence and application are excluded by Git ignore rules.
+The existing implementation history is preserved on branch `main`, tracking the configured application remote. Development increments use the intended construction branch and are committed and pushed only after verification and staged-content inspection; never force push. The local data, archives, handoff kit, evidence and application are excluded by Git ignore rules. Personal knowledge synchronization is a separate, manual-only future workflow and must never upload plaintext into this source repository.
 
 The release-candidate limitations are documented in `app/docs/build-notes.md`. Consolidation does not complete the outstanding release C verification gates.

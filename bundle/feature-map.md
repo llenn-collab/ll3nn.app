@@ -10,7 +10,7 @@ access_tier: private
 
 [Mac upgrade plan](upgrade-plan.md) · [Mac v1 execution plan](execution-plan.md) · [First hands-on workflow](product.md) · [Architecture comparison](architecture-options.md)
 
-Each row records intended scope and historical open decisions. For actual implementation and remaining verification, use [current release status](../docs/current-state.md). A proposal in this map is not evidence that a capability has shipped.
+Each row records earlier intended scope and historical open decisions. The v0.4.0 decisions through Q225 in [product](product.md#v040-approved-release-scope--q125225-22-dec-2026) supersede conflicting deferrals below. For actual implementation and remaining verification, use [current release status](../docs/current-state.md). A proposal in this map is not evidence that a capability has shipped.
 
 | Area | What the owner can do or wants to explore | Still to decide |
 | --- | --- | --- |

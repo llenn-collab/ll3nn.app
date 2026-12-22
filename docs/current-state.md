@@ -1,6 +1,13 @@
 # Current implementation and verification status
 
-**As of 2026-12-21 — v0.3.0 release candidate, schema 3.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
+**As of 2026-12-22 — installed v0.3.0, schema 3; v0.4.0 construction underway.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
+
+## v0.4.0 construction status
+
+- Owner decisions through Q225 supersede earlier deferred-scope statements only where specified in the [product brief](../bundle/product.md). The following v0.3.0 matrix is historical implementation evidence, not the new scope.
+- Phase 0: baseline typecheck and 31/31 tests passed; fixture root/launcher, path guards, CLI subprocess and exact schema-3 restore implemented and verified (33/33 tests). Candidate package and ad hoc signature verified; Electron 45.8.2 native SQLite 3.54.1 opened an isolated fixture. No GUI certification or production replacement. No schema change.
+- Source branch: construction/v0.4.0, application remote main baseline 2bd2cb7. Real working library, private archive and installed binary untouched. No knowledge sync configured or attempted. See ledger for evidence, remaining native and scale gates, and next action.
+- Phases 1–8 remain open: T3 shell and typography, spatial operations, new content types, details/Trash, portability, agent proposals, manual encrypted knowledge sync, integration and release.
 
 ## Canonical location and safety
 

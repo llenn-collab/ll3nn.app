@@ -4,8 +4,10 @@ import {existsSync,fsyncSync,openSync,closeSync,linkSync,unlinkSync,readdirSync,
 import {join,dirname} from 'node:path'
 import {SCHEMA_VERSION} from './schema'
 import type {Library} from './library'
+import {assertTestPath} from './testIsolation'
 export type LibrarySummary={workspaces:number;placements:number;originals:number;commits:number;proposals:number;names:string[];trashedWorkspaces:number}
 export function verifyLibrary(path:string):LibrarySummary{
+ assertTestPath(path)
  const db=new Database(path,{readonly:true,fileMustExist:true})
  try{
   if(![1,2,SCHEMA_VERSION].includes(Number(db.pragma('user_version',{simple:true}))))throw new Error('Unsupported library schema')
@@ -28,12 +30,14 @@ function publish(temp:string,destination:string){
  const folder=openSync(dirname(destination),'r');try{fsyncSync(folder)}finally{closeSync(folder)}
 }
 export function snapshotTo(l:Library,destination:string){
+ assertTestPath(l.path);assertTestPath(destination)
  if(existsSync(destination))throw new Error('Destination already exists')
  const temp=destination+'.partial-'+randomUUID()
  try{l.db.prepare('VACUUM INTO ?').run(temp);const summary=verifyLibrary(temp);publish(temp,destination);return summary}
  finally{if(existsSync(temp))unlinkSync(temp)}
 }
 export function backup(l:Library,folder:string,automatic=false){
+ assertTestPath(l.path);assertTestPath(folder)
  if(!statSync(folder).isDirectory())throw new Error('Backup folder unavailable')
  const name=(automatic?'auto-':'manual-')+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID()+'.sqlite'
  const dest=join(folder,name)
@@ -50,6 +54,7 @@ export function backup(l:Library,folder:string,automatic=false){
  return dest
 }
 export function restore(source:string,destination:string){
+ assertTestPath(source);assertTestPath(destination)
  if(existsSync(destination))throw new Error('Destination already exists')
  verifyLibrary(source)
  const temp=destination+'.partial-'+randomUUID()

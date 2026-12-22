@@ -4,6 +4,7 @@ import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, clo
 import { dirname } from 'node:path'
 import { schema, SCHEMA_VERSION, migration2, migration3 } from './schema'
 import { History } from './history'
+import {assertTestPath} from './testIsolation'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
@@ -29,6 +30,8 @@ export class Library {
   readonly sessionId=randomUUID()
   private history=new History<Snapshot>()
   constructor(path:string){
+    assertTestPath(path)
+    if(path!==':memory:')for(const suffix of ['-wal','-shm','-journal'])assertTestPath(path+suffix)
     this.path=path
     if(path!==':memory:')mkdirSync(dirname(path),{recursive:true})
     this.db=new Database(path)

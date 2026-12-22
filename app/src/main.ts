@@ -6,12 +6,14 @@ import {PreviewCache} from './core/previewCache'
 import {webURL} from './core/media'
 import { execute,type Command } from './core/commands'
 import { textDocument } from './core/types'
+import {testContext,assertTestPath} from './core/testIsolation'
 let manager:LibraryManager|null=null
 const previews=new PreviewCache()
 let backupTimer:ReturnType<typeof setInterval>|undefined
 let window:BrowserWindow|null=null
 let quit=false
-const testLibrary=process.env.LL3NN_TEST_LIBRARY
+const fixture=testContext()
+const testLibrary=fixture?.library
 const getManager=()=>{if(!manager)throw new Error('Library is closed');return manager}
 const getLibrary=():Library=>getManager().library
 function createWindow(){
@@ -31,7 +33,7 @@ function createWindow(){
 function authorized(event:Electron.IpcMainEvent|Electron.IpcMainInvokeEvent){
   return !!window&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame
 }
-if(testLibrary)app.setPath('userData',join(dirname(resolve(testLibrary)),'test-profile'))
+if(fixture){const profile=join(fixture.root,'test-profile');assertTestPath(profile);app.setPath('userData',profile);app.setPath('sessionData',profile)}
 if(!app.requestSingleInstanceLock()){app.quit()}
 else{
   app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.focus()}})

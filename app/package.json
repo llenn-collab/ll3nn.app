@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "node scripts/with-test-library.cjs -- node node_modules/vitest/vitest.mjs run",
     "start": "electron-forge start",
     "typecheck": "tsc --noEmit",
     "cli": "tsx src/cli.ts",

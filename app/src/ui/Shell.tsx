@@ -1,3 +1,6 @@
+import {AgentRequests} from './AgentPanel'
+import {PortableDialog} from './PortableDialog'
+import {initialStructured,readStructured} from '../core/structured'
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react'
 import type {Camera} from './camera'
 import {documentText} from '../core/types'
@@ -5,6 +8,8 @@ import type {PushOptions} from '../core/review'
 import type {SearchResult} from '../core/search'
 import type {Document,Geometry,Placement,Reference,Workspace as W,WorkspaceKind,WorkspaceView} from '../core/types'
 import type {Theme,Command,UISettings} from '../core/commands'
+import {matchShortcut,shortcutDisplay,type ShortcutId} from '../core/shortcuts'
+import {DetailsPanel} from './DetailsPanel'
 import {Sidebar} from './Sidebar'
 import {Workspace} from './Workspace'
 import {CommandPalette,type PaletteItem} from './CommandPalette'
@@ -20,7 +25,7 @@ import {SearchPreview} from './SearchPreview'
 import {Capture} from './Capture'
 import {prepareDrop} from './drop'
 import {ConfirmWorkspaceTrash,WorkspaceTrash,type TrashImpact} from './WorkspaceTrash'
-type Modal={type:'section';id:string}|{type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'|'workspaceTrash'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
+type Modal={type:'import';source?:string}|{type:'export'}|{type:'section';id:string}|{type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'|'workspaceTrash'|'agentRequests'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
 const defaultCamera:Camera={x:0,y:0,scale:1}
 const api=()=>window.ll3nn
 export function Shell(){
@@ -33,12 +38,16 @@ export function Shell(){
  const [theme,setTheme]=useState<Theme>(prefs.theme),[systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
  const [cameras,setCameras]=useState<Record<string,Camera>>(()=>api().execute({type:'cameraState'})),[selections,setSelections]=useState<Record<string,string[]>>({})
  const [ui,setUI]=useState(()=>api().execute({type:'uiSettings'}))
+ const [detailsWidth,setDetailsWidth]=useState(ui.detailsWidth)
+ const detailsResize=useRef<{start:number;width:number}|null>(null)
  const [sidebarWidth,setSidebarWidth]=useState(ui.sidebarWidth),[collapsed,setCollapsed]=useState(ui.collapsed)
  const [modal,setModal]=useState<Modal|null>(null),[name,setName]=useState(''),[kind,setKind]=useState<WorkspaceKind>('Universe')
+ const [agentPending,setAgentPending]=useState(0)
+ useEffect(()=>{const update=()=>{try{setAgentPending(api().execute({type:'agentPendingCount'}))}catch{}};update();const t=setInterval(update,2500);return()=>clearInterval(t)},[])
  const [reviewEpoch,setReviewEpoch]=useState(0)
  const [error,setError]=useState<{message:string;retry:()=>void;unsaved:boolean}|null>(null)
  const [saveError,setSaveError]=useState<string|null>(null)
- const edits=useRef(new Map<string,{content:Document;expectedRevisionId:string}>())
+ const edits=useRef(new Map<string,{content:Document;expectedRevisionId:string;measuredWidth?:number}>())
  const revisions=useRef(new Map<string,string>())
  const [initialSession]=useState(()=>api().execute({type:'librarySession'}))
  const current=useRef({activeId,session:initialSession})
@@ -115,15 +124,15 @@ export function Shell(){
  }
  const undo=(redo=false)=>{if(activeId&&!edits.current.size)attempt(()=>{api().execute({type:redo?'redo':'undo',workspaceId:activeId});refresh()})}
  const patchPlacement=(p:WorkspaceView['placements'][number])=>{revisions.current.set(p.id,p.revisionId);setView(v=>v&&v.id===p.workspaceId?{...v,placements:v.placements.some(x=>x.id===p.id)?v.placements.map(x=>x.id===p.id?p:x):[...v.placements,p]}:v)}
- const add=(g:Geometry,content:Document)=>activeId&&!edits.current.size?attempt(()=>{const p=api().execute({type:'add',workspaceId:activeId,geometry:g,content});patchPlacement(p);return p}):undefined
+ const add=(g:Geometry,content:Document,auto=false)=>activeId&&!edits.current.size?attempt(()=>{const p=auto?api().execute({type:'addAutoText',workspaceId:activeId,point:{x:g.x,y:g.y},content}):api().execute({type:'add',workspaceId:activeId,geometry:g,content});patchPlacement(p);return p}):undefined
  const savePending=()=>{
-  try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:true,expectedRevisionId:e.expectedRevisionId});edits.current.delete(id);patchPlacement(p)}setSaveError(null)}
+  try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:true,expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth});edits.current.delete(id);patchPlacement(p)}setSaveError(null)}
   catch(e){setSaveError(String(e))}
  }
- const edit=(id:string,content:Document)=>{
+ const edit=(id:string,content:Document,measuredWidth?:number)=>{
   const expectedRevisionId=edits.current.get(id)?.expectedRevisionId??revisions.current.get(id)??view?.placements.find(p=>p.id===id)?.revisionId
   if(!expectedRevisionId){setSaveError('Cannot identify saved revision');return}
-  edits.current.set(id,{content,expectedRevisionId});savePending()
+  edits.current.set(id,{content,expectedRevisionId,measuredWidth});savePending()
  }
  const pull=(source:Placement,g:Geometry)=>{if(activeId)attempt(()=>{const p=api().execute({type:'pull',sourceId:source.id,destination:activeId,geometry:g,expectedRevisionId:source.revisionId});patchPlacement(p);setSelections(old=>({...old,[activeId]:[p.id]}));close()})}
  const push=(destinations:string[],sourceIds:string[],options:PushOptions)=>{if(view)attempt(()=>{api().execute({type:'push',sourceIds,destinations,options});setReviewEpoch(v=>v+1);close()})}
@@ -142,28 +151,51 @@ export function Shell(){
  const navigate=(p:Placement)=>{if(edits.current.size)return;switchWorkspace(p.workspaceId);const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect();changeCamera(p.workspaceId,{x:(el?.width??800)/2-p.x-p.width/2,y:(el?.height??600)/2-p.y-50,scale:1});setSelections(old=>({...old,[p.workspaceId]:[p.id]}))}
  const searchItems=(query:string):PaletteItem[]=>api().execute({type:'search',query}).map(r=>({id:r.id,label:documentText(r.content).replace(/\s+/g,' ').slice(0,100)||r.locations[0].url||'Image',detail:r.kind==='draft'?'Draft · '+workspaces.find(w=>w.id===r.locations[0].workspaceId)?.name:r.locations.length+' location(s)',icon:'search',category:r.kind==='draft'?'Drafts':'Shared material',workspaceIds:r.locations.map(p=>p.workspaceId),action:()=>open({type:'searchPreview',result:r})}))
  const updateTheme=(value:Theme)=>{attempt(()=>{api().execute({type:'theme',value});setTheme(value)})}
+ const createMaterial=(kind:'text'|'table'|'checklist'|'code')=>{
+   if(!activeId)return
+   const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect(),width=kind==='text'?80:kind==='table'?440:360
+   const p=add({x:((el?.width??800)/2-camera.x)/camera.scale-width/2,y:((el?.height??600)/2-camera.y)/camera.scale-24,width},kind==='text'?{type:'doc',content:[{type:'paragraph'}]}:initialStructured(kind),kind==='text')
+   if(p){setSelections(old=>({...old,[p.workspaceId]:[p.id]}));close();requestAnimationFrame(()=>document.querySelector<HTMLElement>('.canvas-viewport')?.focus())}
+ }
+ const selectValid=()=>view?.placements.filter(p=>selected.includes(p.id))??[]
+ const shortcutAction:Record<ShortcutId,()=>void>={
+  search:()=>open({type:'palette'}),settings:()=>open({type:'settings'}),undo:()=>undo(),redo:()=>undo(true),
+  newWorkspace:()=>open({type:'create'}),newText:()=>createMaterial('text'),newTable:()=>createMaterial('table'),newChecklist:()=>createMaterial('checklist'),newCode:()=>createMaterial('code'),
+  group:()=>{if(selected.length>=2)command({type:'group',ids:selected})},duplicate:()=>{if(selected.length)command({type:'duplicateSelection',ids:selected})},
+  connect:()=>{if(selected.length===2)command({type:'connect',fromId:selected[0],toId:selected[1]})},lock:()=>{const p=selectValid();if(p.length)command({type:'flags',ids:p.map(x=>x.id),patch:{locked:!p.every(x=>x.locked)}})},
+  review:()=>open({type:'agentRequests'}),pull:()=>open({type:'pull',geometry:{x:120,y:120,width:260}}),push:()=>open({type:'push'}),focus:()=>{const p=selectValid()[0];if(p)navigate(p)},trash:()=>{if(selected.length)command({type:'trash',ids:selected})},recovery:()=>open({type:'recovery'})
+ }
  const keyboard=useRef<(e:KeyboardEvent)=>void>(()=>{})
  keyboard.current=e=>{
    if(e.key==='Tab'&&modal){const dialog=document.querySelector('[aria-modal=true]');if(dialog){const focusable=[...dialog.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first&&last){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last&&first){e.preventDefault();first.focus()}}}
    if(e.key==='Escape'&&modal){e.preventDefault();close();return}
    if(!modal&&selected.length&&['Backspace','Delete'].includes(e.key)&&(e.target as HTMLElement)?.closest('.canvas-viewport')&&!(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')){e.preventDefault();command({type:'trash',ids:selected});return}
    if(!(e.metaKey||e.ctrlKey)||e.isComposing)return
-   if(e.key.toLowerCase()==='k'){e.preventDefault();open({type:'palette'});return}
-   if(e.key===','){e.preventDefault();open({type:'settings'});return}
-   if(e.key.toLowerCase()==='z'&&!modal){if((e.target as HTMLElement)?.matches('input,textarea,select'))return;e.preventDefault();e.stopPropagation();undo(e.shiftKey)}
+   const id=(Object.keys(ui.shortcuts) as ShortcutId[]).find(k=>matchShortcut(e,ui.shortcuts[k]))
+   if(!id)return
+   const target=e.target as HTMLElement,plain=target.closest('input,textarea,select'),rich=target.closest('[contenteditable=true]')
+   if(modal&&id!=='search'&&id!=='settings')return
+   if((plain||rich)&&id!=='search'&&id!=='settings'&&!(rich&&!modal&&(id==='undo'||id==='redo')))return
+   e.preventDefault();e.stopPropagation();shortcutAction[id]()
  }
  useEffect(()=>{const listener=(e:KeyboardEvent)=>keyboard.current(e);window.addEventListener('keydown',listener,true);return ()=>window.removeEventListener('keydown',listener,true)},[])
+ useEffect(()=>{const paste=(e:ClipboardEvent)=>{if(modal||edits.current.size||!activeId||!(e.target as HTMLElement)?.closest('.canvas-viewport')||(e.target as HTMLElement)?.closest('input,textarea,[contenteditable=true]'))return;const source=e.clipboardData?.getData('text/plain');if(source){e.preventDefault();open({type:'import',source})}};window.addEventListener('paste',paste);return()=>window.removeEventListener('paste',paste)},[modal,activeId])
  const onResize=(e:PointerEvent)=>{e.preventDefault();resize.current={start:e.clientX,width:sidebarWidth};e.currentTarget.setPointerCapture(e.pointerId)}
- const onResizeMove=(e:PointerEvent)=>{if(resize.current)setSidebarWidth(Math.max(208,Math.min(420,resize.current.width+(e.clientX-resize.current.start)/(ui.appZoom/100))))}
+ const onDetailsResize=(e:PointerEvent)=>{e.preventDefault();detailsResize.current={start:e.clientX,width:detailsWidth};e.currentTarget.setPointerCapture(e.pointerId)}
+ const onResizeMove=(e:PointerEvent)=>{if(detailsResize.current)setDetailsWidth(Math.max(240,Math.min(480,detailsResize.current.width-(e.clientX-detailsResize.current.start)/(ui.appZoom/100))));if(resize.current)setSidebarWidth(Math.max(208,Math.min(420,resize.current.width+(e.clientX-resize.current.start)/(ui.appZoom/100))))}
  const items:PaletteItem[]=[
-  {id:'workspace-trash',label:'Workspace Trash',icon:'trash',action:()=>open({type:'workspaceTrash'})},
+  {id:'agent-requests',label:'Requests — agents and Push reviews',icon:'inbox',action:()=>open({type:'agentRequests'})},
+  {id:'import',label:'Import material',icon:'file',action:()=>open({type:'import'})},
+  {id:'export',label:'Export material',icon:'file',action:()=>open({type:'export'})},
+  {id:'workspace-trash',label:'Trash — workspaces and elements',icon:'trash',action:()=>open({type:'workspaceTrash'})},
   ...workspaces.map(w=>({id:'delete:'+w.id,label:'Delete / Move '+w.kind+' '+w.name+' to Trash',icon:'trash',action:()=>requestTrash(w)})),
   ...(activeId?[{id:'pin-current',label:nav.pinned.includes(activeId)?'Unpin current workspace':'Pin current workspace',icon:'bookmark',action:()=>{setNav(api().execute({type:'pinWorkspace',id:activeId}));close()}}]:[]),
-  {id:'new',label:'New workspace',icon:'plus',action:()=>open({type:'create'})},
+  {id:'new',label:'New workspace',detail:shortcutDisplay(ui.shortcuts.newWorkspace),icon:'plus',action:()=>shortcutAction.newWorkspace()},
   {id:'fullscreen',label:'Enter or exit fullscreen',icon:'sidebar',action:()=>{void api().toggleFullscreen();close()}},
-  {id:'settings',label:'Settings',detail:'⌘,',icon:'settings',action:()=>open({type:'settings'})},
+  {id:'settings',label:'Settings',detail:shortcutDisplay(ui.shortcuts.settings),icon:'settings',action:()=>open({type:'settings'})},
   {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed});close()}},
   {id:'recovery',label:'Commits, forks and recycle bin',icon:'inbox',action:()=>open({type:'recovery'})},
+  ...(['text','table','checklist','code'] as const).map(kind=>({id:'new-'+kind,label:'Add '+kind,detail:shortcutDisplay(ui.shortcuts[('new'+kind[0].toUpperCase()+kind.slice(1)) as ShortcutId]),icon:'text',action:()=>createMaterial(kind)})),
   {id:'capture',label:'Capture image or link',icon:'plus',action:()=>open({type:'capture',geometry:{x:120,y:120,width:260}})},
   ...(selected.length===2?[{id:'connect-selected',label:'Connect selected elements',detail:'C',icon:'link',action:()=>command({type:'connect',fromId:selected[0],toId:selected[1]})} as PaletteItem]:[]),
   ...(selected.length?[{id:'duplicate-selected',label:'Duplicate selected elements',icon:'plus',action:()=>command({type:'duplicateSelection',ids:selected})} as PaletteItem]:[]),
@@ -171,7 +203,7 @@ export function Shell(){
   {id:'reviews',label:'Reviews',detail:pending?String(pending)+' pending':undefined,icon:'inbox',action:()=>open({type:'reviews'})},
   {id:'pull',label:'Pull material',icon:'link',action:()=>open({type:'pull',geometry:{x:120,y:120,width:260}})},
   {id:'push',label:'Push material or connections',icon:'arrow',action:()=>open({type:'push'})},
-  {id:'undo',label:'Undo',detail:'⌘Z',icon:'undo',action:()=>{undo();close()}},
+  {id:'undo',label:'Undo',detail:shortcutDisplay(ui.shortcuts.undo),icon:'undo',action:()=>{undo();close()}},
   {id:'redo',label:'Redo',detail:'⇧⌘Z',icon:'redo',action:()=>{undo(true);close()}},
   ...workspaces.map(w=>({id:w.id,label:w.name,detail:w.kind,icon:w.kind.toLowerCase(),category:'Workspaces',workspaceIds:[w.id],action:()=>switchWorkspace(w.id)}))
  ]
@@ -179,32 +211,35 @@ export function Shell(){
  const target=modal?.type==='preview'?workspaces.find(w=>w.id===modal.reference.targetId&&w.kind===modal.reference.targetKind):null
  const trashTarget=modal?.type==='preview'?trashed.find(w=>w.id===modal.reference.targetId):null
  const targetView=target?api().execute({type:'read',id:target.id}):null
- return <div className="app-shell" onPointerMove={onResizeMove} onPointerUp={()=>{if(resize.current)updateUI({sidebarWidth});resize.current=null}} onPointerCancel={()=>{if(resize.current)updateUI({sidebarWidth});resize.current=null}}>
+ return <div className="app-shell" onPointerMove={onResizeMove} onPointerUp={()=>{if(detailsResize.current)updateUI({detailsWidth});detailsResize.current=null;if(resize.current)updateUI({sidebarWidth});resize.current=null}} onPointerCancel={()=>{if(detailsResize.current)updateUI({detailsWidth});detailsResize.current=null;if(resize.current)updateUI({sidebarWidth});resize.current=null}}>
   <header className="titlebar">
    <div className="titlebar-sidebar" style={{width:collapsed?88:sidebarWidth}}><span className="brand">ll3nn</span></div>
    <button className="icon-button no-drag" title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed})}}><Icon name="sidebar"/></button>
    <button className="icon-button no-drag" aria-label="Back" disabled={!back.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('back')}>‹</button><button className="icon-button no-drag" aria-label="Forward" disabled={!forward.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('forward')}>›</button>
    <div className="breadcrumb">{view&&<><Icon name={view.kind.toLowerCase()}/><span>{view.name}</span><small>{view.kind}</small></>}</div>
-   <div className="titlebar-right"><button className="icon-button no-drag" aria-label="Enter or exit fullscreen" title="Enter or exit fullscreen" onClick={()=>void api().toggleFullscreen()}>⛶</button><button className="icon-button no-drag review-button" aria-label="Reviews" title="Reviews" onClick={()=>open({type:'reviews'})}><Icon name="inbox"/>{pending>0&&<span className="notification-count">{pending}</span>}</button>{backupNeeded&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Set up backup</button>}<span className="save-state"><Icon name={saveError?'x':'check'} size={13}/>{saveError?'Not saved':'Saved locally'}</span></div>
+   <div className="titlebar-right"><button className="icon-button no-drag" title="Toggle details" aria-label={ui.detailsOpen?'Hide details':'Show details'} aria-pressed={ui.detailsOpen} onClick={()=>updateUI({detailsOpen:!ui.detailsOpen})}><Icon name="sidebar"/></button><button className="icon-button no-drag" aria-label="Enter or exit fullscreen" title="Enter or exit fullscreen" onClick={()=>void api().toggleFullscreen()}>⛶</button><button className="icon-button no-drag review-button" aria-label="Requests" title="Requests" onClick={()=>open({type:'agentRequests'})}><Icon name="inbox"/>{pending+agentPending>0&&<span className="notification-count">{pending+agentPending}</span>}</button>{backupNeeded&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Set up backup</button>}<span className="save-state"><Icon name={saveError?'x':'check'} size={13}/>{saveError?'Not saved':'Saved locally'}</span></div>
   </header>
   <div className="shell-content">
    <Sidebar pinned={nav.pinned} recent={nav.recent} onPin={id=>setNav(api().execute({type:'pinWorkspace',id}))} workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} folded={ui.folded} onFold={folded=>updateUI({folded})} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})}/>
    {view?<Workspace key={view.id} ui={ui} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onSection={c=>command(c)} onSectionActions={id=>open({type:'section',id})} onTransform={(ids,anchor,delta,scale,sectionId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'transformSelection',ids,anchor,delta,scale,sectionId});refresh()})}} onConnect={(fromId,toId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'connect',fromId,toId});refresh()})}} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
+  {ui.detailsOpen&&<DetailsPanel view={view} selected={selected} width={detailsWidth} onResize={onDetailsResize} onClose={()=>updateUI({detailsOpen:false})} onCommand={command} onActions={()=>open({type:'actions'})} onRecovery={()=>open({type:'recovery'})} onSection={id=>open({type:'section',id})} onFocus={navigate} onReviews={()=>open({type:'reviews'})}/>}
   </div>
   {notice&&<div className="trash-toast" role="status"><span>{notice.name} moved to Trash</span><button onClick={()=>restoreWorkspace(notice.id)}>Undo</button><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="x"/></button></div>}
-  {modal?.type==='workspaceTrash'&&<WorkspaceTrash entries={trashed} active={workspaces} onClose={close} onRestore={restoreWorkspace}/>}
+  {(modal?.type==='import'||modal?.type==='export')&&<PortableDialog mode={modal.type} source={modal.type==='import'?modal.source:undefined} view={view} selected={selected} onClose={close} onImported={(id,ids)=>{refresh(id);setSelections(old=>({...old,[id]:ids}));api().execute({type:'activeWorkspace',id})}}/>}
+  {modal?.type==='workspaceTrash'&&<WorkspaceTrash active={workspaces} onClose={close} onRestore={restoreWorkspace} onRefresh={()=>refresh()}/>}
   {modal?.type==='confirmWorkspaceTrash'&&<ConfirmWorkspaceTrash impact={modal.impact} onCancel={close} onConfirm={confirmTrash}/>}
   {saveError&&<div role="alert" className="error-toast save-error"><span>Unsaved text: {saveError}</span><button onClick={savePending}>Retry save</button></div>}
   {error&&<div role="alert" className="error-toast"><span>{error.unsaved?'Save failed: ':''}{error.message}</span><button onClick={error.retry}>Retry</button>{!error.unsaved&&<button className="icon-button" aria-label="Dismiss error" onClick={()=>setError(null)}><Icon name="x"/></button>}</div>}
   {modal?.type==='pull'&&activeId&&<PullDialog workspaces={workspaces} destination={activeId} geometry={modal.geometry} initialSource={modal.initialSource} onConfirm={pull} onClose={close}/>}
   {modal?.type==='push'&&view&&<PushDialog workspaces={workspaces} view={view} selected={selected} onConfirm={push} onClose={close}/>}
+  {modal?.type==='agentRequests'&&<AgentRequests canResolve={()=>!edits.current.size} onClose={close} onResolved={()=>{if(!edits.current.size){refresh();setReviewEpoch(v=>v+1)}}} onExisting={()=>setModal({type:'reviews'})}/>}
   {modal?.type==='reviews'&&activeId&&<ReviewDialog key={activeId} workspaceId={activeId} workspaces={[...workspaces,...trashed]} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
   {modal?.type==='recovery'&&view&&<Recovery view={view} workspaces={workspaces} onClose={close} onRefresh={()=>refresh()} onFork={switchWorkspace}/>}
   {modal?.type==='section'&&view&&view.sections?.some(s=>s.id===modal.id)&&<SectionActions section={view.sections.find(s=>s.id===modal.id)!} view={view} onClose={close} onCommand={command}/>}
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}
-  {modal?.type==='settings'&&<Settings theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setCollapsed(nextUI.collapsed);cameraWrites.current.clear();if(cameraTimer.current)clearTimeout(cameraTimer.current);current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
+  {modal?.type==='settings'&&<Settings theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setDetailsWidth(nextUI.detailsWidth);setCollapsed(nextUI.collapsed);cameraWrites.current.clear();if(cameraTimer.current)clearTimeout(cameraTimer.current);current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close} searchItems={searchItems} workspaces={workspaces}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}
   {(modal?.type==='create'||modal?.type==='rename')&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><form className="small-dialog" role="dialog" aria-modal="true" aria-label={modal.type==='rename'?'Rename workspace':'New workspace'} onSubmit={e=>{e.preventDefault();create()}}><header className="modal-header"><strong>{modal.type==='rename'?'Rename workspace':'New workspace'}</strong><button className="icon-button" type="button" aria-label="Close" onClick={close}><Icon name="x"/></button></header><div className="dialog-content">{modal.type==='create'&&<div className="segmented">{(['Universe','Canvas'] as const).map(k=><button type="button" key={k} className={kind===k?'active':''} onClick={()=>setKind(k)}><Icon name={k.toLowerCase()}/>{k}</button>)}</div>}<label>Name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={kind==='Universe'?'e.g. Philosophy':'e.g. Video research'}/></label></div><footer className="dialog-footer"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" disabled={!name.trim()} className="primary-button">{modal.type==='rename'?'Save':'Create'}</button></footer></form></div>}

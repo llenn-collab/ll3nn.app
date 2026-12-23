@@ -21,7 +21,7 @@ export function Sidebar({pinned,recent,onPin,workspaces,activeId,width,collapsed
     </div>)}
    </section>)}
   </nav>
-  <div className="sidebar-footer"><button className="side-action" title="Workspace Trash" aria-label="Workspace Trash" onClick={onOpenTrash}><Icon name="trash"/>{!collapsed&&<span>Workspace Trash</span>}</button><button className="side-action" onClick={onSettings} title="Settings (⌘,)"><Icon name="settings"/>{!collapsed&&<span>Settings</span>}</button>{!collapsed&&<span className="local-label"><i/> Local library</span>}</div>
+  <div className="sidebar-footer"><button className="side-action" title="Trash" aria-label="Trash" onClick={onOpenTrash}><Icon name="trash"/>{!collapsed&&<span>Trash</span>}</button><button className="side-action" onClick={onSettings} title="Settings (⌘,)"><Icon name="settings"/>{!collapsed&&<span>Settings</span>}</button>{!collapsed&&<span className="local-label"><i/> Local library</span>}</div>
   {!collapsed&&<div className="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" onPointerDown={onResize}/>}
   {menu&&<div ref={menuRef} role="menu" className="workspace-menu" style={{left:Math.max(8,menu.x),top:Math.max(52,menu.y)}}><button role="menuitem" onClick={()=>{dismiss();onRename(menu.w)}}>Rename</button><button role="menuitem" onClick={()=>{dismiss();onPin(menu.w.id)}}>{pinned.includes(menu.w.id)?'Unpin':'Pin workspace'}</button><div className="menu-separator"/><button role="menuitem" className="destructive-text" onClick={()=>{dismiss();onTrash(menu.w)}}><Icon name="trash" size={14}/>Move to Trash…</button></div>}
  </aside>

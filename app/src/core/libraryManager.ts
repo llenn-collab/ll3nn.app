@@ -1,3 +1,4 @@
+import {restoreKnowledge,type KnowledgeBundle} from './knowledge'
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,openSync,closeSync,fsyncSync,unlinkSync} from 'node:fs'
 import {join,dirname,resolve} from 'node:path'
 import {randomUUID} from 'node:crypto'
@@ -57,6 +58,11 @@ export class LibraryManager{
    this.persist({...this.state,lastBackup:path,lastError:null,...(automatic?{lastAutomatic:now,lastSerial:this.library.getSetting('changeSerial',0)}:{})})
    return path
   }catch(e){this.persist({...this.state,lastError:e instanceof Error?e.message:String(e)});throw e}
+ }
+ prepareKnowledgeRestore(bundle:KnowledgeBundle):Candidate{
+  const folder=join(this.home,'restored-libraries','knowledge-'+randomUUID());assertTestPath(folder);mkdirSync(folder,{recursive:true,mode:0o700})
+  const path=join(folder,'library.sqlite'),summary=restoreKnowledge(bundle,path)
+  this.candidate={token:randomUUID(),path,summary};return this.candidate
  }
  prepareRestore(source:string):Candidate{
   assertTestPath(source)

@@ -1,6 +1,6 @@
 {
   "name": "ll3nn",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Private offline spatial memory for macOS",
   "main": ".vite/build/main.cjs",
   "directories": {
@@ -11,7 +11,8 @@
     "start": "electron-forge start",
     "typecheck": "tsc --noEmit",
     "cli": "tsx src/cli.ts",
-    "package": "electron-forge package"
+    "package": "electron-forge package",
+    "agent": "tsx src/agent-cli.ts"
   },
   "keywords": [],
   "author": "ll3nn",

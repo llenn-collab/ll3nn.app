@@ -1,3 +1,4 @@
+import {defaultShortcuts,updateShortcuts,type Shortcuts} from './shortcuts'
 // Independent sizes follow Q126–147; old library settings are normalized without rewriting content.
 export const interfaceSizes=[14,15,16,17,18] as const
 export const canvasSizes=[12,14,16,18,20,24,28,32] as const
@@ -6,12 +7,12 @@ export const appZooms=[75,80,90,100,110,125,150] as const
 export const gridSpacings=[12,16,24,32,48,64] as const
 export type SnapMode='off'|'subtle'|'standard'|'strong'
 export type UISettings={
- sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
+ detailsOpen:boolean;detailsWidth:number;shortcuts:Shortcuts;sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
  canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
  justify:boolean;reducedMotion:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
 }
 export const defaultUISettings:UISettings={
- sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
+ detailsOpen:false,detailsWidth:320,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
  canvasFontSize:16,codeFontSize:14,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,
  snapMode:'subtle',gridSnap:false,initialTextWidth:520,syncReminders:false
 }
@@ -21,6 +22,7 @@ const bool=(v:unknown,fallback:boolean)=>typeof v==='boolean'?v:fallback
 const nearest=(n:number,values:readonly number[])=>values.reduce((a,b)=>Math.abs(n-b)<Math.abs(n-a)?b:a)
 export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISettings{
  return {
+  detailsOpen:bool(p.detailsOpen,old.detailsOpen),detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
   sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),
   collapsed:bool(p.collapsed,old.collapsed),folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
   grid:clamp(p.grid,old.grid,0,1),fontSize:choice(p.fontSize,old.fontSize,interfaceSizes),
@@ -35,5 +37,6 @@ export function readUISettings(stored:Partial<UISettings>|null):UISettings{
  if(!stored||typeof stored!=='object')return defaultUISettings
  const legacy=typeof stored.fontSize==='number'&&Number.isFinite(stored.fontSize)?stored.fontSize:null
  // v0.3 used one preference for both surfaces. Retain the closest allowed size.
- return updateUISettings({...defaultUISettings,fontSize:legacy===null?16:nearest(legacy,interfaceSizes),canvasFontSize:legacy===null?16:nearest(legacy,canvasSizes)},stored)
+ const safe={...stored};try{if(safe.shortcuts)updateShortcuts({...defaultShortcuts},safe.shortcuts)}catch{delete safe.shortcuts}
+ return updateUISettings({...defaultUISettings,fontSize:legacy===null?16:nearest(legacy,interfaceSizes),canvasFontSize:legacy===null?16:nearest(legacy,canvasSizes)},safe)
 }

@@ -1,21 +1,26 @@
+import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { schema, SCHEMA_VERSION, migration2, migration3, migration4 } from './schema'
+import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync, realpathSync } from 'node:fs'
+import { dirname, basename, join } from 'node:path'
+import { schema, SCHEMA_VERSION, migration2, migration3, migration4, migration5, migration6, migration7 } from './schema'
+import {readStructured} from './structured'
+import {readUISettings,canvasSizes} from './preferences'
 import { History } from './history'
 import {assertTestPath} from './testIsolation'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
-import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, type Section, type SectionPatch, type ConnectionStyle, defaultConnectionStyle, textDocument } from './types'
+import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, type Section, type SectionPatch, type ConnectionStyle, defaultConnectionStyle, textDocument, documentText } from './types'
 type Row = Omit<Placement,'content'|'crop'|'locked'|'converted'|'deleted'> & {crop:string|null;locked:number;converted:number;deleted:number}
 export type CaptureEntry={kind:'text';content:Document}|{kind:'link'|'imageReference';url:string}|{kind:'image';bytes:Uint8Array;mime:string}
+export type TrashScope={elements:string[];workspaces:string[]}
+export type RetentionPolicy={elements:number|null;workspaces:number|null}
 export type ArrangeMode='nudge'|'left'|'top'|'distribute'
 export type Commit={id:string;workspaceId:string;label:string;createdAt:number}
 type SectionRow=Omit<Section,'locked'|'collapsed'>&{locked:number;collapsed:number}
 type Snapshot = {placements:Row[];connections:Connection[];sections?:SectionRow[]}
-const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted,sectionId'
+const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted,sectionId,widthMode,textSize,deletedAt'
 const bindings=columns.split(',').map(c=>'@'+c).join(',')
 const edgeColumns='id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor'
 const edgeBindings=edgeColumns.split(',').map(c=>'@'+c).join(',')
@@ -27,6 +32,7 @@ function geometry(g:Geometry){if(!Number.isFinite(g.x)||!Number.isFinite(g.y)||!
 function assertUnlocked(rows:Row[]){if(rows.some(r=>r.locked))throw new Error('Unlock protected material before making this change')}
 function validateDoc(doc:Document){
   if(!doc||doc.type!=='doc'||!Array.isArray(doc.content))throw new Error('Invalid text document')
+  readStructured(doc)
   const serialized=JSON.stringify(doc)
   if(serialized.length>8_000_000)throw new Error('Text document exceeds 8 MB')
   return serialized
@@ -36,12 +42,22 @@ export class Library {
   readonly path:string
   readonly sessionId=randomUUID()
   private history=new History<Snapshot>()
+  private writerLock:Database.Database|null=null
   constructor(path:string){
     assertTestPath(path)
     if(path!==':memory:')for(const suffix of ['-wal','-shm','-journal'])assertTestPath(path+suffix)
     this.path=path
     if(path!==':memory:')mkdirSync(dirname(path),{recursive:true})
-    this.db=new Database(path)
+    if(path!==':memory:'){
+      // SQLite owns the OS advisory lock; a crash releases it without stale PID cleanup.
+      const canonical=existsSync(path)?realpathSync(path):join(realpathSync(dirname(path)),basename(path))
+      const lockPath=canonical+'.writer-lock.sqlite'
+      for(const suffix of ['', '-wal','-shm','-journal'])assertTestPath(lockPath+suffix)
+      const lock=new Database(lockPath)
+      try{lock.pragma('busy_timeout = 0');lock.exec('BEGIN EXCLUSIVE');this.writerLock=lock}
+      catch(e){lock.close();throw new Error('Library is already open in another writer. Close it before opening again.',{cause:e})}
+    }
+    try{this.db=new Database(path)}catch(e){this.writerLock?.close();throw e}
     try {
       this.db.pragma('foreign_keys = ON')
       this.db.pragma('busy_timeout = 5000')
@@ -55,26 +71,27 @@ export class Library {
           const fd=openSync(temp,'r');try{fsyncSync(fd)}finally{closeSync(fd)};renameSync(temp,dest)
         }finally{if(existsSync(temp))unlinkSync(temp)}
       }
-      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2);if(version<=2)this.db.exec(migration3);if(version<=3)this.db.exec(migration4)})()
+      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2);if(version<=2)this.db.exec(migration3);if(version<=3)this.db.exec(migration4);if(version<=4)this.db.exec(migration5);if(version<=5)this.db.exec(migration6);if(version<=6)this.db.exec(migration7)})()
       if(path!==':memory:')this.db.pragma('journal_mode = WAL')
       this.db.pragma('synchronous = FULL')
-    }catch(e){this.db.close();throw e}
+    }catch(e){try{this.db.close()}finally{this.writerLock?.close()}throw e}
   }
-  close(){this.history.clear();this.db.close()}
-  listWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NULL ORDER BY createdAt,rowid').all() as Workspace[]}
+  close(){this.history.clear();try{this.db.close()}finally{this.writerLock?.close();this.writerLock=null}}
+  listWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NULL AND purgedAt IS NULL ORDER BY createdAt,rowid').all() as Workspace[]}
   workspace(id:string,historical=false):Workspace{
     const w=this.db.prepare('SELECT * FROM workspaces WHERE id=?').get(id) as Workspace|undefined
     if(!w)throw new Error('Workspace not found')
+    if(w.purgedAt!=null&&!historical)throw new Error('Workspace permanently deleted')
     if(w.trashedAt!=null&&!historical)throw new Error('Workspace is in Trash')
     return w
   }
   createWorkspace(kind:WorkspaceKind,name:string,forkOf:string|null=null):Workspace{
     if(kind!=='Universe'&&kind!=='Canvas')throw new Error('Invalid workspace kind')
     if(forkOf)this.workspace(forkOf)
-    const w={id:randomUUID(),kind,name:validName(name),createdAt:Date.now(),forkOf,trashedAt:null,lifecycle:0}
+    const w={id:randomUUID(),kind,name:validName(name),createdAt:Date.now(),forkOf,trashedAt:null,purgedAt:null,lifecycle:0}
     this.db.prepare('INSERT INTO workspaces(id,kind,name,createdAt,forkOf,trashedAt,lifecycle) VALUES(@id,@kind,@name,@createdAt,@forkOf,@trashedAt,@lifecycle)').run(w);return w
   }
-  listTrashedWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NOT NULL ORDER BY trashedAt DESC,rowid DESC').all() as Workspace[]}
+  listTrashedWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NOT NULL AND purgedAt IS NULL ORDER BY trashedAt DESC,rowid DESC').all() as Workspace[]}
   workspaceTrashImpact(id:string){
     const workspace=this.workspace(id,true)
     const snapshot=this.snapshot(id)
@@ -84,7 +101,7 @@ export class Library {
   }
   trashWorkspace(id:string,token:string){
     return this.db.transaction(()=>{
-      const w=this.workspace(id,true);if(w.trashedAt!=null)return w
+      const w=this.workspace(id,true);if(w.purgedAt!=null)throw new Error('Workspace permanently deleted');if(w.trashedAt!=null)return w
       if(this.workspaceTrashImpact(id).token!==token)throw new Error('Workspace changed; review the updated impact before moving to Trash')
       this.assertWritable(this.rows(id).filter(p=>!p.deleted));if(this.sectionRows(id).some(s=>s.locked))throw new Error('Unlock protected sections first')
       this.db.prepare('UPDATE workspaces SET trashedAt=?,lifecycle=lifecycle+1 WHERE id=?').run(Date.now(),id)
@@ -94,7 +111,7 @@ export class Library {
   }
   restoreWorkspace(id:string){
     return this.db.transaction(()=>{
-      const w=this.workspace(id,true);if(w.trashedAt==null)return w
+      const w=this.workspace(id,true);if(w.purgedAt!=null)throw new Error('Workspace permanently deleted');if(w.trashedAt==null)return w
       this.db.prepare('UPDATE workspaces SET trashedAt=NULL,lifecycle=lifecycle+1 WHERE id=?').run(id)
       if(!this.getSetting('activeWorkspace',null))this.setSetting('activeWorkspace',id)
       return this.workspace(id)
@@ -154,7 +171,16 @@ export class Library {
       }
     })()
   }
+  private suppressHistory=false
+  atomicApproved<T>(id:string|null,fn:()=>T):T{
+    if(this.suppressHistory)throw new Error("Nested approval is not allowed")
+    const before=id?this.snapshot(id):null
+    this.suppressHistory=true
+    let result:T;try{result=this.db.transaction(fn)()}finally{this.suppressHistory=false}
+    if(id&&before)this.record(id,before,this.snapshot(id));return result
+  }
   private record(id:string,before:Snapshot,after:Snapshot,key?:string){
+    if(this.suppressHistory)return
     const delta=<T extends {id:string}>(a:T[],b:T[])=>{
       const other=new Map(b.map(p=>[p.id,JSON.stringify(p)]))
       return a.filter(p=>JSON.stringify(p)!==other.get(p.id))
@@ -180,7 +206,7 @@ export class Library {
     if(!r)throw new Error('Revision not found')
     return JSON.parse(r.content) as Document
   }
-  private insertRow(row:Row){this.db.prepare('INSERT INTO placements('+columns+') VALUES('+bindings+')').run({...row,sectionId:row.sectionId??null})}
+  private insertRow(row:Row){this.db.prepare('INSERT INTO placements('+columns+') VALUES('+bindings+')').run({...row,sectionId:row.sectionId??null,widthMode:row.widthMode??'manual',textSize:row.textSize??null,deletedAt:row.deletedAt??null})}
   private row(id:string,allowDeleted=false):Row{
     const p=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
     if(!p||(!allowDeleted&&p.deleted))throw new Error('Placement not found')
@@ -198,18 +224,34 @@ export class Library {
     const docs=new Map((this.db.prepare('SELECT DISTINCT r.id,r.content FROM revisions r JOIN placements p ON p.revisionId=r.id WHERE p.workspaceId=? AND p.deleted=0').all(id) as {id:string;content:string}[]).map(r=>[r.id,JSON.parse(r.content) as Document]))
     return {...w,sections:(sections??[]).map(unpackSection),placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))}
   }
-  add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'>>={}):Placement{
+  add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'|'widthMode'|'textSize'>>={}):Placement{
     geometry(g);validateDoc(doc)
     this.workspace(id)
     const result=this.db.transaction(()=>{
       const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
       const revisionId=this.revision(itemId,doc)
-      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null}
+      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null,widthMode:extra.widthMode??'manual',textSize:extra.textSize??null,deletedAt:null}
       this.insertRow(row);return this.unpack(row)
     })()
     this.record(id,{placements:[],connections:[]},{placements:[this.row(result.id)],connections:[]});return result
   }
-  edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string){
+  private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
+    const ui=readUISettings(this.getSetting('uiSettings',null)),size=textSize??ui.canvasFontSize
+    const approximate=documentText(doc).split('\n').reduce((max,line)=>Math.max(max,Array.from(line).reduce((n,ch)=>n+(/[^\u0000-\u00ff]/.test(ch)?1: /[MW@#]/.test(ch)?.88:/[il., ]/.test(ch)?.30:.56),0)),0)*size+36
+    return Math.max(80,Math.min(ui.initialTextWidth,Math.ceil(typeof measured==='number'&&Number.isFinite(measured)?measured:approximate)))
+  }
+  addAutoText(id:string,point:{x:number;y:number},doc:Document=textDocument('')){
+    if(readStructured(doc))throw new Error('Auto width applies to prose')
+    return this.add(id,{...point,width:this.contentWidth(doc)},doc,{widthMode:'auto'})
+  }
+  setTextStyle(id:string,patch:{widthMode?:'auto'|'manual';textSize?:number|null}){
+    const row=this.row(id);this.assertWritable([row])
+    if(row.kind!=='text'||readStructured(this.revisionContent(row.revisionId)))throw new Error('Text style applies to prose')
+    if(Object.keys(patch).some(k=>!['widthMode','textSize'].includes(k))||patch.widthMode!==undefined&&!['auto','manual'].includes(patch.widthMode)||patch.textSize!==undefined&&patch.textSize!==null&&!canvasSizes.includes(patch.textSize as typeof canvasSizes[number]))throw new Error('Invalid text style')
+    const widthMode=patch.widthMode??row.widthMode??'manual',textSize=patch.textSize===undefined?row.textSize??null:patch.textSize,width=widthMode==='auto'?this.contentWidth(this.revisionContent(row.revisionId),textSize):row.width
+    return this.mutate(row.workspaceId,()=>{this.db.prepare('UPDATE placements SET width=?,widthMode=?,textSize=? WHERE id=?').run(width,widthMode,textSize,id);return this.placement(id)})
+  }
+  edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number){
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
     this.assertWritable([row])
@@ -219,7 +261,8 @@ export class Library {
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
       // Once borrowed, a draft is explicit. Independent items adopt their own edits.
       const sharedRevisionId=shared.n>1||row.revisionId!==row.sharedRevisionId?row.sharedRevisionId:revisionId
-      this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=? WHERE id=?').run(revisionId,sharedRevisionId,id)
+      const width=row.widthMode==='auto'&&!readStructured(doc)?this.contentWidth(doc,row.textSize,measuredWidth):row.width
+      this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,width,id)
       return this.placement(id)
     })()
     this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined);return result
@@ -234,9 +277,9 @@ export class Library {
         const scale=g.width/row.width
         const next=members.map(p=>({id:p.id,...geometry({x:g.x+(p.x-row.x)*scale,y:g.y+(p.y-row.y),width:p.width*scale})}))
         const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?')
-        for(const p of next)update.run(p.x,p.y,p.width,p.id)
+        for(const p of next){update.run(p.x,p.y,p.width,p.id);if(scale!==1)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(p.id)}
       }
-      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);return this.placement(id)
+      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);if(patch.width!==undefined)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(id);return this.placement(id)
     })
   }
   captureBatch(id:string,g:Geometry,entries:CaptureEntry[],requestId:string,session:string):Placement[]{
@@ -288,7 +331,7 @@ export class Library {
     if(sectionId)this.checkSectionDestination(sectionId,rows[0].workspaceId)
     if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y,delta.x,delta.y].every(Number.isFinite))throw new Error('Invalid collective transform')
     const next=rows.map(p=>({id:p.id,...geometry({x:anchor.x+(p.x-anchor.x)*scale+delta.x,y:anchor.y+(p.y-anchor.y)*scale+delta.y,width:p.width*scale})}))
-    return this.mutate(rows[0].workspaceId,()=>{const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?');for(const p of next){update.run(p.x,p.y,p.width,p.id);if(sectionId!==undefined)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(sectionId,p.id)}return next.map(p=>this.placement(p.id))})
+    return this.mutate(rows[0].workspaceId,()=>{const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?');for(const p of next){update.run(p.x,p.y,p.width,p.id);if(scale!==1)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(p.id);if(sectionId!==undefined)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(sectionId,p.id)}return next.map(p=>this.placement(p.id))})
   }
   duplicateSelection(ids:string[]){
     const rows=this.collective(ids),workspaceId=rows[0].workspaceId
@@ -410,7 +453,7 @@ export class Library {
     assertUnlocked(tree.placements);if(tree.placements.length)this.assertWritable(this.groupProtection(tree.placements).filter(p=>!tree.placements.some(r=>r.id===p.id)))
     return this.mutate(s.workspaceId,()=>{
       if(deleteContents){
-        for(const p of tree.placements)this.db.prepare('UPDATE placements SET deleted=1,sectionId=NULL WHERE id=?').run(p.id)
+        for(const p of tree.placements)this.db.prepare('UPDATE placements SET deleted=1,deletedAt=?,sectionId=NULL WHERE id=?').run(p.deletedAt??Date.now(),p.id)
         for(const child of [...tree.sections].reverse())this.db.prepare('DELETE FROM sections WHERE id=?').run(child.id)
       }else{
         this.db.prepare('UPDATE placements SET sectionId=? WHERE sectionId=?').run(s.parentId,id)
@@ -468,15 +511,91 @@ export class Library {
   removeConnection(id:string){
     const c=this.connection(id);return this.mutate(c.workspaceId,()=>{this.db.prepare('INSERT OR REPLACE INTO removed_connections('+edgeColumns+') VALUES('+edgeBindings+')').run(c);this.db.prepare('DELETE FROM connections WHERE id=?').run(id);return true})
   }
-  trash(ids:string[]){const rows=this.selection(ids);this.assertWritable([...rows,...this.groupProtection(rows)]);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=1 WHERE id=?').run(r.id);return true})}
+  trash(ids:string[]){const rows=this.selection(ids);this.assertWritable([...rows,...this.groupProtection(rows)]);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=1,deletedAt=? WHERE id=?').run(Date.now(),r.id);return true})}
   bin(id:string,historical=false){this.workspace(id,historical);return this.rows(id).filter(r=>r.deleted).map(r=>this.unpack(r))}
-  restoreBin(ids:string[]){const rows=this.selection(ids,true);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=0 WHERE id=?').run(r.id);return true})}
-  clearBin(id:string){
-    this.workspace(id);return this.db.transaction(()=>{
-      const deleted=this.rows(id).filter(r=>r.deleted);this.assertWritable(deleted)
-      for(const p of deleted){this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(p.id,p.id);this.db.prepare('DELETE FROM placements WHERE id=?').run(p.id)}
-      this.history.clear(id);return true
+  restoreBin(ids:string[]){const rows=this.selection(ids,true);this.assertWritable(rows);return this.mutate(rows[0].workspaceId,()=>{for(const r of rows)this.db.prepare('UPDATE placements SET deleted=0,deletedAt=NULL WHERE id=?').run(r.id);return true})}
+  trashEntries(){
+    const workspaces=this.listTrashedWorkspaces(),all=[...this.listWorkspaces(),...workspaces]
+    return {workspaces,elements:all.flatMap(workspace=>this.rows(workspace.id).filter(p=>p.deleted).map(p=>({workspace,placement:this.unpack(p)}))),policy:this.retentionPolicy()}
+  }
+  private trashProtected(rows:Row[],sections:SectionRow[]){
+    const byId=new Map(sections.map(s=>[s.id,s])),groups=new Set(rows.map(r=>r.groupId).filter(Boolean))
+    const related=rows.length?this.rows(rows[0].workspaceId).filter(p=>p.groupId&&groups.has(p.groupId)):[]
+    for(const p of [...rows,...related]){
+      if(p.locked)return true
+      const seen=new Set<string>();let id=p.sectionId
+      while(id){if(seen.has(id))return true;seen.add(id);const s=byId.get(id);if(!s||s.locked)return true;id=s.parentId}
+    }return false
+  }
+  trashPlan(input:TrashScope){
+    if(!input||!Array.isArray(input.elements)||!Array.isArray(input.workspaces)||[...input.elements,...input.workspaces].some(id=>typeof id!=='string'))throw new Error('Invalid Trash scope')
+    const scope={elements:[...new Set(input.elements)].sort(),workspaces:[...new Set(input.workspaces)].sort()},workspaceIds=new Set(scope.workspaces)
+    const workspaces=scope.workspaces.map(id=>{
+      const w=this.workspace(id,true);if(w.trashedAt==null||w.purgedAt!=null)throw new Error('Workspace no longer in Trash')
+      const snapshot=this.snapshot(id);if(snapshot.sections?.some(s=>s.locked)||this.trashProtected(snapshot.placements,snapshot.sections??[]))throw new Error('Protected material blocks permanent deletion')
+      return {w,snapshot}
+    })
+    const elements=scope.elements.map(id=>{
+      const row=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
+      if(!row?.deleted||this.workspace(row.workspaceId,true).purgedAt!=null)throw new Error('Element no longer in Trash')
+      if(this.trashProtected([row],this.sectionRows(row.workspaceId)))throw new Error('Protected material blocks permanent deletion')
+      return row
+    }).filter(r=>!workspaceIds.has(r.workspaceId))
+    scope.elements=elements.map(r=>r.id)
+    const token=createHash('sha256').update(JSON.stringify({scope,workspaces,elements})).digest('hex')
+    return {scope,elements:elements.length,workspaces:workspaces.length,containedElements:workspaces.reduce((n,w)=>n+w.snapshot.placements.length,0),token}
+  }
+  purgeTrash(scope:TrashScope,token:string){
+    const affected=new Map<string,Set<string>>(),whole=new Set<string>()
+    const result=this.db.transaction(()=>{
+      const plan=this.trashPlan(scope);if(plan.token!==token)throw new Error('Trash changed; review again')
+      const deletePlacement=(id:string)=>{
+        const row=this.db.prepare('SELECT workspaceId FROM placements WHERE id=?').get(id) as {workspaceId:string}
+        if(!affected.has(row.workspaceId))affected.set(row.workspaceId,new Set())
+        affected.get(row.workspaceId)!.add(id)
+        this.db.prepare('DELETE FROM connections WHERE fromId=? OR toId=?').run(id,id)
+        this.db.prepare('DELETE FROM placements WHERE id=?').run(id)
+      }
+      for(const id of plan.scope.elements)deletePlacement(id)
+      for(const id of plan.scope.workspaces){
+        for(const p of this.rows(id))deletePlacement(p.id)
+        this.db.prepare('DELETE FROM sections WHERE workspaceId=?').run(id)
+        this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE status='pending' AND (fromWorkspaceId=? OR toWorkspaceId=?)").run(Date.now(),id,id)
+        this.db.prepare('UPDATE workspaces SET purgedAt=?,lifecycle=lifecycle+1 WHERE id=?').run(Date.now(),id)
+        whole.add(id)
+      }
+      return {elements:plan.elements,workspaces:plan.workspaces}
     })()
+    for(const id of whole)this.history.clear(id)
+    for(const [id,ids] of affected)if(!whole.has(id))this.history.forgetMatching(id,s=>s.placements.some(p=>ids.has(p.id))||s.connections.some(c=>ids.has(c.fromId)||ids.has(c.toId)))
+    return result
+  }
+  clearBin(id:string){
+    this.workspace(id)
+    const plan=this.trashPlan({elements:this.rows(id).filter(p=>p.deleted).map(p=>p.id),workspaces:[]})
+    this.purgeTrash(plan.scope,plan.token);return true
+  }
+  retentionPolicy():RetentionPolicy{return this.getSetting('trashRetention',{elements:null,workspaces:null})}
+  private expiryScope(policy:RetentionPolicy,now:number):TrashScope{
+    const entries=this.trashEntries()
+    const due=(time:number|null|undefined,days:number|null)=>time!=null&&days!=null&&time<=now-days*86400000
+    const workspaces=entries.workspaces.filter(w=>due(w.trashedAt,policy.workspaces)&&!this.sectionRows(w.id).some(s=>s.locked)&&!this.trashProtected(this.rows(w.id),this.sectionRows(w.id))).map(w=>w.id)
+    const elements=entries.elements.filter(e=>due(e.placement.deletedAt,policy.elements)&&!workspaces.includes(e.workspace.id)&&!this.trashProtected([this.toRow(e.placement)],this.sectionRows(e.workspace.id))).map(e=>e.placement.id)
+    return {workspaces,elements}
+  }
+  retentionPreview(policy:RetentionPolicy,now=Date.now()){
+    if(!policy||Object.keys(policy).sort().join(',')!=='elements,workspaces'||![policy.elements,policy.workspaces].every(v=>v===null||Number.isSafeInteger(v)&&v!>=1&&v!<=36500)||!Number.isFinite(now))throw new Error('Invalid retention policy')
+    const plan=this.trashPlan(this.expiryScope(policy,now))
+    const token=createHash('sha256').update(JSON.stringify({policy,previous:this.retentionPolicy(),plan})).digest('hex')
+    return {policy,plan,token}
+  }
+  setRetention(policy:RetentionPolicy,token:string,now=Date.now()){
+    return this.db.transaction(()=>{const preview=this.retentionPreview(policy,now);if(preview.token!==token)throw new Error('Retention preview changed; review again');this.setSetting('trashRetention',policy);return policy})()
+  }
+  expireTrash(now=Date.now()){
+    const scope=this.expiryScope(this.retentionPolicy(),now)
+    const plan=this.trashPlan(scope)
+    return this.purgeTrash(plan.scope,plan.token)
   }
   commitWorkspace(id:string,label:string):Commit{
     const w=this.readWorkspace(id),commit={id:randomUUID(),workspaceId:id,label:validName(label),createdAt:Date.now()}
@@ -485,7 +604,7 @@ export class Library {
   listCommits(id:string,historical=false):Commit[]{this.workspace(id,historical);return this.db.prepare('SELECT id,workspaceId,label,createdAt FROM commits WHERE workspaceId=? ORDER BY createdAt DESC,rowid DESC').all(id) as Commit[]}
   readCommit(id:string):WorkspaceView{
     const r=this.db.prepare('SELECT snapshot FROM commits WHERE id=?').get(id) as {snapshot:string}|undefined
-    if(!r)throw new Error('Commit not found');const saved=JSON.parse(r.snapshot) as WorkspaceView;return {...saved,sections:saved.sections??[],placements:saved.placements.map(p=>({...p,sectionId:p.sectionId??null})),connections:saved.connections.map(c=>({...defaultConnectionStyle,...c}))}
+    if(!r)throw new Error('Commit not found');const saved=JSON.parse(r.snapshot) as WorkspaceView;return {...saved,sections:saved.sections??[],placements:saved.placements.map(p=>({...p,sectionId:p.sectionId??null,widthMode:p.widthMode??'manual',textSize:p.textSize??null,deletedAt:p.deletedAt??null})),connections:saved.connections.map(c=>({...defaultConnectionStyle,...c}))}
   }
   pullFromCommit(commitId:string,placementId:string,destination:string,g:Geometry){
     const saved=this.readCommit(commitId);this.workspace(saved.id);const source=saved.placements.find(p=>p.id===placementId)
@@ -508,6 +627,55 @@ export class Library {
       this.commitWorkspace(fork.id,'Fork starting point');return fork
     })()
   }
+  exportPortable(scope:PortableScope):PortableDocument{
+    if(!scope||!Array.isArray(scope.workspaceIds)||!scope.workspaceIds.length||!['preserve','include','omit'].includes(scope.outside))throw new Error('Invalid export scope')
+    const views=new Map<string,WorkspaceView>(),selected=new Set(scope.placementIds??[]),sectionIds=new Set(scope.sectionIds??[]),partial=scope.placementIds!==undefined||scope.sectionIds!==undefined
+    const refs:PortableDocument['outsideRefs']=[],revisions=new Map<string,PortableDocument['revisions'][number]>(),assets=new Map<string,PortableDocument['assets'][number]>()
+    const visit=(id:string,all:boolean)=>{
+      if(views.has(id))return
+      const w=this.readWorkspace(id),sections=w.sections??[],wanted=new Set(sections.filter(s=>sectionIds.has(s.id)).map(s=>s.id))
+      let changed=true;while(changed){changed=false;for(const s of sections)if(s.parentId&&wanted.has(s.parentId)&&!wanted.has(s.id)){wanted.add(s.id);changed=true}}
+      const ids=new Set(w.placements.filter(p=>all||selected.has(p.id)||p.sectionId&&wanted.has(p.sectionId)).map(p=>p.id))
+      if(scope.outside==='include'){let more=true;while(more){more=false;for(const c of w.connections)if(ids.has(c.fromId)!==ids.has(c.toId)){ids.add(c.fromId);ids.add(c.toId);more=true}}}
+      const ps=w.placements.filter(p=>ids.has(p.id));for(const p of ps)if(p.sectionId)wanted.add(p.sectionId)
+      for(const id of [...wanted])for(const a of this.ancestors(id))wanted.add(a.id)
+      views.set(id,{...w,placements:ps,sections:sections.filter(s=>all||wanted.has(s.id)),connections:w.connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))})
+      if(scope.outside==='preserve')for(const c of w.connections)if(ids.has(c.fromId)!==ids.has(c.toId))refs.push({from:c.fromId,to:c.toId,kind:'edge',label:c.label||c.explanation})
+      const scan=(n:import('./types').JsonNode,from:string)=>{if(n.type==='workspaceReference'&&typeof n.attrs?.targetId==='string'){const to=n.attrs.targetId;if(scope.outside==='include'&&!views.has(to)&&this.listWorkspaces().some(w=>w.id===to))visit(to,true);if(scope.outside!=='omit')refs.push({from,to,kind:'workspace',label:String(n.attrs.fallback??'')})}n.content?.forEach(c=>scan(c,from))}
+      for(const p of ps)for(const rid of new Set([p.revisionId,p.sharedRevisionId]))scan(this.revisionContent(rid),p.id)
+    }
+    for(const id of new Set(scope.workspaceIds))visit(id,!partial)
+    if([...selected].some(id=>![...views.values()].some(w=>w.placements.some(p=>p.id===id)))||[...sectionIds].some(id=>![...views.values()].some(w=>w.sections?.some(s=>s.id===id))))throw new Error('Selected material is outside export scope')
+    const rewrite=(doc:Document):Document=>{if(scope.outside!=='omit')return doc;const walk=(n:import('./types').JsonNode):import('./types').JsonNode=>n.type==='workspaceReference'&&!views.has(String(n.attrs?.targetId))?{type:'text',text:String(n.attrs?.fallback||'Reference')}:({...n,...(n.content?{content:n.content.map(walk)}:{})});return walk(doc) as Document}
+    for(const w of views.values())for(const p of w.placements){for(const rid of new Set([p.revisionId,p.sharedRevisionId]))if(!revisions.has(rid))revisions.set(rid,{id:rid,itemId:p.itemId,content:rewrite(this.revisionContent(rid))});p.content=revisions.get(p.revisionId)!.content;if(p.mediaHash&&!assets.has(p.mediaHash)){const m=this.media(p.mediaHash);if(!m)throw new Error('Missing offline original');assets.set(p.mediaHash,{hash:p.mediaHash,mime:m.mime,bytes:m.bytes.toString('base64')})}}
+    if(scope.outside==='preserve'){const included=new Set([...views.values()].flatMap(w=>w.placements.map(p=>p.id)));for(const row of this.db.prepare("SELECT value FROM metadata WHERE key LIKE 'portableOutsideRefs:%'").all() as {value:string}[])for(const ref of JSON.parse(row.value) as PortableDocument['outsideRefs'])if(included.has(ref.from)||included.has(ref.to))refs.push(ref)}
+    return validatePortable({format:'ll3nn',version:1,scope:partial?'selection':scope.workspaceIds.length>1?'library':'workspace',workspaces:[...views.values()],revisions:[...revisions.values()],assets:[...assets.values()],outsideRefs:refs.filter(r=>r.kind==='edge'||!views.has(r.to)),extensions:this.getSetting('portableExtensions',{})})
+  }
+  importPortable(destination:string|null,input:unknown,offset:{x:number;y:number},mode:LayoutMode){
+    const pkg=validatePortable(input);if(!Number.isFinite(offset.x)||!Number.isFinite(offset.y))throw new Error('Invalid import position')
+    if(destination&&pkg.workspaces.length!==1)throw new Error('Import multiple workspaces as new workspaces')
+    const workspaceIds=new Map<string,string>(),placementIds=new Map<string,string>(),sectionIds=new Map<string,string>(),itemIds=new Map<string,string>(),revisionIds=new Map<string,string>(),groupIds=new Map<string,string>(),before=new Map<string,Snapshot>()
+    const fresh=(map:Map<string,string>,id:string)=>{let value=map.get(id);if(!value){value=randomUUID();map.set(id,value)}return value}
+    this.db.transaction(()=>{
+      for(const w of pkg.workspaces){const id=destination??this.createWorkspace(w.kind,w.name).id;this.workspace(id);workspaceIds.set(w.id,id);before.set(id,this.snapshot(id));for(const p of w.placements)fresh(placementIds,p.id);for(const s of w.sections??[])fresh(sectionIds,s.id)}
+      const rewrite=(n:import('./types').JsonNode):import('./types').JsonNode=>n.type==='workspaceReference'?{...n,attrs:{...n.attrs,targetId:workspaceIds.get(String(n.attrs?.targetId))??'unresolved:'+createHash('sha256').update(String(n.attrs?.targetId)).digest('hex')}}:{...n,...(n.content?{content:n.content.map(rewrite)}:{})}
+      for(const a of pkg.assets)this.storeOriginal(Buffer.from(a.bytes,'base64'),a.mime)
+      for(const r of pkg.revisions){if(!itemIds.has(r.itemId)){fresh(itemIds,r.itemId);this.db.prepare('INSERT INTO items VALUES(?)').run(itemIds.get(r.itemId))}revisionIds.set(r.id,this.revision(itemIds.get(r.itemId)!,rewrite(r.content) as Document))}
+      for(const w of pkg.workspaces){
+        const id=workspaceIds.get(w.id)!,estimate=estimatePortableHeight
+        const plan=planPortableWorkspace(w,this.readWorkspace(id).placements,offset,mode,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined)
+        if(plan.conflicts.length)throw new Error('Import overlaps existing material; reposition the preview')
+        const positions=plan.positions
+        for(const s of w.sections??[]){const members=w.placements.filter(p=>p.sectionId===s.id);let g={x:s.x+offset.x,y:s.y+offset.y,width:s.width,height:s.height};if(mode!=='freeform'&&members.length){const x=Math.min(...members.map(p=>positions[p.id].x))-24,y=Math.min(...members.map(p=>positions[p.id].y))-44;g={x,y,width:Math.max(80,...members.map(p=>positions[p.id].x+p.width-x+24)),height:Math.max(60,...members.map(p=>positions[p.id].y+estimate(p)-y+24))}}this.insertSection(this.validateSection({...s,...g,id:sectionIds.get(s.id)!,workspaceId:id,parentId:s.parentId?sectionIds.get(s.parentId)!:null,locked:Number(s.locked),collapsed:Number(s.collapsed)}))}
+        for(const p of w.placements)this.insertRow({...this.toRow(p),...positions[p.id],id:placementIds.get(p.id)!,workspaceId:id,itemId:itemIds.get(p.itemId)!,revisionId:revisionIds.get(p.revisionId)!,sharedRevisionId:revisionIds.get(p.sharedRevisionId)!,originId:p.originId?placementIds.get(p.originId)??null:null,originWorkspaceId:p.originWorkspaceId?workspaceIds.get(p.originWorkspaceId)??null:null,sectionId:p.sectionId?sectionIds.get(p.sectionId)!:null,groupId:p.groupId?fresh(groupIds,p.groupId):null,deletedAt:null})
+        for(const c of w.connections)this.insertConnection({...c,id:randomUUID(),workspaceId:id,fromId:placementIds.get(c.fromId)!,toId:placementIds.get(c.toId)!,originId:null})
+      }
+      if(pkg.extensions){const {anchorIds:_,...extensions}=pkg.extensions;this.setSetting('portableExtensions',extensions)}
+      if(pkg.outsideRefs.length)this.setSetting('portableOutsideRefs:'+randomUUID(),pkg.outsideRefs.map(r=>({...r,from:placementIds.get(r.from)??r.from,to:placementIds.get(r.to)??workspaceIds.get(r.to)??r.to})))
+    })()
+    for(const [id,s] of before)this.record(id,s,this.snapshot(id))
+    return {workspaceIds:[...workspaceIds.values()],placementIds:[...placementIds.values()]}
+  }
   private searchCorpus:{serial:number;workspaces:Workspace[];placements:Placement[];docs:Map<string,Document>}|null=null
   search(query:string){
     const serial=this.getSetting('changeSerial',0)
@@ -524,7 +692,7 @@ export class Library {
   }
   private placeSnapshot(source:Placement,destination:string,g:Geometry):Placement{
     geometry(g)
-    const row:Row={...this.toRow(source),id:randomUUID(),workspaceId:destination,originId:source.id,originWorkspaceId:source.workspaceId,x:g.x,y:g.y,width:g.width,sharedRevisionId:source.revisionId,locked:0,groupId:null,deleted:0,sectionId:null}
+    const row:Row={...this.toRow(source),id:randomUUID(),workspaceId:destination,originId:source.id,originWorkspaceId:source.workspaceId,x:g.x,y:g.y,width:g.width,sharedRevisionId:source.revisionId,locked:0,groupId:null,deleted:0,sectionId:null,deletedAt:null}
     this.insertRow(row);return this.unpack(row)
   }
   pull(sourceId:string,destination:string,g:Geometry,expectedRevisionId:string):Placement{
@@ -677,7 +845,7 @@ export class Library {
           continue
         }
         if(c.operation==='remove'){
-          if(target)this.db.prepare('UPDATE placements SET deleted=1 WHERE id=?').run(target.id)
+          if(target)this.db.prepare('UPDATE placements SET deleted=1,deletedAt=? WHERE id=?').run(Date.now(),target.id)
           continue
         }
         let revisionId=c.source.revisionId

@@ -1,6 +1,6 @@
 # Current implementation and verification status
 
-**As of 2026-12-22 — installed v0.3.0, schema 3; v0.4.0 construction underway.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
+**As of 2026-12-23 — installed v0.3.0, schema 3; v0.4.0 schema-7 construction paused at a resumable checkpoint.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
 
 ## v0.4.0 construction status
 
@@ -9,7 +9,8 @@
 - Source branch: construction/v0.4.0, application remote main baseline 2bd2cb7. Real working library, private archive and installed binary untouched. No knowledge sync configured or attempted. See ledger for evidence, remaining native and scale gates, and next action.
 - Phase 1: shell, independent typography/preferences, zoom/fullscreen implemented; CUA packaged checks at 900×650, 1280×800 and fullscreen, both themes. Exact source fidelity/state matrix remains open. See [source map](../app/docs/t3-source-map.md).
 - Phase 2: spatial operations, section hierarchy and connection presentation implemented in candidate schema 4; 50/50 tests, exact 11-table restore and signed isolated package. CUA section create/rename/collapse/lock/unlock verified; native drag, keyboard-only and undo/reopen matrix remains open. Candidate is not installed.
-- Phases 3–8 remain open: new content types, details/Trash, portability, agent proposals, manual encrypted knowledge sync, integration and release.
+- Phases 3–7: working implementations of structured content and text sizing, Details/shortcuts/Trash, portable imports/exports, staged agent requests and encrypted manual sync. Automated coverage is passing; native and feature completeness gates remain open.
+- Phase 8 underway: exclusive writer coordination, import preview, fault and recovery tests. Final checkpoint: typecheck and 69/69 tests in 28 files. Latest source not packaged; previous phase-4 package is not the final candidate. See ledger for exact remaining work. Owner requested halt; no release or installation.
 
 ## Canonical location and safety
 

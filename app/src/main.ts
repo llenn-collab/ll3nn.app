@@ -1,3 +1,6 @@
+import {KnowledgeController} from './core/knowledgeController'
+import {writeFileSync,existsSync} from 'node:fs'
+import {startAgentServer} from './core/agentTransport'
 import { app,BrowserWindow,ipcMain,Menu,session,dialog,nativeTheme,shell } from 'electron'
 import { join,resolve,dirname } from 'node:path'
 import { type Library } from './core/library'
@@ -12,6 +15,8 @@ const previews=new PreviewCache()
 let backupTimer:ReturnType<typeof setInterval>|undefined
 let window:BrowserWindow|null=null
 let quit=false
+let agentHost:Awaited<ReturnType<typeof startAgentServer>>|null=null
+let agentSocketPath:string|null=null
 const fixture=testContext()
 const testLibrary=fixture?.library
 const getManager=()=>{if(!manager)throw new Error('Library is closed');return manager}
@@ -39,6 +44,7 @@ else{
   app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.focus()}})
   app.whenReady().then(()=>{
     manager=new LibraryManager(testLibrary?dirname(resolve(testLibrary)):app.getPath('userData'),testLibrary)
+    const knowledge=new KnowledgeController(getManager,join(fixture?.root??app.getPath('userData'),'knowledge-staging'))
     const library=getLibrary()
     if(!library.listWorkspaces().length&&!library.listTrashedWorkspaces().length&&!library.getSetting('initialized',false)){
       const u=library.createWorkspace('Universe','Psychology')
@@ -64,6 +70,22 @@ else{
     const handle=(name:string,fn:(...args:any[])=>unknown)=>ipcMain.handle(name,(event,...args)=>{
       if(!authorized(event))throw new Error('Unauthorized renderer');return fn(...args)
     })
+    handle('knowledge:status',()=>knowledge.status())
+    handle('knowledge:verify',(repo:string)=>knowledge.verify(repo))
+    handle('knowledge:generate-key',(token:string)=>knowledge.generate(token))
+    handle('knowledge:configure',(token:string,key:string,confirmed:boolean,existing:boolean)=>knowledge.configure(token,key,confirmed,existing))
+    handle('knowledge:sync',()=>knowledge.sync())
+    handle('knowledge:snapshots',()=>knowledge.snapshots())
+    handle('knowledge:restore',(commit?:string)=>knowledge.restore(commit))
+    handle('portable:save',async(text:string,extension:string)=>{
+      if(typeof text!=='string'||Buffer.byteLength(text)>350*1024*1024||!['ll3nn','json','md','csv','mmd'].includes(extension))throw new Error('Invalid export')
+      const result=await dialog.showSaveDialog(window!,{title:'Save portable export',defaultPath:join(fixture?.root??app.getPath('documents'),'ll3nn-export.'+extension),filters:[{name:'Portable export',extensions:[extension]}]})
+      if(result.canceled||!result.filePath)return false
+      assertTestPath(result.filePath);writeFileSync(result.filePath,text,{mode:0o600});return true
+    })
+    handle('agent:host-status',()=>({path:agentSocketPath,active:!!agentHost}))
+    handle('agent:start-host',async()=>{if(!agentHost){const p=join(fixture?.root??app.getPath('userData'),'agents.sock');agentHost=await startAgentServer(p,getLibrary);agentSocketPath=p}return {path:agentSocketPath,active:true}})
+    handle('agent:stop-host',async()=>{if(agentHost){await agentHost.close();agentHost=null;agentSocketPath=null}return {path:null,active:false}})
     handle('library:choose-file',()=>null)
     handle('view:fullscreen',()=>{if(window)window.setFullScreen(!window.isFullScreen())})
     handle('media:preview',(url:string,youtube:boolean,refresh:boolean)=>previews.data(url,youtube===true,refresh===true))
@@ -90,23 +112,24 @@ else{
     })
     handle('recovery:inspect',(token:string)=>getManager().inspectCandidate(token))
     handle('recovery:candidate-media',(token:string,hash:string)=>getManager().candidateMedia(token,hash))
-    handle('recovery:return',()=>{const status=getManager().returnPrevious();nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
+    handle('recovery:return',()=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');const status=getManager().returnPrevious();nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
     handle('recovery:cancel',(token:string)=>getManager().cancelRestore(token))
-    handle('recovery:switch',(token:string)=>{const status=getManager().switchRestore(token);nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
-    handle('recovery:move',async()=>{
+    handle('recovery:switch',(token:string)=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');const status=getManager().switchRestore(token);nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
+    handle('recovery:move',async()=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');
       const selected=await dialog.showOpenDialog(window!,{title:'Choose new library location',properties:['openDirectory','createDirectory']})
       if(selected.canceled)return null
       const result=getManager().move(selected.filePaths[0]);previews.clear();return result
     })
     handle('media:clear-previews',()=>previews.clear())
-    backupTimer=setInterval(()=>manager?.automatic(),60000)
-    manager.automatic()
+    const maintain=()=>{if(!manager)return;try{manager.library.expireTrash()}catch(e){console.error('Trash retention:',e instanceof Error?e.message:String(e))}manager.automatic()}
+    backupTimer=setInterval(maintain,60000)
+    maintain()
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {role:'appMenu'}, {label:'Edit',submenu:[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}, {label:'View',submenu:[{role:'togglefullscreen'}]}, {role:'windowMenu'}
     ]))
     createWindow()
     app.on('activate',()=>{if(!window&&!quit)createWindow()})
   }).catch(e=>{dialog.showErrorBox('Unable to open ll3nn',String(e));app.quit()})
-  app.on('will-quit',()=>{quit=true;if(backupTimer)clearInterval(backupTimer);if(manager){manager.automatic();manager.close();manager=null}})
+  app.on('will-quit',()=>{quit=true;if(agentHost)void agentHost.close();if(backupTimer)clearInterval(backupTimer);if(manager){manager.automatic();manager.close();manager=null}})
   app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()})
 }

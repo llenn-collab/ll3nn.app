@@ -8,7 +8,7 @@ import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
 import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,sectionTarget,type Direction,type Rect,type Guide} from './spatial'
-type Props={ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document)=>Placement|undefined;onEdit:(id:string,content:Document)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
+type Props={ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type Gesture={kind:'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onCamera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
@@ -23,7 +23,7 @@ export function Workspace(props:Props){
  useEffect(()=>{
    const el=canvas.current!
    const wheel=(e:WheelEvent)=>{
-    if((e.target as HTMLElement).closest('.text-editor')&&!e.metaKey&&!e.ctrlKey)return
+    if((e.target as HTMLElement).closest('.text-editor,.structured-element input,.structured-element textarea,.table-scroll,.code-frame pre')&&!e.metaKey&&!e.ctrlKey)return
     e.preventDefault();const current=cameraRef.current
     if(e.metaKey||e.ctrlKey){const b=el.getBoundingClientRect();latest.current.onCamera(zoomAt(current,{x:e.clientX-b.left,y:e.clientY-b.top},current.scale*Math.exp(-e.deltaY*.003)))}
     else latest.current.onCamera({...current,x:current.x-e.deltaX,y:current.y-e.deltaY})
@@ -90,8 +90,8 @@ export function Workspace(props:Props){
    setMarquee(null);setPreview(null);setGuides([]);setWire(null);setMembership(null)
  }
  const addAt=(point:Point)=>{
-   const p=onAdd({...point,width:260},textDocument(''))
-   if(p){onSelect([p.id]);setActive(p.id)}
+   const p=onAdd({...point,width:80},textDocument(''),true)
+   if(p){onSelect([p.id]);setActive(p.id);canvas.current?.focus({preventScroll:true})}
  }
  const center=()=>({x:(size.w/2-camera.x)/camera.scale-130,y:(size.h/2-camera.y)/camera.scale-25,width:260})
  const addCenter=()=>addAt(center())

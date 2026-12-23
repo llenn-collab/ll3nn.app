@@ -28,7 +28,7 @@ export function verifyLibrary(path:string):LibrarySummary{
     UNION ALL SELECT json_extract(p.value,'$.source.mediaHash') hash FROM proposals c,json_each(c.changes) p
   ) WHERE hash IS NOT NULL AND hash NOT IN (SELECT hash FROM originals)`).get() as {n:number}
   if(historyMissing.n)throw new Error('Historical original image missing')
-  return {trashedWorkspaces:Number(db.pragma('user_version',{simple:true}))>=3?(db.prepare('SELECT count(*) n FROM workspaces WHERE trashedAt IS NOT NULL').get() as {n:number}).n:0,workspaces:count('workspaces'),placements:count('placements'),originals:count('originals'),commits:count('commits'),proposals:count('proposals'),names:(db.prepare('SELECT name FROM workspaces').all() as {name:string}[]).map(w=>w.name)}
+  return {trashedWorkspaces:Number(db.pragma('user_version',{simple:true}))>=3?(db.prepare('SELECT count(*) n FROM workspaces WHERE trashedAt IS NOT NULL'+(version>=6?' AND purgedAt IS NULL':'')).get() as {n:number}).n:0,workspaces:count('workspaces'),placements:count('placements'),originals:count('originals'),commits:count('commits'),proposals:count('proposals'),names:(db.prepare('SELECT name FROM workspaces').all() as {name:string}[]).map(w=>w.name)}
  }finally{db.close()}
 }
 function publish(temp:string,destination:string){

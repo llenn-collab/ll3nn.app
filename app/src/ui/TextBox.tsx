@@ -1,11 +1,13 @@
 import {useEditor,EditorContent,type Editor} from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import {useEffect,useRef,type PointerEvent} from 'react'
-import type {Document,Placement,Reference,Workspace} from '../core/types'
+import {documentText,type Document,type Placement,type Reference,type Workspace} from '../core/types'
 import {WorkspaceReference} from './referenceNode'
 import {MaterialView} from './MaterialView'
+import {readStructured} from '../core/structured'
+import {StructuredElement} from './StructuredElement'
 import {Icon} from './Icon'
-type EditorProps={placement:Placement;workspaces:Workspace[];onEdit:(id:string,content:Document)=>void;onMention:(insert:(w:Workspace|null)=>void)=>void;onPreview:(r:Reference)=>void;editorRef:(e:Editor|null)=>void}
+type EditorProps={placement:Placement;workspaces:Workspace[];onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onMention:(insert:(w:Workspace|null)=>void)=>void;onPreview:(r:Reference)=>void;editorRef:(e:Editor|null)=>void}
 function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorRef}:EditorProps){
  const latest=useRef({workspaces,onEdit,onMention,onPreview,editorRef});latest.current={workspaces,onEdit,onMention,onPreview,editorRef}
  const editor=useEditor({
@@ -18,7 +20,12 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
       return true
     }return false
   }},
-  onUpdate:({editor:e})=>latest.current.onEdit(p.id,e.getJSON() as Document)
+  onUpdate:({editor:e})=>{
+   const doc=e.getJSON() as Document,context=document.createElement('canvas').getContext('2d')
+   const computed=getComputedStyle(e.view.dom);let width:number|undefined
+   if(context){context.font=computed.fontSize+' '+computed.fontFamily;let max=0;for(const line of documentText(doc).split('\n'))max=Math.max(max,context.measureText(line).width);width=Math.ceil(max+36)}
+   latest.current.onEdit(p.id,doc,width)
+  }
  })
  useEffect(()=>{latest.current.editorRef(editor);return ()=>latest.current.editorRef(null)},[editor])
  useEffect(()=>{
@@ -29,11 +36,11 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
 type Props=EditorProps & {active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onArm:()=>void}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
- return <article data-box-id={p.id} className={'text-box'+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();if(p.kind==='text'&&!p.locked)onActivate()}} onContextMenu={e=>{if(!active){e.preventDefault();e.stopPropagation();props.onContext()}}} aria-label="Text box">
+ return <article data-box-id={p.id} className={'text-box'+(p.widthMode==='auto'?' auto-width':'')+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width,fontSize:p.textSize??undefined}} onPointerDown={e=>{e.stopPropagation();if(!active)onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();if(p.kind==='text'&&!p.locked)onActivate()}} onContextMenu={e=>{if(!active){e.preventDefault();e.stopPropagation();props.onContext()}}} aria-label={readStructured(p.content)?.kind??'Text box'}>
   <button className="drag-handle" title={p.locked?'Locked':'Move box'} aria-label="Move box" onPointerDown={e=>{e.stopPropagation();if(!p.locked)onDrag(e,'move')}} tabIndex={selected?0:-1}><Icon name={p.locked?'lock':'move'} size={13}/></button>
   <button className="connect-handle" title="Connect to another element" aria-label="Connect element" onClick={e=>{if(e.detail===0)props.onArm()}} onPointerDown={e=>{e.stopPropagation();onDrag(e,'connect')}} tabIndex={selected?0:-1}><Icon name="link" size={13}/></button>
   {p.converted&&<span className="converted-marker" title="Converted element"/>}
-  {active&&p.kind==='text'&&!p.locked?<ActiveEditor {...props}/>:<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
+  {active&&p.kind==='text'&&!p.locked?(readStructured(p.content)?<StructuredElement content={p.content} onEdit={doc=>props.onEdit(p.id,doc)}/>:<ActiveEditor {...props}/>):<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
   {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
   {!p.locked&&<button aria-label="Resize box" title={p.groupId?"Resize group horizontally and scale positions":"Resize box width"} className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
  </article>

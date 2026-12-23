@@ -1,7 +1,10 @@
 import {Fragment,type ReactNode} from 'react'
 import type {Document,JsonNode,Reference,Workspace} from '../core/types'
+import {readStructured} from '../core/structured'
+import {StructuredElement} from './StructuredElement'
 import {ContextChip} from './ContextChip'
 export function DocumentView({content,workspaces,onPreview}:{content:Document;workspaces:Workspace[];onPreview:(r:Reference)=>void}){
+ if(readStructured(content))return <StructuredElement content={content}/>
  const render=(n:JsonNode,i:number):ReactNode=>{
    if(n.type==='workspaceReference')return <ContextChip key={i} reference={n.attrs as Reference} workspaces={workspaces} onPreview={onPreview}/>
    if(n.type==='hardBreak')return <br key={i}/>

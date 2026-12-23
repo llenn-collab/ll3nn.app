@@ -1,12 +1,29 @@
+import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
+import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type PortableDocument,type PortableScope,type LayoutMode,type ImportInterpretation} from './portable'
 import type {SearchResult} from './search'
-import type { Library,Commit,CaptureEntry,ArrangeMode } from './library'
+import type { Library,Commit,CaptureEntry,ArrangeMode,TrashScope,RetentionPolicy } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
 import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, Section, SectionPatch, ConnectionStyle } from './types'
 import {defaultUISettings,readUISettings,updateUISettings,type UISettings} from './preferences'
 export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
 export type Command =
+  | {type:'interpretPaste';source:string}
+  | {type:'exportPortable';scope:PortableScope;format:'ll3nn'|'json'|'markdown'|'csv'|'mermaid'}
+  | {type:'previewPortable';destination:string|null;document:PortableDocument;offset:{x:number;y:number};layout:LayoutMode}
+  | {type:'importPortable';destination:string|null;document:PortableDocument;offset:{x:number;y:number};layout:LayoutMode}
+  | {type:'agentGrants'}
+  | {type:'agentGrant';name:string;workspaceIds:string[];level:Level}
+  | {type:'agentRevoke';id:string}
+  | {type:'agentRequests'}
+  | {type:'agentPendingCount'}
+  | {type:'agentResolve';id:string;version:number;accept:string[];reject:string[];feedback:string;create?:boolean;edits?:Record<string,Document>}
   | {type:'list'}
+  | {type:'trashEntries'}
+  | {type:'trashPlan';scope:TrashScope}
+  | {type:'purgeTrash';scope:TrashScope;token:string}
+  | {type:'retentionPreview';policy:RetentionPolicy}
+  | {type:'setRetention';policy:RetentionPolicy;token:string}
   | {type:'listTrashedWorkspaces'}
   | {type:'workspaceTrashImpact';id:string}
   | {type:'trashWorkspace';id:string;token:string}
@@ -15,7 +32,9 @@ export type Command =
   | {type:'create';kind:WorkspaceKind;name:string}
   | {type:'rename';id:string;name:string}
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
-  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string}
+  | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
+  | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
+  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
@@ -67,6 +86,21 @@ export type CameraState=Record<string,{x:number;y:number;scale:number}>
 export type Navigation={recent:string[];pinned:string[]}
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
+  C extends {type:'agentGrants'}?Grant[]:
+  C extends {type:'agentGrant'}?{id:string;token:string}:
+  C extends {type:'agentRevoke'}?boolean:
+  C extends {type:'agentRequests'}?AgentRequest[]:
+  C extends {type:'agentPendingCount'}?number:
+  C extends {type:'agentResolve'}?AgentRequest:
+  C extends {type:'interpretPaste'}?ImportInterpretation:
+  C extends {type:'exportPortable'}?{text:string;losses:string[]}:
+  C extends {type:'previewPortable'}?ReturnType<typeof planPortableWorkspace>:
+  C extends {type:'importPortable'}?ReturnType<Library['importPortable']>:
+  C extends {type:'trashEntries'}?ReturnType<Library['trashEntries']>:
+  C extends {type:'trashPlan'}?ReturnType<Library['trashPlan']>:
+  C extends {type:'purgeTrash'}?ReturnType<Library['purgeTrash']>:
+  C extends {type:'retentionPreview'}?ReturnType<Library['retentionPreview']>:
+  C extends {type:'setRetention'}?RetentionPolicy:
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'}?Navigation:
@@ -76,7 +110,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
-  C extends {type:'add'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
+  C extends {type:'add'|'addAutoText'|'setTextStyle'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
@@ -98,7 +132,22 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
   if(!command||typeof command!=='object'||typeof command.type!=='string')throw new Error('Invalid command')
   let value:unknown
   switch(command.type){
+    case 'interpretPaste':value=interpretPaste(command.source);break
+    case 'exportPortable':{const p=l.exportPortable(command.scope);value=command.format==='ll3nn'||command.format==='json'?{text:JSON.stringify(p,null,2),losses:['Portable copies exclude trash, commits, requests and earlier revisions. Use library backup for full recovery.']}:portableText(p,command.format);break}
+    case 'previewPortable':{const pkg=validatePortable(command.document);value=planPortableWorkspace(pkg.workspaces[0],command.destination?l.readWorkspace(command.destination).placements:[],command.offset,command.layout,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined);break}
+    case 'importPortable':value=l.importPortable(command.destination,command.document,command.offset,command.layout);break
+    case 'agentGrants':value=new AgentService(l).grants();break
+    case 'agentGrant':value=new AgentService(l).grant(command.name,command.workspaceIds,command.level);break
+    case 'agentRevoke':value=new AgentService(l).revoke(command.id);break
+    case 'agentRequests':value=new AgentService(l).requests();break
+    case 'agentPendingCount':value=new AgentService(l).pendingCount();break
+    case 'agentResolve':value=new AgentService(l).resolve(command.id,command.version,command.accept,command.reject,command.feedback,command.create,command.edits);break
     case 'list': value=l.listWorkspaces();break
+    case 'trashEntries':value=l.trashEntries();break
+    case 'trashPlan':value=l.trashPlan(command.scope);break
+    case 'purgeTrash':value=l.purgeTrash(command.scope,command.token);break
+    case 'retentionPreview':value=l.retentionPreview(command.policy);break
+    case 'setRetention':value=l.setRetention(command.policy,command.token);break
     case 'listTrashedWorkspaces':value=l.listTrashedWorkspaces();break
     case 'workspaceTrashImpact':value=l.workspaceTrashImpact(command.id);break
     case 'trashWorkspace':value=l.trashWorkspace(command.id,command.token);break
@@ -107,7 +156,9 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'create': value=l.createWorkspace(command.kind,command.name);break
     case 'rename': value=l.renameWorkspace(command.id,command.name);break
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
-    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId);break
+    case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
+    case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
+    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break

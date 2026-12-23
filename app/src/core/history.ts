@@ -17,5 +17,6 @@ export class History<T> {
     const s=this.stack(id),entry=s.redo.at(-1);if(!entry)return false
     apply(entry.after,entry.before);s.redo.pop();s.undo.push({...entry,key:undefined});return true
   }
+  forgetMatching(id:string,predicate:(value:T)=>boolean){const s=this.stacks.get(id);if(s){s.undo=s.undo.filter(e=>!predicate(e.before)&&!predicate(e.after));s.redo=s.redo.filter(e=>!predicate(e.before)&&!predicate(e.after))}}
   clear(id?:string){if(id)this.stacks.delete(id);else this.stacks.clear()}
 }

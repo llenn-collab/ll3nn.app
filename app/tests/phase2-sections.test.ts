@@ -1,5 +1,6 @@
 import {test,expect} from 'vitest'
 import {openLibrary} from '../src/core/library'
+import {SCHEMA_VERSION} from '../src/core/schema'
 import Database from 'better-sqlite3'
 import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -18,7 +19,7 @@ test('schema 3 migrates additively, keeps a checked pre-upgrade copy and reads o
   old.prepare('INSERT INTO placements(id,workspaceId,itemId,revisionId,sharedRevisionId,x,y,width,kind) VALUES(?,?,?,?,?,?,?,?,?)').run('p','w','i','r','r',3,4,200,'text')
   old.close()
   const l=openLibrary(path)
-  expect(l.db.pragma('user_version',{simple:true})).toBe(4)
+  expect(l.db.pragma('user_version',{simple:true})).toBe(SCHEMA_VERSION)
   expect(l.placement('p')).toMatchObject({id:'p',x:3,y:4,width:200,sectionId:null,content:textDocument('original')})
   expect(l.readWorkspace('w').sections).toEqual([])
   l.close()

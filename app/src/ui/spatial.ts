@@ -69,3 +69,26 @@ export function sectionTarget(sections:Section[],p:Point):Section|undefined{
  const depth=(s:Section)=>{let n=0,id=s.parentId;const seen=new Set([s.id]);while(id&&!seen.has(id)){seen.add(id);n++;id=byId.get(id)?.parentId??null}return n}
  return sections.filter(s=>!sectionProjection(sections,s.id)&&p.x>s.x&&p.x<s.x+s.width&&p.y>s.y+32&&p.y<s.y+s.height).sort((a,b)=>depth(b)-depth(a)||a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
 }
+
+export function sectionLocked(sections:Section[],id:string|null|undefined):boolean{
+ const byId=new Map(sections.map(s=>[s.id,s])),seen=new Set<string>()
+ while(id){if(seen.has(id))return true;seen.add(id);const s=byId.get(id);if(!s)return true;if(s.locked)return true;id=s.parentId}
+ return false
+}
+export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize'){
+ const all=view.sections??[],root=all.find(s=>s.id===id)
+ if(!root||!Number.isFinite(scale)||scale<=0||![screenDelta.x,screenDelta.y].every(Number.isFinite))throw new Error('Invalid section gesture')
+ const descendants=new Set([id])
+ let changed=true;while(changed){changed=false;for(const s of all)if(s.parentId&&descendants.has(s.parentId)&&!descendants.has(s.id)){descendants.add(s.id);changed=true}}
+ const items=view.placements.filter(p=>p.sectionId&&descendants.has(p.sectionId))
+ const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
+ if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
+ const dx=screenDelta.x/scale,dy=screenDelta.y/scale
+ const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
+ const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()
+ if(mode==='move'){
+  for(const s of all)if(descendants.has(s.id))sections.set(s.id,{x:s.x+dx,y:s.y+dy})
+  for(const p of items)placements.set(p.id,{x:p.x+dx,y:p.y+dy})
+ }else sections.set(id,patch)
+ return {patch,sections,placements}
+}

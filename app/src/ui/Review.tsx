@@ -5,10 +5,10 @@ import {documentText,textDocument} from '../core/types'
 import {DocumentView} from './DocumentView'
 import {Icon} from './Icon'
 import {WordDiff} from './WordDiff'
-export function ReviewDialog({workspaceId,workspaces,onClose,onResolved,onError}:{workspaceId:string;workspaces:Workspace[];onClose:()=>void;onResolved:()=>void;onError:(message:string)=>void}){
+export function ReviewDialog({workspaceId,initialProposalId,workspaces,onClose,onResolved,onError}:{workspaceId:string;initialProposalId?:string;workspaces:Workspace[];onClose:()=>void;onResolved:()=>void;onError:(message:string)=>void}){
  const [direction,setDirection]=useState<'incoming'|'outgoing'>('incoming')
  const [proposals,setProposals]=useState(()=>window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}))
- const [review,setReview]=useState<ProposalReview|null>(null)
+ const [review,setReview]=useState<ProposalReview|null>(()=>initialProposalId?window.ll3nn.execute({type:'review',id:initialProposalId}):null)
  const [choices,setChoices]=useState<Resolutions>({})
  const [message,setMessage]=useState(''),[ack,setAck]=useState(false)
  const name=(id:string)=>workspaces.find(w=>w.id===id)?.name??'Missing workspace'

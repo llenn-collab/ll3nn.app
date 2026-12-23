@@ -1,5 +1,6 @@
 import type {Document} from './types'
-export type Table={kind:'table';rows:string[][];header:boolean;widths:number[]}
+export type CellStyle={bold?:boolean;italic?:boolean;align?:'left'|'center'|'right'}
+export type Table={kind:'table';rows:string[][];header:boolean;widths:number[];styles?:(CellStyle|null)[][];heights?:number[]}
 export type Checklist={kind:'checklist';items:{text:string;checked:boolean;indent:number}[];hideCompleted:boolean}
 export type Code={kind:'code';source:string;language:string;wrap:boolean;numbers:boolean;collapsed:boolean}
 export type Structured=Table|Checklist|Code
@@ -14,6 +15,9 @@ export function validateStructured(v:unknown):Structured{
   case 'table':{
    const rows=v.rows,widths=v.widths
    if(!Array.isArray(rows)||!rows.length||rows.length>2000||!Array.isArray(rows[0])||!rows[0].length||rows[0].length>100||!rows.every(r=>Array.isArray(r)&&r.length===rows[0].length&&r.every(str))||!Array.isArray(widths)||widths.length!==rows[0].length||!widths.every(n=>integer(n,48,1000))||!bool(v.header))return invalid()
+   if(v.heights!==undefined&&(!Array.isArray(v.heights)||v.heights.length!==rows.length||!v.heights.every(n=>integer(n,24,1000))))return invalid()
+   const validStyle=(style:unknown)=>style===null||obj(style)&&Object.keys(style).every(k=>['bold','italic','align'].includes(k))&&(style.bold===undefined||bool(style.bold))&&(style.italic===undefined||bool(style.italic))&&(style.align===undefined||['left','center','right'].includes(String(style.align)))
+   if(v.styles!==undefined&&(!Array.isArray(v.styles)||v.styles.length!==rows.length||!v.styles.every(r=>Array.isArray(r)&&r.length===rows[0].length&&r.every(validStyle))))return invalid()
    break
   }
   case 'checklist':
@@ -41,8 +45,35 @@ export function readStructured(doc:Document):Structured|null{
 export function structuredText(v:Structured):string{
  switch(v.kind){case 'code':return v.source;case 'table':return v.rows.map(r=>r.join('\t')).join('\n');case 'checklist':return v.items.map(i=>'  '.repeat(i.indent)+(i.checked?'- [x] ':'- [ ] ')+i.text).join('\n')}
 }
+export function formatTableCell(v:Table,row:number,column:number,patch:CellStyle):Table{
+ if(!integer(row,0,v.rows.length-1)||!integer(column,0,v.widths.length-1))return invalid()
+ const styles=v.rows.map((r,i)=>r.map((_,j)=>i===row&&j===column?{...v.styles?.[i]?.[j],...patch}:v.styles?.[i]?.[j]??null))
+ return validateStructured({...v,styles}) as Table
+}
+export function sortTable(v:Table,column:number,direction:'asc'|'desc'):Table{
+ if(!integer(column,0,v.widths.length-1)||!['asc','desc'].includes(direction))return invalid()
+ const ids=v.rows.map((_,i)=>i),head=v.header?ids.slice(0,1):[],tail=ids.slice(head.length).sort((a,b)=>(direction==='asc'?1:-1)*v.rows[a][column].localeCompare(v.rows[b][column],undefined,{numeric:true}))
+ const order=[...head,...tail]
+ return {...v,rows:order.map(i=>v.rows[i]),...(v.styles?{styles:order.map(i=>v.styles![i])}:{}),...(v.heights?{heights:order.map(i=>v.heights![i])}:{})}
+}
+export function resizeTable(v:Table,rows:number,columns:number):Table{
+ if(!integer(rows,1,2000)||!integer(columns,1,100))return invalid()
+ return {...v,rows:Array.from({length:rows},(_,r)=>Array.from({length:columns},(_,c)=>v.rows[r]?.[c]??'')),widths:Array.from({length:columns},(_,c)=>v.widths[c]??128),...(v.styles?{styles:Array.from({length:rows},(_,r)=>Array.from({length:columns},(_,c)=>v.styles?.[r]?.[c]??null))}:{}),...(v.heights?{heights:Array.from({length:rows},(_,r)=>v.heights?.[r]??36)}:{})}
+}
+export function detectCodeLanguage(source:string){
+ const s=source.trim();if(!s)return 'text'
+ if(/^[{\[]/.test(s))try{JSON.parse(s);return 'json'}catch{}
+ if(/^<(?:!DOCTYPE|html|[a-z][\w-]*[\s>])/i.test(s))return 'html'
+ if(/^(?:SELECT\b[\s\S]+\bFROM\b|(?:INSERT INTO|CREATE TABLE|UPDATE|DELETE FROM)\b)/i.test(s))return 'sql'
+ if(/(?:^|\n)\s*(?:def\s+\w+\([^)]*\)\s*:|from\s+\w+\s+import\s+|class\s+\w+\([^)]*\)\s*:)/.test(s))return 'python'
+ if(/(?:^|\n)\s*(?:interface\s+\w+|type\s+\w+\s*=|(?:const|let)\s+\w+\s*:\s*[\w[]+)/.test(s))return 'typescript'
+ if(/(?:^|\n)\s*(?:(?:const|let|var)\s+\w+\s*=|function\s+\w+\s*\(|import\s+.+\s+from\s+|console\.log\()/m.test(s))return 'javascript'
+ if(/^#!.*(?:bash|sh|zsh)/.test(s))return 'bash'
+ if(/^[.#][\w-]+\s*\{[\s\S]*[\w-]+\s*:[^}]+}/.test(s))return 'css'
+ return 'text'
+}
 export function initialStructured(kind:Structured['kind']):Document{
- return structuredDocument(kind==='table'?{kind,rows:[['',''],['','']],header:true,widths:[128,128]}:kind==='checklist'?{kind,items:[{text:'',checked:false,indent:0}],hideCompleted:false}:{kind,source:'',language:'text',wrap:true,numbers:false,collapsed:false})
+ return structuredDocument(kind==='table'?{kind,rows:[['',''],['','']],header:true,widths:[128,128]}:kind==='checklist'?{kind,items:[{text:'',checked:false,indent:0}],hideCompleted:false}:{kind,source:'',language:'auto',wrap:true,numbers:false,collapsed:false})
 }
 export function parseCSV(source:string):string[][]{
  if(typeof source!=='string'||source.length>8_000_000)throw new Error('CSV exceeds size limit')

@@ -53,7 +53,8 @@ export function backup(l:Library,folder:string,automatic=false){
   try{snapshotTo(l,dest);break}catch(e){
    const error=e as {code?:string;message?:string}
    if(!['ENOSPC','SQLITE_FULL'].includes(error.code??'')&&!/database or disk is full/i.test(error.message??''))throw e
-   const oldest=automaticFiles().at(-1);if(!oldest)throw e
+   const files=automaticFiles();if(files.length<=1)throw e // Never sacrifice the final recovery point.
+   const oldest=files.at(-1)!
    unlinkSync(join(folder,oldest))
   }
  }

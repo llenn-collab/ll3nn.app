@@ -18,15 +18,19 @@ function checkGeometry(v:Geometry,path:string){if(!num(v.x)||!num(v.y)||!num(v.w
 export function validatePortableContent(doc:unknown,path='content'):asserts doc is Document{
  if(!isObj(doc)||doc.type!=='doc'||!Array.isArray(doc.content))fail(path,'invalid document')
  let count=0
- const visit=(node:unknown,p:string,depth:number)=>{
+ const visit=(node:unknown,p:string,depth:number,parent?:string)=>{
   if(++count>200000||depth>64||!isObj(node)||!text(node.type,40))fail(p,'invalid content tree')
   const n=node as JsonNode
   if(!['doc','paragraph','text','hardBreak','bulletList','orderedList','listItem','workspaceReference','structuredElement'].includes(n.type))fail(p,'unsupported content node '+n.type)
+  if(n.type==='structuredElement'&&depth!==1)fail(p,'structured element must occupy the whole document')
+  if(depth>0&&n.type==='doc')fail(p,'nested document node')
+  const allowed:Record<string,string[]>={doc:['paragraph','bulletList','orderedList','structuredElement'],paragraph:['text','hardBreak','workspaceReference'],bulletList:['listItem'],orderedList:['listItem'],listItem:['paragraph','bulletList','orderedList']}
+  if(parent&&!(allowed[parent]??[]).includes(n.type))fail(p,'invalid child node for '+parent)
   if(n.type==='text'&&!text(n.text))fail(p,'invalid text')
   if(n.type==='workspaceReference'&&(!id(n.attrs?.targetId)||!['Canvas','Universe'].includes(String(n.attrs?.targetKind))||!text(n.attrs?.fallback,300)))fail(p,'invalid workspace reference')
   if(n.marks&&(!Array.isArray(n.marks)||n.marks.some(m=>!isObj(m)||!['bold','italic','underline','strike','code','link'].includes(m.type))))fail(p,'unsupported formatting')
   if(n.marks)for(const m of n.marks)if(m.type==='link'&&m.attrs?.href!==undefined){try{webURL(String(m.attrs.href))}catch{fail(p,'invalid web link')}}
-  if(n.content!==undefined){if(!Array.isArray(n.content))fail(p,'invalid child nodes');n.content.forEach((c,i)=>visit(c,p+'.content['+i+']',depth+1))}
+  if(n.content!==undefined){if(!Array.isArray(n.content))fail(p,'invalid child nodes');n.content.forEach((c,i)=>visit(c,p+'.content['+i+']',depth+1,n.type))}
  }
  visit(doc,path,0);readStructured(doc as Document)
  if(JSON.stringify(doc).length>8_000_000)fail(path,'document exceeds 8 MB')
@@ -74,7 +78,11 @@ export function validatePortable(input:unknown):PortableDocument{
    unique(recordIds,c.id,pp+'.id')
   }
  }
- for(const [i,r] of p.outsideRefs.entries())if(!isObj(r)||!id(r.from)||!id(r.to)||!['workspace','edge'].includes(r.kind)||r.label!==undefined&&!text(r.label,10000))fail('outsideRefs['+i+']','invalid outside reference')
+ for(const [i,r] of p.outsideRefs.entries())if(!isObj(r)||!id(r.from)||!id(r.to)||!['workspace','edge'].includes(r.kind)||r.label!==undefined&&!text(r.label,10000)||!allPlacements.has(r.from)&&!(r.kind==='edge'&&allPlacements.has(r.to)))fail('outsideRefs['+i+']','invalid outside reference endpoint')
+ if(p.extensions!==undefined){if(!isObj(p.extensions)||JSON.stringify(p.extensions).length>1_000_000)fail('extensions','invalid or oversized extensions')
+  const anchors=p.extensions.anchorIds;if(anchors!==undefined&&(!Array.isArray(anchors)||anchors.some(x=>!allPlacements.has(String(x)))||new Set(anchors).size!==anchors.length))fail('extensions.anchorIds','unknown or duplicate anchor')
+  const byWorkspace=p.extensions.workspaceExtensions;if(byWorkspace!==undefined&&(!isObj(byWorkspace)||Object.entries(byWorkspace).some(([key,value])=>!wsIds.has(key)||!isObj(value))))fail('extensions.workspaceExtensions','invalid workspace scope')
+ }
  return p
 }
 type Rect={x:number;y:number;width:number;height:number}
@@ -94,13 +102,25 @@ export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId
   const r={x:origin.x+n.x,y:origin.y+n.y,width:n.width,height:n.height};result[n.id]={x:r.x,y:r.y};placed.push(r);anchored.add(n.id)
  }
  const bands=new Map<number,number>(),effective=mode==='automatic'?(edges.length?'hierarchical':'grid'):mode
+ const adjacent=new Map(nodes.map(n=>[n.id,new Set<string>()]))
+ for(const e of edges)if(adjacent.has(e.fromId)&&adjacent.has(e.toId)){adjacent.get(e.fromId)!.add(e.toId);adjacent.get(e.toId)!.add(e.fromId)}
+ const cluster=new Map<string,{offset:number;index:number;columns:number}>();let offset=0
+ for(const n of nodes)if(!cluster.has(n.id)){
+  const members=[n.id],seen=new Set(members)
+  for(let i=0;i<members.length;i++)for(const id of adjacent.get(members[i])??[])if(!seen.has(id)){seen.add(id);members.push(id)}
+  const columns=Math.ceil(Math.sqrt(members.length));members.forEach((id,index)=>cluster.set(id,{offset,index,columns}));offset+=Math.ceil(members.length/columns)*h+h
+ }
+ const radialBands=new Map<number,LayoutNode[]>()
+ for(const n of nodes){const d=depth.get(n.id)??0;radialBands.set(d,[...(radialBands.get(d)??[]),n])}
  for(const [i,n] of nodes.entries()){
   const d=depth.get(n.id)??0,slot=bands.get(d)??0;bands.set(d,slot+1)
   let x=origin.x,y=origin.y
   if(anchored.has(n.id))continue
   if(effective==='horizontal flow'){x+=i*w}
   else if(effective==='vertical flow'){y+=i*h}
-  else if(effective==='hierarchical'||effective==='mind map'){x+=d*w;y+=slot*h}
+  else if(effective==='hierarchical'){x+=d*w;y+=slot*h}
+  else if(effective==='mind map'){const band=radialBands.get(d)!,index=band.findIndex(b=>b.id===n.id);if(d===0&&band.length===1){x+=0;y+=0}else{const radius=Math.max(1,d)*Math.max(w,h)*(1+band.length/6),angle=2*Math.PI*index/Math.max(1,band.length)-Math.PI/2;x+=Math.round(radius*Math.cos(angle));y+=Math.round(radius*Math.sin(angle))}}
+  else if(effective==='clustered'){const c=cluster.get(n.id)!;x+=(c.index%c.columns)*w;y+=c.offset+Math.floor(c.index/c.columns)*h}
   else {x+=i%cols*w;y+=Math.floor(i/cols)*h}
   let rect={x,y,width:n.width,height:n.height},tries=0
   while(placed.some(r=>overlaps(rect,r))){if(++tries>100000)throw new Error('Unable to find free layout space');rect={...rect,y:rect.y+h}}
@@ -153,7 +173,7 @@ export function interpretPaste(source:string):ImportInterpretation{
   const l=lines[i],heading=l.match(/^(#{1,6})\s+(.+)$/)
   if(heading){flush();const level=heading[1].length,title=heading[2].trim();if(level===1&&!view.placements.length&&!view.sections!.length&&view.name==='Imported material'){view.name=title.slice(0,300);continue}while(stack.length&&stack.at(-1)!.level>=level)stack.pop();const s:Section={id:randomUUID(),workspaceId:view.id,parentId:stack.at(-1)?.id??null,title:title.slice(0,300),x:-24,y:view.placements.length*200-44,width:420,height:240,color:'neutral',collapsed:false,locked:false};view.sections!.push(s);stack.push({level,id:s.id});continue}
   const fence=l.match(/^\s*```([^\s`]*)\s*$/)
-  if(fence){flush();const start=i,body:string[]=[];while(++i<lines.length&&!/^\s*```\s*$/.test(lines[i]))body.push(lines[i]);if(i>=lines.length){warnings.push('Unclosed code fence; retained as text.');append(textDocument(lines.slice(start).join('\n')));break}append(structuredDocument({kind:'code',source:body.join('\n'),language:/^[\w+#.-]{1,40}$/.test(fence[1])?fence[1]:'text',wrap:true,numbers:false,collapsed:false}));continue}
+  if(fence){flush();const start=i,body:string[]=[];while(++i<lines.length&&!/^\s*```\s*$/.test(lines[i]))body.push(lines[i]);if(i>=lines.length){warnings.push('Unclosed code fence; retained as text.');append(textDocument(lines.slice(start).join('\n')));break}append(structuredDocument({kind:'code',source:body.join('\n'),language:/^[\w+#.-]{1,40}$/.test(fence[1])?fence[1]:'auto',wrap:true,numbers:false,collapsed:false}));continue}
   if(/^\s*[-*]\s+\[[ xX]\]\s*/.test(l)){flush();const items=[];let m:RegExpMatchArray|null;do{m=lines[i]?.match(/^(\s*)[-*]\s+\[([ xX])\]\s*(.*)$/)??null;if(m){items.push({text:m[3],checked:m[2].toLowerCase()==='x',indent:Math.min(8,Math.floor(m[1].length/2))});i++}}while(m&&i<lines.length);i--;append(structuredDocument({kind:'checklist',items,hideCompleted:false}));continue}
   if(/^\|.*\|\s*$/.test(l)&&/^\|[\s:|\-]+\|\s*$/.test(lines[i+1]??'')){flush();const cells=(s:string)=>s.trim().slice(1,-1).split('|').map(x=>x.trim()),rows=[cells(l)];i+=2;while(i<lines.length&&/^\|.*\|\s*$/.test(lines[i]))rows.push(cells(lines[i++]));i--;if(rows.every(r=>r.length===rows[0].length))append(structuredDocument({kind:'table',rows,header:true,widths:rows[0].map(()=>128)}));else{warnings.push('Ragged Markdown table retained as text.');append(textDocument(rows.map(r=>'| '+r.join(' | ')+' |').join('\n')))}continue}
   if(!l.trim()){flush();continue}prose.push(l)

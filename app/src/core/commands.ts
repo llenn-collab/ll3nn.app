@@ -17,7 +17,7 @@ export type Command =
   | {type:'agentRevoke';id:string}
   | {type:'agentRequests'}
   | {type:'agentPendingCount'}
-  | {type:'agentResolve';id:string;version:number;accept:string[];reject:string[];feedback:string;create?:boolean;edits?:Record<string,Document>}
+  | {type:'agentResolve';id:string;version:number;accept:string[];reject:string[];feedback:string;create?:boolean;edits?:Record<string,Document>;rebased?:Record<string,string>}
   | {type:'list'}
   | {type:'trashEntries'}
   | {type:'trashPlan';scope:TrashScope}
@@ -32,6 +32,7 @@ export type Command =
   | {type:'create';kind:WorkspaceKind;name:string}
   | {type:'rename';id:string;name:string}
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
+  | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number}
@@ -96,6 +97,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'exportPortable'}?{text:string;losses:string[]}:
   C extends {type:'previewPortable'}?ReturnType<typeof planPortableWorkspace>:
   C extends {type:'importPortable'}?ReturnType<Library['importPortable']>:
+  C extends {type:'discardEmptyText'}?boolean:
   C extends {type:'trashEntries'}?ReturnType<Library['trashEntries']>:
   C extends {type:'trashPlan'}?ReturnType<Library['trashPlan']>:
   C extends {type:'purgeTrash'}?ReturnType<Library['purgeTrash']>:
@@ -141,7 +143,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'agentRevoke':value=new AgentService(l).revoke(command.id);break
     case 'agentRequests':value=new AgentService(l).requests();break
     case 'agentPendingCount':value=new AgentService(l).pendingCount();break
-    case 'agentResolve':value=new AgentService(l).resolve(command.id,command.version,command.accept,command.reject,command.feedback,command.create,command.edits);break
+    case 'agentResolve':value=new AgentService(l).resolve(command.id,command.version,command.accept,command.reject,command.feedback,command.create,command.edits,command.rebased);break
     case 'list': value=l.listWorkspaces();break
     case 'trashEntries':value=l.trashEntries();break
     case 'trashPlan':value=l.trashPlan(command.scope);break
@@ -156,6 +158,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'create': value=l.createWorkspace(command.kind,command.name);break
     case 'rename': value=l.renameWorkspace(command.id,command.name);break
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
+    case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth);break

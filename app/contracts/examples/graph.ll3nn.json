@@ -1,0 +1,152 @@
+{
+  "format": "ll3nn",
+  "version": 1,
+  "scope": "workspace",
+  "workspaces": [
+    {
+      "id": "5f5ffc0e-58b9-48fc-9419-9bc76ebc24ce",
+      "kind": "Canvas",
+      "name": "Concept graph",
+      "createdAt": 1798030281506,
+      "forkOf": null,
+      "trashedAt": null,
+      "lifecycle": 0,
+      "purgedAt": null,
+      "sections": [],
+      "placements": [
+        {
+          "id": "e2dce48b-1afd-426c-ba9f-4eb240182ebc",
+          "workspaceId": "5f5ffc0e-58b9-48fc-9419-9bc76ebc24ce",
+          "itemId": "cc4e6034-3ec0-4d30-9da6-2616f644850d",
+          "revisionId": "45e67948-edad-4c9a-94ac-8023cbe2e3ce",
+          "sharedRevisionId": "45e67948-edad-4c9a-94ac-8023cbe2e3ce",
+          "originId": null,
+          "originWorkspaceId": null,
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "kind": "text",
+          "mediaHash": null,
+          "url": null,
+          "crop": null,
+          "locked": false,
+          "converted": false,
+          "groupId": null,
+          "deleted": false,
+          "sectionId": null,
+          "widthMode": "manual",
+          "textSize": null,
+          "deletedAt": null,
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Observation"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "dd3555c3-e082-4286-b9ee-7a3dc979e86c",
+          "workspaceId": "5f5ffc0e-58b9-48fc-9419-9bc76ebc24ce",
+          "itemId": "9efa183b-5637-4485-82e1-9e7a37e732f1",
+          "revisionId": "19e11d5a-b6f3-4ae4-924b-19b3fb558211",
+          "sharedRevisionId": "19e11d5a-b6f3-4ae4-924b-19b3fb558211",
+          "originId": null,
+          "originWorkspaceId": null,
+          "x": 340,
+          "y": 0,
+          "width": 240,
+          "kind": "text",
+          "mediaHash": null,
+          "url": null,
+          "crop": null,
+          "locked": false,
+          "converted": false,
+          "groupId": null,
+          "deleted": false,
+          "sectionId": null,
+          "widthMode": "manual",
+          "textSize": null,
+          "deletedAt": null,
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Interpretation"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "7ddc70ae-0a17-4af8-bf14-981becc83270",
+          "workspaceId": "5f5ffc0e-58b9-48fc-9419-9bc76ebc24ce",
+          "fromId": "e2dce48b-1afd-426c-ba9f-4eb240182ebc",
+          "toId": "dd3555c3-e082-4286-b9ee-7a3dc979e86c",
+          "explanation": "Supports",
+          "originId": null,
+          "label": "",
+          "direction": "none",
+          "route": "curved",
+          "fromAnchor": "auto",
+          "toAnchor": "auto"
+        }
+      ]
+    }
+  ],
+  "revisions": [
+    {
+      "id": "45e67948-edad-4c9a-94ac-8023cbe2e3ce",
+      "itemId": "cc4e6034-3ec0-4d30-9da6-2616f644850d",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Observation"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "19e11d5a-b6f3-4ae4-924b-19b3fb558211",
+      "itemId": "9efa183b-5637-4485-82e1-9e7a37e732f1",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Interpretation"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "assets": [],
+  "outsideRefs": [],
+  "extensions": {}
+}

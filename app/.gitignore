@@ -4,3 +4,4 @@ out/
 coverage/
 *.sqlite*
 .DS_Store
+contracts/bin/

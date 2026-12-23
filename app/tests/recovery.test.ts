@@ -22,3 +22,18 @@ test('consistent snapshot, independent restore, rotation and failed-copy safety'
  l.close()
  }finally{rmSync(root,{recursive:true,force:true})}
 })
+test('disk-full retry preserves the last automatic snapshot',()=>{
+ const root=mkdtempSync(join(tmpdir(),'ll3nn-recovery-full-'))
+ try{
+  const l=openLibrary(join(root,'live.sqlite'))
+  try{
+   l.createWorkspace('Universe','Keep')
+   const last=backup(l,root,true)
+   const prepare=l.db.prepare.bind(l.db)
+   l.db.prepare=((sql:string)=>{if(sql==='VACUUM INTO ?')throw Object.assign(new Error('database or disk is full'),{code:'SQLITE_FULL'});return prepare(sql)}) as typeof l.db.prepare
+   expect(()=>backup(l,root,true)).toThrow(/full/)
+   expect(existsSync(last)).toBe(true)
+   expect(verifyLibrary(last).workspaces).toBe(1)
+  }finally{l.close()}
+ }finally{rmSync(root,{recursive:true,force:true})}
+})

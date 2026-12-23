@@ -12,11 +12,12 @@ export class KnowledgeController{
  private checked:{repo:Repo;token:string;session:string}|null=null
  private keyPending:{key:string;token:string;session:string}|null=null
  private running=false
+ private progress:string|null=null
  private failure:string|null=null
  constructor(private manager:()=>LibraryManager,private root:string){}
  private get l(){return this.manager().library}
  private config(){return this.l.getSetting<Config|null>('knowledgeConfig',null)}
- status(){const config=this.config(),serial=this.l.getSetting('changeSerial',0);return {config,busy:this.running,error:this.failure,pending:!!config&&(!config.verified||config.verified.serial!==serial||config.verified.preferenceHash!==preferenceSignature(this.l))}}
+ status(){const config=this.config(),serial=this.l.getSetting('changeSerial',0);return {config,busy:this.running,progress:this.progress,error:this.failure,pending:!!config&&(!config.verified||config.verified.serial!==serial||config.verified.preferenceHash!==preferenceSignature(this.l))}}
  private idle(){if(this.running)throw new Error('Knowledge operation already running')}
  async verify(repository:string){
   this.idle();const session=this.l.sessionId
@@ -44,17 +45,17 @@ export class KnowledgeController{
    if(this.l!==l)throw new Error('Library changed')
    // Existing remote must be recovered before any upload. Do not adopt its head for the current library.
    l.setSetting<Config>('knowledgeConfig',{repo,verified:null});this.checked=null;this.keyPending=null;this.failure=null;return this.status()
-  }catch(e){this.failure=String(e);throw e}finally{this.running=false}
+  }catch(e){this.failure=String(e);throw e}finally{this.running=false;this.progress=null}
  }
  async sync(){
   this.idle();const config=this.config();if(!config)throw new Error('Configure a verified private repository and saved recovery key first')
-  const l=this.l;this.running=true;this.failure=null
-  try{const key=await loadRecoveryKey(config.repo.remote);if(this.l!==l)throw new Error('Library changed');const verified=await syncKnowledge(l,config.repo.remote,key,config.verified?.commit??null,this.root);if(this.l!==l)throw new Error('Library changed during sync; remote must be inspected before retry');l.setSetting<Config>('knowledgeConfig',{repo:config.repo,verified});return verified}
-  catch(e){this.failure=String(e);throw e}finally{this.running=false}
+  const l=this.l;this.running=true;this.failure=null;this.progress='Preparing operation'
+  try{const key=await loadRecoveryKey(config.repo.remote);if(this.l!==l)throw new Error('Library changed');const verified=await syncKnowledge(l,config.repo.remote,key,config.verified?.commit??null,this.root,undefined,undefined,stage=>{this.progress=stage});if(this.l!==l)throw new Error('Library changed during sync; remote must be inspected before retry');l.setSetting<Config>('knowledgeConfig',{repo:config.repo,verified});return verified}
+  catch(e){this.failure=String(e);throw e}finally{this.running=false;this.progress=null}
  }
  async snapshots(){this.idle();const c=this.config();if(!c)throw new Error('Configure repository first');return knowledgeSnapshots(c.repo.remote,await loadRecoveryKey(c.repo.remote),this.root)}
  async restore(commit?:string){
-  this.idle();const c=this.config();if(!c)throw new Error('Configure repository first');const l=this.l;this.running=true;this.failure=null
+  this.idle();const c=this.config();if(!c)throw new Error('Configure repository first');const l=this.l;this.running=true;this.failure=null;this.progress='Preparing operation'
   try{
    const decoded=await fetchKnowledge(c.repo.remote,await loadRecoveryKey(c.repo.remote),this.root,commit)
    if(this.l!==l)throw new Error('Library changed')
@@ -63,6 +64,6 @@ export class KnowledgeController{
    const {openLibrary}=await import('./library');const r=openLibrary(candidate.path)
    try{r.setSetting<Config>('knowledgeConfig',{repo:c.repo,verified:{commit:decoded.commit,serial:decoded.bundle.serial,preferenceHash:preferenceSignature(r),createdAt:decoded.bundle.createdAt,counts:decoded.bundle.counts,bytes:0}})}finally{r.close()}
    return candidate
-  }catch(e){this.failure=String(e);throw e}finally{this.running=false}
+  }catch(e){this.failure=String(e);throw e}finally{this.running=false;this.progress=null}
  }
 }

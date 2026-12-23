@@ -397,3 +397,7 @@ html[data-theme=dark] .syntax-string{color:#9acb9c}html[data-theme=dark] .syntax
 .details-action{display:flex;align-items:center;gap:10px;min-height:32px;width:100%;padding:5px 10px;text-align:left;background:transparent;border:0;border-radius:8px}
 .details-action:hover{background:var(--accent)}
 .details-action span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.section-title-handle{cursor:grab;touch-action:none}
+.section-resize{position:absolute;right:-5px;bottom:-5px;width:11px;height:11px;min-height:0;padding:0;border:1px solid var(--stroke);border-radius:3px;background:var(--surface-raised);cursor:nwse-resize;pointer-events:auto;touch-action:none}
+.section-resize:hover,.section-resize:focus-visible{border-color:var(--ring)}
+.cell-format label{display:flex;align-items:center;gap:4px}.cell-format input{width:64px;min-width:0}.table-scroll td textarea,.table-scroll th textarea{color:inherit}

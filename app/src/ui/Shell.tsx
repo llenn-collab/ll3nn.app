@@ -25,7 +25,7 @@ import {SearchPreview} from './SearchPreview'
 import {Capture} from './Capture'
 import {prepareDrop} from './drop'
 import {ConfirmWorkspaceTrash,WorkspaceTrash,type TrashImpact} from './WorkspaceTrash'
-type Modal={type:'import';source?:string}|{type:'export'}|{type:'section';id:string}|{type:'settings'|'palette'|'create'|'push'|'reviews'|'recovery'|'actions'|'workspaceTrash'|'agentRequests'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
+type Modal={type:'import';source?:string}|{type:'export'}|{type:'section';id:string}|{type:'reviews';workspaceId?:string;proposalId?:string}|{type:'settings'|'palette'|'create'|'push'|'recovery'|'actions'|'workspaceTrash'|'agentRequests'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
 const defaultCamera:Camera={x:0,y:0,scale:1}
 const api=()=>window.ll3nn
 export function Shell(){
@@ -38,6 +38,7 @@ export function Shell(){
  const [theme,setTheme]=useState<Theme>(prefs.theme),[systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
  const [cameras,setCameras]=useState<Record<string,Camera>>(()=>api().execute({type:'cameraState'})),[selections,setSelections]=useState<Record<string,string[]>>({})
  const [ui,setUI]=useState(()=>api().execute({type:'uiSettings'}))
+ const [editTarget,setEditTarget]=useState<string|null>(null)
  const [detailsWidth,setDetailsWidth]=useState(ui.detailsWidth)
  const detailsResize=useRef<{start:number;width:number}|null>(null)
  const [sidebarWidth,setSidebarWidth]=useState(ui.sidebarWidth),[collapsed,setCollapsed]=useState(ui.collapsed)
@@ -55,7 +56,8 @@ export function Shell(){
  const cameraWrites=useRef(new Map<string,Camera>()),cameraTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const [nav,setNav]=useState(()=>api().execute({type:'navigation'}))
  const [back,setBack]=useState<string[]>([]),[forward,setForward]=useState<string[]>([])
- const [backupNeeded,setBackupNeeded]=useState(false)
+ const [backupNeeded,setBackupNeeded]=useState(false),[syncPending,setSyncPending]=useState(false)
+ useEffect(()=>{if(!ui.syncReminders){setSyncPending(false);return}const update=()=>{void api().knowledgeStatus().then(s=>setSyncPending(s.pending&&!s.busy)).catch(()=>{})};update();const t=setInterval(update,60000);return()=>clearInterval(t)},[ui.syncReminders,modal,reviewEpoch])
  useEffect(()=>{window.ll3nn.recoveryStatus().then(s=>setBackupNeeded(!s.backupFolder)).catch(()=>{})},[modal,reviewEpoch])
  const flushCamera=()=>{
   if(cameraTimer.current)clearTimeout(cameraTimer.current)
@@ -125,6 +127,14 @@ export function Shell(){
  const undo=(redo=false)=>{if(activeId&&!edits.current.size)attempt(()=>{api().execute({type:redo?'redo':'undo',workspaceId:activeId});refresh()})}
  const patchPlacement=(p:WorkspaceView['placements'][number])=>{revisions.current.set(p.id,p.revisionId);setView(v=>v&&v.id===p.workspaceId?{...v,placements:v.placements.some(x=>x.id===p.id)?v.placements.map(x=>x.id===p.id?p:x):[...v.placements,p]}:v)}
  const add=(g:Geometry,content:Document,auto=false)=>activeId&&!edits.current.size?attempt(()=>{const p=auto?api().execute({type:'addAutoText',workspaceId:activeId,point:{x:g.x,y:g.y},content}):api().execute({type:'add',workspaceId:activeId,geometry:g,content});patchPlacement(p);return p}):undefined
+ const discardEmpty=(id:string)=>{
+  if(edits.current.has(id))return
+  const revision=revisions.current.get(id);if(!revision)return
+  try{if(api().execute({type:'discardEmptyText',id,expectedRevisionId:revision})){
+   revisions.current.delete(id);setView(v=>v?{...v,placements:v.placements.filter(p=>p.id!==id)}:v)
+   setSelections(old=>Object.fromEntries(Object.entries(old).map(([key,ids])=>[key,ids.filter(p=>p!==id)])))
+  }}catch{} // Never discard on ambiguous state or a failed save.
+ }
  const savePending=()=>{
   try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:true,expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth});edits.current.delete(id);patchPlacement(p)}setSaveError(null)}
   catch(e){setSaveError(String(e))}
@@ -155,7 +165,7 @@ export function Shell(){
    if(!activeId)return
    const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect(),width=kind==='text'?80:kind==='table'?440:360
    const p=add({x:((el?.width??800)/2-camera.x)/camera.scale-width/2,y:((el?.height??600)/2-camera.y)/camera.scale-24,width},kind==='text'?{type:'doc',content:[{type:'paragraph'}]}:initialStructured(kind),kind==='text')
-   if(p){setSelections(old=>({...old,[p.workspaceId]:[p.id]}));close();requestAnimationFrame(()=>document.querySelector<HTMLElement>('.canvas-viewport')?.focus())}
+   if(p){setSelections(old=>({...old,[p.workspaceId]:[p.id]}));setEditTarget(p.id);close();requestAnimationFrame(()=>document.querySelector<HTMLElement>('.canvas-viewport')?.focus())}
  }
  const selectValid=()=>view?.placements.filter(p=>selected.includes(p.id))??[]
  const shortcutAction:Record<ShortcutId,()=>void>={
@@ -217,11 +227,11 @@ export function Shell(){
    <button className="icon-button no-drag" title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed})}}><Icon name="sidebar"/></button>
    <button className="icon-button no-drag" aria-label="Back" disabled={!back.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('back')}>‹</button><button className="icon-button no-drag" aria-label="Forward" disabled={!forward.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('forward')}>›</button>
    <div className="breadcrumb">{view&&<><Icon name={view.kind.toLowerCase()}/><span>{view.name}</span><small>{view.kind}</small></>}</div>
-   <div className="titlebar-right"><button className="icon-button no-drag" title="Toggle details" aria-label={ui.detailsOpen?'Hide details':'Show details'} aria-pressed={ui.detailsOpen} onClick={()=>updateUI({detailsOpen:!ui.detailsOpen})}><Icon name="sidebar"/></button><button className="icon-button no-drag" aria-label="Enter or exit fullscreen" title="Enter or exit fullscreen" onClick={()=>void api().toggleFullscreen()}>⛶</button><button className="icon-button no-drag review-button" aria-label="Requests" title="Requests" onClick={()=>open({type:'agentRequests'})}><Icon name="inbox"/>{pending+agentPending>0&&<span className="notification-count">{pending+agentPending}</span>}</button>{backupNeeded&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Set up backup</button>}<span className="save-state"><Icon name={saveError?'x':'check'} size={13}/>{saveError?'Not saved':'Saved locally'}</span></div>
+   <div className="titlebar-right"><button className="icon-button no-drag" title="Toggle details" aria-label={ui.detailsOpen?'Hide details':'Show details'} aria-pressed={ui.detailsOpen} onClick={()=>updateUI({detailsOpen:!ui.detailsOpen})}><Icon name="sidebar"/></button><button className="icon-button no-drag" aria-label="Enter or exit fullscreen" title="Enter or exit fullscreen" onClick={()=>void api().toggleFullscreen()}>⛶</button><button className="icon-button no-drag review-button" aria-label="Requests" title="Requests" onClick={()=>open({type:'agentRequests'})}><Icon name="inbox"/>{pending+agentPending>0&&<span className="notification-count">{pending+agentPending}</span>}</button>{syncPending&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Knowledge changes pending</button>}{backupNeeded&&<button className="secondary-button backup-cue" onClick={()=>open({type:'settings'})}>Set up backup</button>}<span className="save-state"><Icon name={saveError?'x':'check'} size={13}/>{saveError?'Not saved':'Saved locally'}</span></div>
   </header>
   <div className="shell-content">
    <Sidebar pinned={nav.pinned} recent={nav.recent} onPin={id=>setNav(api().execute({type:'pinWorkspace',id}))} workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} folded={ui.folded} onFold={folded=>updateUI({folded})} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})}/>
-   {view?<Workspace key={view.id} ui={ui} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onSection={c=>command(c)} onSectionActions={id=>open({type:'section',id})} onTransform={(ids,anchor,delta,scale,sectionId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'transformSelection',ids,anchor,delta,scale,sectionId});refresh()})}} onConnect={(fromId,toId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'connect',fromId,toId});refresh()})}} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
+   {view?<Workspace key={view.id} editTarget={editTarget} onDiscard={discardEmpty} ui={ui} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push'})} onActions={()=>open({type:'actions'})} onCapture={geometry=>open({type:'capture',geometry})} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onSection={c=>command(c)} onSectionActions={id=>open({type:'section',id})} onTransform={(ids,anchor,delta,scale,sectionId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'transformSelection',ids,anchor,delta,scale,sectionId});refresh()})}} onConnect={(fromId,toId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'connect',fromId,toId});refresh()})}} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
   {ui.detailsOpen&&<DetailsPanel view={view} selected={selected} width={detailsWidth} onResize={onDetailsResize} onClose={()=>updateUI({detailsOpen:false})} onCommand={command} onActions={()=>open({type:'actions'})} onRecovery={()=>open({type:'recovery'})} onSection={id=>open({type:'section',id})} onFocus={navigate} onReviews={()=>open({type:'reviews'})}/>}
   </div>
   {notice&&<div className="trash-toast" role="status"><span>{notice.name} moved to Trash</span><button onClick={()=>restoreWorkspace(notice.id)}>Undo</button><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="x"/></button></div>}
@@ -232,8 +242,8 @@ export function Shell(){
   {error&&<div role="alert" className="error-toast"><span>{error.unsaved?'Save failed: ':''}{error.message}</span><button onClick={error.retry}>Retry</button>{!error.unsaved&&<button className="icon-button" aria-label="Dismiss error" onClick={()=>setError(null)}><Icon name="x"/></button>}</div>}
   {modal?.type==='pull'&&activeId&&<PullDialog workspaces={workspaces} destination={activeId} geometry={modal.geometry} initialSource={modal.initialSource} onConfirm={pull} onClose={close}/>}
   {modal?.type==='push'&&view&&<PushDialog workspaces={workspaces} view={view} selected={selected} onConfirm={push} onClose={close}/>}
-  {modal?.type==='agentRequests'&&<AgentRequests canResolve={()=>!edits.current.size} onClose={close} onResolved={()=>{if(!edits.current.size){refresh();setReviewEpoch(v=>v+1)}}} onExisting={()=>setModal({type:'reviews'})}/>}
-  {modal?.type==='reviews'&&activeId&&<ReviewDialog key={activeId} workspaceId={activeId} workspaces={[...workspaces,...trashed]} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
+  {modal?.type==='agentRequests'&&<AgentRequests canResolve={()=>!edits.current.size} onClose={close} onResolved={()=>{if(!edits.current.size){refresh();setReviewEpoch(v=>v+1)}}} onExisting={(workspaceId,proposalId)=>setModal({type:'reviews',workspaceId,proposalId})}/>}
+  {modal?.type==='reviews'&&(modal.workspaceId??activeId)&&<ReviewDialog key={modal.proposalId??modal.workspaceId??activeId} workspaceId={(modal.workspaceId??activeId)!} initialProposalId={modal.proposalId} workspaces={[...workspaces,...trashed]} onClose={close} onResolved={()=>{refresh();setReviewEpoch(v=>v+1)}} onError={message=>setError({message,retry:()=>{},unsaved:false})}/>}
   {modal?.type==='recovery'&&view&&<Recovery view={view} workspaces={workspaces} onClose={close} onRefresh={()=>refresh()} onFork={switchWorkspace}/>}
   {modal?.type==='section'&&view&&view.sections?.some(s=>s.id===modal.id)&&<SectionActions section={view.sections.find(s=>s.id===modal.id)!} view={view} onClose={close} onCommand={command}/>}
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}

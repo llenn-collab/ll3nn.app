@@ -34,3 +34,21 @@ test('v2 schema migration preserves records and retains a rollback copy',()=>{
  const prior=new Database(join(dir,copy),{readonly:true});expect(prior.pragma('user_version',{simple:true})).toBe(2);prior.close();l.close()
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+test('schema 3 upgrade retains every legacy row and remains unchanged on repeated startup',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ll3nn-migrate-v3-')),path=join(dir,'library.sqlite')
+ try{
+  const old=new Database(path);for(const n of [1,2,3])old.exec(readFileSync('migrations/00'+n+'.sql','utf8'))
+  old.prepare('INSERT INTO workspaces(id,kind,name,createdAt,forkOf) VALUES(?,?,?,?,?)').run('old','Canvas','Legacy',1,null)
+  old.prepare('INSERT INTO items VALUES(?)').run('item')
+  old.prepare('INSERT INTO revisions VALUES(?,?,?,?)').run('rev','item',JSON.stringify({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Legacy note'}]}]}),1)
+  old.prepare('INSERT INTO placements(id,workspaceId,itemId,revisionId,sharedRevisionId,x,y,width,kind) VALUES(?,?,?,?,?,?,?,?,?)').run('box','old','item','rev','rev',10,20,200,'text')
+  const names=(old.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as {name:string}[]).map(x=>x.name)
+  const columns=names.map(name=>[name,(old.pragma('table_info('+name+')') as {name:string}[]).map(x=>x.name)] as const)
+  const read=(db:Database.Database)=>columns.map(([name,cols])=>[name,db.prepare('SELECT '+cols.join(',')+' FROM '+name+' ORDER BY rowid').all()])
+  const before=read(old);old.close()
+  const l=openLibrary(path);expect(l.db.pragma('user_version',{simple:true})).toBe(SCHEMA_VERSION);expect(read(l.db)).toEqual(before);l.close()
+  const backups=readdirSync(dir).filter(n=>n.includes('.pre-upgrade-3-'));expect(backups).toHaveLength(1)
+  const prior=new Database(join(dir,backups[0]),{readonly:true});expect(prior.pragma('user_version',{simple:true})).toBe(3);expect(read(prior)).toEqual(before);prior.close()
+  const again=openLibrary(path);expect(read(again.db)).toEqual(before);again.close();expect(readdirSync(dir).filter(n=>n.includes('.pre-upgrade-3-'))).toHaveLength(1)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})

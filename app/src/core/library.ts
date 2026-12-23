@@ -42,6 +42,7 @@ export class Library {
   readonly path:string
   readonly sessionId=randomUUID()
   private history=new History<Snapshot>()
+  private freshEmptyText=new Map<string,string>()
   private writerLock:Database.Database|null=null
   constructor(path:string){
     assertTestPath(path)
@@ -172,12 +173,18 @@ export class Library {
     })()
   }
   private suppressHistory=false
-  atomicApproved<T>(id:string|null,fn:()=>T):T{
+  validateApproved(fn:()=>unknown){
+    if(this.suppressHistory)throw new Error('Nested validation is not allowed')
+    const rollback=Symbol('validation rollback')
+    this.suppressHistory=true
+    try{this.db.transaction(()=>{fn();throw rollback})()}catch(e){if(e!==rollback)throw e}finally{this.suppressHistory=false}
+  }
+  atomicApproved<T>(id:string|null,fn:()=>T,createdId?:(result:T)=>string|null):T{
     if(this.suppressHistory)throw new Error("Nested approval is not allowed")
     const before=id?this.snapshot(id):null
     this.suppressHistory=true
     let result:T;try{result=this.db.transaction(fn)()}finally{this.suppressHistory=false}
-    if(id&&before)this.record(id,before,this.snapshot(id));return result
+    if(id&&before)this.record(id,before,this.snapshot(id));else if(createdId){const newId=createdId(result);if(newId)this.record(newId,{placements:[],connections:[],sections:[]},this.snapshot(newId))}return result
   }
   private record(id:string,before:Snapshot,after:Snapshot,key?:string){
     if(this.suppressHistory)return
@@ -242,7 +249,24 @@ export class Library {
   }
   addAutoText(id:string,point:{x:number;y:number},doc:Document=textDocument('')){
     if(readStructured(doc))throw new Error('Auto width applies to prose')
-    return this.add(id,{...point,width:this.contentWidth(doc)},doc,{widthMode:'auto'})
+    const p=this.add(id,{...point,width:this.contentWidth(doc)},doc,{widthMode:'auto'});if(JSON.stringify(doc)===JSON.stringify(textDocument('')))this.freshEmptyText.set(p.id,p.revisionId);return p
+  }
+  discardEmptyText(id:string,expectedRevisionId:string){
+    if(this.freshEmptyText.get(id)!==expectedRevisionId)return false
+    this.freshEmptyText.delete(id)
+    const p=this.maybeRow(id)
+    if(!p||p.revisionId!==expectedRevisionId||p.sharedRevisionId!==expectedRevisionId||p.locked||p.groupId||p.sectionId||p.originId||p.converted||p.widthMode!=='auto'||p.kind!=='text'||JSON.stringify(this.revisionContent(p.revisionId))!==JSON.stringify(textDocument('')))return false
+    this.workspace(p.workspaceId)
+    const used=this.db.prepare('SELECT 1 FROM placements WHERE id<>? AND (itemId=? OR originId=?) LIMIT 1').get(id,p.itemId,id)
+      ||this.db.prepare('SELECT 1 FROM connections WHERE fromId=? OR toId=? LIMIT 1').get(id,id)
+      ||this.db.prepare('SELECT 1 FROM removed_connections WHERE fromId=? OR toId=? LIMIT 1').get(id,id)
+      ||this.db.prepare('SELECT 1 FROM commits WHERE instr(snapshot,?)>0 LIMIT 1').get(id)
+      ||this.db.prepare('SELECT 1 FROM proposals WHERE instr(changes,?)>0 LIMIT 1').get(id)
+      ||this.db.prepare('SELECT 1 FROM agent_requests WHERE instr(body,?)>0 LIMIT 1').get(id)
+    if(used)return false
+    this.db.transaction(()=>{this.db.prepare('DELETE FROM placements WHERE id=?').run(id)})()
+    this.history.forgetMatching(p.workspaceId,s=>s.placements.some(r=>r.id===id)||s.connections.some(c=>c.fromId===id||c.toId===id))
+    return true
   }
   setTextStyle(id:string,patch:{widthMode?:'auto'|'manual';textSize?:number|null}){
     const row=this.row(id);this.assertWritable([row])
@@ -265,7 +289,7 @@ export class Library {
       this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,width,id)
       return this.placement(id)
     })()
-    this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined);return result
+    this.freshEmptyText.delete(id);this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined);return result
   }
   arrange(id:string,patch:Partial<Geometry>){
     const row=this.row(id);this.assertWritable([row])
@@ -649,7 +673,9 @@ export class Library {
     const rewrite=(doc:Document):Document=>{if(scope.outside!=='omit')return doc;const walk=(n:import('./types').JsonNode):import('./types').JsonNode=>n.type==='workspaceReference'&&!views.has(String(n.attrs?.targetId))?{type:'text',text:String(n.attrs?.fallback||'Reference')}:({...n,...(n.content?{content:n.content.map(walk)}:{})});return walk(doc) as Document}
     for(const w of views.values())for(const p of w.placements){for(const rid of new Set([p.revisionId,p.sharedRevisionId]))if(!revisions.has(rid))revisions.set(rid,{id:rid,itemId:p.itemId,content:rewrite(this.revisionContent(rid))});p.content=revisions.get(p.revisionId)!.content;if(p.mediaHash&&!assets.has(p.mediaHash)){const m=this.media(p.mediaHash);if(!m)throw new Error('Missing offline original');assets.set(p.mediaHash,{hash:p.mediaHash,mime:m.mime,bytes:m.bytes.toString('base64')})}}
     if(scope.outside==='preserve'){const included=new Set([...views.values()].flatMap(w=>w.placements.map(p=>p.id)));for(const row of this.db.prepare("SELECT value FROM metadata WHERE key LIKE 'portableOutsideRefs:%'").all() as {value:string}[])for(const ref of JSON.parse(row.value) as PortableDocument['outsideRefs'])if(included.has(ref.from)||included.has(ref.to))refs.push(ref)}
-    return validatePortable({format:'ll3nn',version:1,scope:partial?'selection':scope.workspaceIds.length>1?'library':'workspace',workspaces:[...views.values()],revisions:[...revisions.values()],assets:[...assets.values()],outsideRefs:refs.filter(r=>r.kind==='edge'||!views.has(r.to)),extensions:this.getSetting('portableExtensions',{})})
+    const extensionsByWorkspace=Object.fromEntries([...views.keys()].map(id=>[id,this.getSetting<Record<string,unknown>>('portableExtensions:'+id,{})]))
+    const values=Object.values(extensionsByWorkspace),extensions=values.every(v=>JSON.stringify(v)===JSON.stringify(values[0]))?values[0]:{workspaceExtensions:extensionsByWorkspace}
+    return validatePortable({format:'ll3nn',version:1,scope:partial?'selection':scope.workspaceIds.length>1?'library':'workspace',workspaces:[...views.values()],revisions:[...revisions.values()],assets:[...assets.values()],outsideRefs:refs.filter(r=>r.kind==='edge'||!views.has(r.to)),extensions})
   }
   importPortable(destination:string|null,input:unknown,offset:{x:number;y:number},mode:LayoutMode){
     const pkg=validatePortable(input);if(!Number.isFinite(offset.x)||!Number.isFinite(offset.y))throw new Error('Invalid import position')
@@ -670,8 +696,13 @@ export class Library {
         for(const p of w.placements)this.insertRow({...this.toRow(p),...positions[p.id],id:placementIds.get(p.id)!,workspaceId:id,itemId:itemIds.get(p.itemId)!,revisionId:revisionIds.get(p.revisionId)!,sharedRevisionId:revisionIds.get(p.sharedRevisionId)!,originId:p.originId?placementIds.get(p.originId)??null:null,originWorkspaceId:p.originWorkspaceId?workspaceIds.get(p.originWorkspaceId)??null:null,sectionId:p.sectionId?sectionIds.get(p.sectionId)!:null,groupId:p.groupId?fresh(groupIds,p.groupId):null,deletedAt:null})
         for(const c of w.connections)this.insertConnection({...c,id:randomUUID(),workspaceId:id,fromId:placementIds.get(c.fromId)!,toId:placementIds.get(c.toId)!,originId:null})
       }
-      if(pkg.extensions){const {anchorIds:_,...extensions}=pkg.extensions;this.setSetting('portableExtensions',extensions)}
-      if(pkg.outsideRefs.length)this.setSetting('portableOutsideRefs:'+randomUUID(),pkg.outsideRefs.map(r=>({...r,from:placementIds.get(r.from)??r.from,to:placementIds.get(r.to)??workspaceIds.get(r.to)??r.to})))
+      if(pkg.extensions){const {anchorIds:_,workspaceExtensions,...extensions}=pkg.extensions
+        for(const [source,destination] of workspaceIds){const scoped=workspaceExtensions&&typeof workspaceExtensions==='object'?(workspaceExtensions as Record<string,unknown>)[source]:undefined
+          const next={...extensions,...(scoped&&typeof scoped==='object'?scoped:{})}
+          if(Object.keys(next).length)this.setSetting('portableExtensions:'+destination,{...this.getSetting('portableExtensions:'+destination,{}),...next})
+        }
+      }
+      if(pkg.outsideRefs.length)this.setSetting('portableOutsideRefs:'+randomUUID(),pkg.outsideRefs.map(r=>({...r,from:placementIds.get(r.from)??'unresolved:'+createHash('sha256').update(r.from).digest('hex'),to:placementIds.get(r.to)??workspaceIds.get(r.to)??'unresolved:'+createHash('sha256').update(r.to).digest('hex')})))
     })()
     for(const [id,s] of before)this.record(id,s,this.snapshot(id))
     return {workspaceIds:[...workspaceIds.values()],placementIds:[...placementIds.values()]}

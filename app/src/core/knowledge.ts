@@ -18,7 +18,7 @@ type Manifest={format:'ll3nn-knowledge';version:1;schema:number;createdAt:number
 export type KnowledgeBundle={schema:number;serial:number;createdAt:number;counts:Record<string,number>;files:Map<string,Buffer>}
 const hash=(b:Buffer|string)=>createHash('sha256').update(b).digest('hex')
 const safePath=(p:string)=>typeof p==='string'&&p.length<=240&&/^[A-Za-z0-9_.\/-]+$/.test(p)&&!p.startsWith('/')&&!p.split('/').some(s=>!s||s==='.'||s==='..')
-export const portableMeta=(key:string)=>['uiSettings','theme','trashRetention','initialized','activeWorkspace','navigation','cameras','portableExtensions'].includes(key)||key.startsWith('portableOutsideRefs:')
+export const portableMeta=(key:string)=>['uiSettings','theme','trashRetention','initialized','activeWorkspace','navigation','cameras','portableExtensions'].includes(key)||key.startsWith('portableOutsideRefs:')||key.startsWith('portableExtensions:')
 export const preferenceSignature=(l:Library)=>hash(asJSON((l.db.prepare('SELECT * FROM metadata ORDER BY key').all() as Row[]).filter(r=>portableMeta(String(r.key))).map(canonical)))
 const asJSON=(v:unknown)=>Buffer.from(JSON.stringify(v,null,2)+'\n')
 const canonical=(r:Row)=>Object.fromEntries(Object.keys(r).sort().map(k=>[k,r[k]]))
@@ -164,17 +164,17 @@ export async function fetchKnowledge(remote:string,key:string,root:string,commit
  await checkedRemote(remote);const dir=scratch(root)
  try{await git(dir,['init','-q']);const id=await head(dir,remote);if(!id)throw new Error('No knowledge snapshot found');const target=commit??id;if(!/^[a-f0-9]{40}$/.test(target))throw new Error('Invalid snapshot commit');const bundle=decryptKnowledge(await getTree(dir,remote,target,DEFAULT_QUOTA,!!commit),key);return {commit:target,bundle}}finally{rmSync(dir,{recursive:true,force:true})}
 }
-export async function syncKnowledge(l:Library,remote:string,key:string,expected:string|null,root:string,quota=DEFAULT_QUOTA,beforeUpload?:()=>void|Promise<void>){
+export async function syncKnowledge(l:Library,remote:string,key:string,expected:string|null,root:string,quota=DEFAULT_QUOTA,beforeUpload?:()=>void|Promise<void>,progress?:(stage:string)=>void){
  // Freeze before any network call. Later edits retain a different serial.
- const frozen=freezeKnowledge(l);await checkedRemote(remote);const dir=scratch(root)
+ progress?.('Freeze local snapshot');const frozen=freezeKnowledge(l);progress?.('Check private destination');await checkedRemote(remote);const dir=scratch(root)
  try{
   await git(dir,['init','-q']);const actual=await head(dir,remote);if(actual!==expected)throw new Error('Remote divergence: inspect and recover before syncing')
   const previous=actual?await getTree(dir,remote,actual,quota):undefined;if(previous)decryptKnowledge(previous,key)
-  const encrypted=encryptKnowledge(frozen,key,previous,quota)
+  progress?.('Encrypt and validate objects');const encrypted=encryptKnowledge(frozen,key,previous,quota)
   if(actual){const counts=(await git(dir,['count-objects','-v']) as GitResult).stdout;const kb=Number(counts.match(/^size-pack: (\d+)/m)?.[1]??0)+Number(counts.match(/^size: (\d+)/m)?.[1]??0);const added=[...encrypted].filter(([p,b])=>!previous?.get(p)?.equals(b)).reduce((n,[,b])=>n+b.length,0);if(kb*1024+added>quota)throw new Error('Repository history and new objects exceed quota; no upload performed')}
   if(actual)await git(dir,['reset','--soft',actual])
   // Index only expected encrypted paths. No remote checkout or untrusted hooks.
-  await git(dir,['read-tree','--empty'])
+  progress?.('Prepare encrypted commit');await git(dir,['read-tree','--empty'])
   mkdirSync(join(dir,'objects'),{recursive:true,mode:0o700})
   for(const [path,data] of encrypted)writeFileSync(join(dir,path),data,{mode:0o600})
   await git(dir,['add','--','manifest.enc','objects'])
@@ -182,8 +182,8 @@ export async function syncKnowledge(l:Library,remote:string,key:string,expected:
   const commit=(await git(dir,['rev-parse','HEAD']) as GitResult).stdout.trim()
   if(beforeUpload){if(!testContext())throw new Error('Fault injection is fixture only');await beforeUpload()}
   if(await head(dir,remote)!==actual)throw new Error('Remote divergence: upload cancelled')
-  await git(dir,['push',remote,'HEAD:refs/heads/knowledge'])
-  const verified=await fetchKnowledge(remote,key,root);if(verified.commit!==commit||verified.bundle.serial!==frozen.serial||verified.bundle.files.size!==frozen.files.size||[...frozen.files].some(([p,b])=>!verified.bundle.files.get(p)?.equals(b)))throw new Error('Remote verification failed; last verified state unchanged')
+  progress?.('Upload encrypted objects');await git(dir,['push',remote,'HEAD:refs/heads/knowledge'])
+  progress?.('Verify independent remote reconstruction');const verified=await fetchKnowledge(remote,key,root);if(verified.commit!==commit||verified.bundle.serial!==frozen.serial||verified.bundle.files.size!==frozen.files.size||[...frozen.files].some(([p,b])=>!verified.bundle.files.get(p)?.equals(b)))throw new Error('Remote verification failed; last verified state unchanged')
   return {commit,serial:frozen.serial,preferenceHash:hash(frozen.files.get('preferences/metadata.json')!),createdAt:frozen.createdAt,counts:frozen.counts,bytes:[...encrypted.values()].reduce((n,b)=>n+b.length,0)}
  }finally{rmSync(dir,{recursive:true,force:true})}
 }

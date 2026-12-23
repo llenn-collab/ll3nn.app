@@ -2,7 +2,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 APP="$ROOT/ll3nn.app"
-GENERATED="$ROOT/app/out/ll3nn-darwin-arm64/ll3nn.app"
+VERSION="$(cd "$ROOT/app" && node -p 'require("./package.json").version')"
+GENERATED="$ROOT/app/out/ll3nn-darwin-arm64/ll3nn v$VERSION.app"
 if pgrep -f '/Contents/MacOS/ll3nn$' >/dev/null; then
   echo 'Quit ll3nn before replacing its application bundle.' >&2
   exit 1

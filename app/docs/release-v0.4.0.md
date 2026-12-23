@@ -37,7 +37,7 @@ Origin AX lookup did not consistently find the control at scale (both baseline s
 
 ## Review, installation and rollback
 
-The local package is app/out/ll3nn-darwin-arm64/ll3nn.app; evidence is in app/out/v040-evidence/release. These local ignored paths are not GitHub artifacts. For tests use the [fixture launcher](../../README.md) and explicit disposable library. Do not open a real library with this candidate during development. The package uses an ad hoc signature, not Developer ID signing or notarization.
+The local package is `app/out/ll3nn-darwin-arm64/ll3nn v0.4.0.app`; evidence is in app/out/v040-evidence/release. These local ignored paths are not GitHub artifacts. For tests use the [fixture launcher](../../README.md) and explicit disposable library. Do not open a real library with this candidate during development. The package uses an ad hoc signature, not Developer ID signing or notarization.
 
 Before an authorized production migration, make and verify a separate schema-3 backup. Keep the previous application bundle and backup until the new application has been accepted. Restore the old application with a separate compatible backup if necessary; never run the old version against a migrated database or downgrade schema 7 in place. The replacement/rollback rehearsal used copies, not the actual installed bundle.
 

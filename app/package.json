@@ -13,7 +13,8 @@
     "cli": "tsx src/cli.ts",
     "package": "electron-forge package",
     "agent": "tsx src/agent-cli.ts",
-    "prepackage": "node scripts/build-cli.cjs"
+    "prepackage": "node scripts/build-cli.cjs",
+    "postpackage": "node scripts/name-package.cjs"
   },
   "keywords": [],
   "author": "ll3nn",

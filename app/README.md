@@ -11,7 +11,7 @@ npm run typecheck
 npm start
 npm run package
 ```
-The transient package is out/ll3nn-darwin-arm64/ll3nn.app. Use ./scripts/install-local.sh from app/ to replace the sole runnable app at ../ll3nn.app after quitting it. Native SQLite uses the bundled Node-API prebuild, checked in both Node and Electron.
+The transient package is named by version, e.g. `out/ll3nn-darwin-arm64/ll3nn v0.4.0.app`. The postpackage hook derives its filename and macOS display name from package.json; internal app identity and the library locator remain stable. Use ./scripts/install-local.sh from app/ to replace the sole runnable app at ../ll3nn.app after quitting it. Native SQLite uses the bundled Node-API prebuild, checked in both Node and Electron.
 
 CLI and desktop share the same core:
 ```sh

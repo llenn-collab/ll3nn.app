@@ -1,3 +1,4 @@
+import {version} from '../package.json'
 import {readFileSync} from 'node:fs'
 import {createInterface} from 'node:readline'
 import {agentCall} from './core/agentTransport'
@@ -18,7 +19,7 @@ async function main(){
  const rl=createInterface({input:process.stdin,crlfDelay:Infinity})
  const names=Object.keys(agentSchemas)
  for await(const line of rl){let req:any;try{req=JSON.parse(line);if(req.id===undefined)continue;let result:unknown
-  if(req.method==='initialize')result={protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'ll3nn-local',version:'0.4.0'}}
+  if(req.method==='initialize')result={protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'ll3nn-local',version}}
   else if(req.method==='ping')result={}
   else if(req.method==='tools/list')result={tools:names.map(name=>({name:'ll3nn_'+name,description:'Scoped local '+name+'; submissions require owner approval.',inputSchema:agentSchemas[name as keyof typeof agentSchemas]}))}
   else if(req.method==='tools/call'){const name=String(req.params?.name??'').replace(/^ll3nn_/,'');if(!names.includes(name))throw new Error('Unknown tool');try{result={content:[{type:'text',text:JSON.stringify(await call({...req.params?.arguments,type:name} as AgentCommand))}]}}catch(e){result={content:[{type:'text',text:String(e)}],isError:true}}}

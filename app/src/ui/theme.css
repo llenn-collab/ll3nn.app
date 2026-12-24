@@ -404,4 +404,24 @@ html[data-theme=dark] .syntax-string{color:#9acb9c}html[data-theme=dark] .syntax
 
 .canvas-viewport.zoom-mode,.canvas-viewport.zoom-mode *{cursor:zoom-in}
 .canvas-viewport.zoom-mode:active *{cursor:ew-resize}
-.text-box.connection-target{outline:2px solid var(--primary);outline-offset:4px}
+.text-box.connection-target{outline:2px solid var(--selection);outline-offset:4px}
+
+/* T3 control sizes. Navigation is stable across expanded and rail layouts. */
+svg[data-icon]{display:block;flex:none;pointer-events:none}
+:is(.titlebar .icon-button,.side-action,.workspace-row button,.canvas-controls button) svg[data-icon]{width:16px;height:16px}
+.titlebar .icon-button[aria-pressed=true]{background:var(--accent);color:var(--ink)}
+.sidebar .workspace-row.active{background:var(--sidebar-accent,var(--accent));font-weight:500}
+.sidebar .workspace-row.active svg{color:var(--sidebar-accent-foreground,var(--ink))}
+.sidebar .section-label small{font-variant-numeric:tabular-nums;font-size:11px}
+.canvas-hint{width:min(90%,460px);line-height:1.65;text-wrap:balance}
+.canvas-hint strong{font-size:18px;letter-spacing:-.025em;overflow-wrap:anywhere}
+.canvas-hint>span:last-child{font-size:12px}
+.canvas-hint>svg{color:var(--muted-ink)}
+.canvas-controls{max-width:calc(100% - 28px);overflow-x:auto;scrollbar-width:thin;align-items:center}
+.canvas-controls>*{flex:none;white-space:nowrap}
+.canvas-controls .zoom-value{font-variant-numeric:tabular-nums;min-width:48px}
+.canvas-controls button:hover{color:var(--ink)}
+.canvas-controls button:focus-visible{outline-offset:-2px}
+.text-box:not(.editing,.locked){cursor:grab}
+.text-box:not(.editing,.locked):active{cursor:grabbing}
+.text-box:hover:not(.selected,.editing){background:color-mix(in srgb,var(--canvas) 96%,var(--foreground))}

@@ -20,7 +20,11 @@ export function Workspace(props:Props){
  const latest=useRef(props);latest.current=props
  const activeRef=useRef<string|null>(null)
  useEffect(()=>{if(activeRef.current&&activeRef.current!==active)latest.current.onDiscard(activeRef.current);activeRef.current=active},[active])
- useEffect(()=>()=>{if(activeRef.current)latest.current.onDiscard(activeRef.current)},[])
+ useEffect(()=>{
+  const discard=()=>{if(activeRef.current)latest.current.onDiscard(activeRef.current)}
+  window.addEventListener('beforeunload',discard)
+  return()=>{window.removeEventListener('beforeunload',discard);discard()}
+ },[])
  useEffect(()=>{const id=props.editTarget;if(id&&view.placements.some(p=>p.id===id&&!p.locked)){setActive(id);canvas.current?.focus({preventScroll:true})}},[props.editTarget])
  const cameraRef=useRef(camera);cameraRef.current=camera
  useEffect(()=>{const el=canvas.current!;let previous:{w:number;h:number}|null=null;const observer=new ResizeObserver(entries=>{const r=entries[0].contentRect,next={w:r.width,h:r.height};if(next.w<=0||next.h<=0)return;if(previous&&(previous.w!==next.w||previous.h!==next.h)){const c=recenterCamera(cameraRef.current,previous,next);cameraRef.current=c;latest.current.onCamera(c)}previous=next;setSize(next)});observer.observe(el);return ()=>observer.disconnect()},[])
@@ -161,7 +165,6 @@ export function Workspace(props:Props){
    const editing=(e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')
    if(e.key==='Escape'){if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active)onSelect([]);canvas.current?.focus({preventScroll:true})}return}
    if(editing||(e.target as HTMLElement).closest('button')||e.metaKey||e.ctrlKey)return
-   if(e.key.toLowerCase()==='z'&&!e.altKey){e.preventDefault();setZoomMode(true);return}
    if(e.key===' '){e.preventDefault();setSpace(true);return}
    if(e.key.toLowerCase()==='t'&&!e.altKey){e.preventDefault();setTextMode(v=>!v);setArmed(null);return}
    if(e.key==='Enter'&&!e.altKey){
@@ -185,7 +188,26 @@ export function Workspace(props:Props){
     if(x<40||y<40||x>size.w-40||y>size.h-40)onCamera({...camera,x:size.w/2-c.x*camera.scale,y:size.h/2-c.y*camera.scale})
    }
  }
- useEffect(()=>{const release=(e:globalThis.KeyboardEvent)=>{if(e.code==='Space')setSpace(false);if(e.key.toLowerCase()==='z')setZoomMode(false)};const blur=()=>{setSpace(false);setZoomMode(false)};window.addEventListener('keyup',release);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keyup',release);window.removeEventListener('blur',blur)}},[])
+ useEffect(()=>{
+  const hold=(e:globalThis.KeyboardEvent)=>{
+   if(e.defaultPrevented||e.isComposing||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.key.toLowerCase()!=='z')return
+   if((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true],[role=dialog]')||document.querySelector('[role=dialog]'))return
+   e.preventDefault();setZoomMode(true)
+  }
+  const release=(e:globalThis.KeyboardEvent)=>{
+   if(e.code==='Space')setSpace(false)
+   if(e.key.toLowerCase()==='z')setZoomMode(false)
+  }
+  const blur=()=>{setSpace(false);setZoomMode(false)}
+  window.addEventListener('keydown',hold)
+  window.addEventListener('keyup',release)
+  window.addEventListener('blur',blur)
+  return()=>{
+   window.removeEventListener('keydown',hold)
+   window.removeEventListener('keyup',release)
+   window.removeEventListener('blur',blur)
+  }
+ },[])
 
  const position=(p:Placement)=>{const next=preview?.has(p.id)?{...p,...preview.get(p.id)}:p;return sectionLocked(sections,p.sectionId)&&!next.locked?{...next,locked:true}:next}
  const visible=view.placements.filter(p=>{

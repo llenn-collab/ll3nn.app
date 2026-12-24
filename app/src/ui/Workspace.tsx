@@ -1,18 +1,16 @@
-import {createPortal} from 'react-dom'
+import {ScanIcon,LocateFixedIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ZoomInIcon,ZoomOutIcon,ArrowUpRightIcon} from 'lucide-react'
 import {ThreadDetailsControl} from './t3/ThreadDetailsControl'
-import {THREAD_DETAILS_PANEL_ICON_CLASS} from './t3/threadDetailsPanelStyles'
-import {ChromeButton} from './t3/controls'
-import {useEffect,useRef,useState,type PointerEvent,type KeyboardEvent} from 'react'
+import {useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type ReactNode} from 'react'
 import type {Editor} from '@tiptap/react'
 import type {Camera,Point} from './camera'
-import {toWorld,scrubZoom,zoomAt,fitCamera,recenterCamera} from './camera'
+import {toWorld,scrubZoom,zoomAt,fitCamera,recenterCamera,canvasFitViewport} from './camera'
 import type {UISettings} from '../core/preferences'
 import {textDocument,type Document,type Geometry,type Placement,type Reference,type WorkspaceView,type Section,type Workspace as W} from '../core/types'
 import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
 import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,sectionTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
-type Props={controlsMount?:HTMLDivElement|null;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
+type Props={renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onCamera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
@@ -155,7 +153,9 @@ export function Workspace(props:Props){
    const p=onAdd({...point,width:80},textDocument(''),true)
    if(p){onSelect([p.id]);setActive(p.id);canvas.current?.focus({preventScroll:true})}
  }
- const center=()=>({x:(size.w/2-camera.x)/camera.scale-130,y:(size.h/2-camera.y)/camera.scale-25,width:260})
+ const toolSize=()=>{const el=canvas.current,card=el?.parentElement?.querySelector<HTMLElement>('[data-thread-details-card]');return canvasFitViewport(size,el&&card?card.getBoundingClientRect().left-el.getBoundingClientRect().left:null)}
+ const toolCenter=()=>{const area=toolSize();return {x:area.w/2,y:area.h/2}}
+ const center=()=>{const point=toolCenter();return {x:(point.x-camera.x)/camera.scale-130,y:(point.y-camera.y)/camera.scale-25,width:260}}
  const addCenter=()=>addAt(center())
  const selectBox=(p:Placement,multi:boolean)=>{
   canvas.current?.focus({preventScroll:true})
@@ -170,6 +170,8 @@ export function Workspace(props:Props){
    if(e.key==='Escape'){if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active)onSelect([]);canvas.current?.focus({preventScroll:true})}return}
    if(editing||(e.target as HTMLElement).closest('button')||e.metaKey||e.ctrlKey)return
    if(e.key===' '){e.preventDefault();setSpace(true);return}
+   if(!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();fit();return}
+   if(!e.altKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')onCamera(zoomAt(camera,toolCenter(),1));else zoom(e.key==='-'?1/1.2:1.2);return}
    if(e.key.toLowerCase()==='t'&&!e.altKey){e.preventDefault();setTextMode(v=>!v);setArmed(null);return}
    if(e.key==='Enter'&&!e.altKey){
     e.preventDefault()
@@ -224,9 +226,13 @@ export function Workspace(props:Props){
  })
  const selectedBox=active?view.placements.find(p=>p.id===active):null
  const toolbarPoint=selectedBox?{x:Math.max(12,Math.min(size.w-152,selectedBox.x*camera.scale+camera.x)),y:Math.max(8,Math.min(size.h-90,selectedBox.y*camera.scale+camera.y-64))}:null
- const zoom=(factor:number)=>onCamera(zoomAt(camera,{x:size.w/2,y:size.h/2},camera.scale*factor))
+ const zoom=(factor:number)=>onCamera(zoomAt(camera,toolCenter(),camera.scale*factor))
  const byId=new Map(view.placements.map(p=>[p.id,position(p)]))
- const fit=(selection=false)=>onCamera(fitCamera(view.placements.filter(p=>!selection||selected.includes(p.id)).map(p=>({...p,height:height(p)})),size))
+ const fit=(selection=false)=>{
+  const placements=view.placements.filter(p=>selection?selected.includes(p.id):!hidden(p)).map(projected)
+  const frames=selection?[]:visibleSections.map(s=>({...s,height:s.collapsed?44:s.height}))
+  onCamera(fitCamera([...placements,...frames],toolSize()))
+ }
  const projected=(p:Placement)=>{const s=hidden(p);return s?{...s,...sectionPreview?.get(s.id),height:Math.min(s.height,44)}:rect(p)}
  const createSection=()=>{const members=collective(selected),r=members.length?bounds(members.map(rect)):{...center(),height:240};props.onSection({type:'createSection',workspaceId:view.id,title:'Section',geometry:{x:r.x-24,y:r.y-44,width:Math.max(260,r.width+48),height:Math.max(160,r.height+68)},ids:members.map(p=>p.id)});onSelect([])}
  const visibleEdge=(a:Point,b:Point)=>Math.max(a.x,b.x)*camera.scale+camera.x>=0&&Math.min(a.x,b.x)*camera.scale+camera.x<=size.w&&Math.max(a.y,b.y)*camera.scale+camera.y>=0&&Math.min(a.y,b.y)*camera.scale+camera.y<=size.h
@@ -234,7 +240,7 @@ export function Workspace(props:Props){
  void boundsEpoch
  return <div className="workspace">
   <div ref={canvas} className={'canvas-viewport'+(zoomMode?' zoom-mode':'')+(space?' pan-mode':'')+(textMode?' text-mode':'')} tabIndex={0} onKeyDown={keyDown} onPointerDownCapture={e=>{if(zoomMode&&e.button===0){e.stopPropagation();start(e,"zoom");return}if(space&&!(e.target as HTMLElement).closest('[contenteditable=true]')){e.stopPropagation();start(e,'pan')}}} aria-label="Infinite canvas" onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="copy"}} onDrop={e=>{e.preventDefault();props.onDropMaterial(e.dataTransfer,{...toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera),width:260})}} style={{backgroundImage:props.ui.gridVisible?undefined:'none',backgroundSize:Math.max(8,props.ui.gridSpacing*camera.scale)+'px '+Math.max(8,props.ui.gridSpacing*camera.scale)+'px',backgroundPosition:camera.x+'px '+camera.y+'px'}} onPointerDown={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world')){if(textMode&&e.button===0){e.preventDefault();setTextMode(false);addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}else start(e,e.button===1||space?'pan':'marquee')}}} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onDoubleClick={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world'))addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}}>
-   {!view.placements.length&&<div className="canvas-hint"><Icon name={view.kind==='Universe'?'universe':'canvas'} size={27}/><strong>{view.name}</strong><span>Double-click anywhere to write.</span><span>Drag to select · Hold <kbd>Space</kbd> and drag to pan · Hold <kbd>Z</kbd> and drag to zoom</span></div>}
+   {!view.placements.length&&<div className="canvas-hint"><Icon name={view.kind==='Universe'?'universe':'canvas'} size={27}/><strong>{view.name}</strong><span>Double-click anywhere to write.</span><span>Drag to select · Hold <kbd>Space</kbd> and drag to pan · Hold <kbd>Z</kbd> and drag to zoom · <kbd>F</kbd> to fit</span></div>}
    <div className="world" style={{transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.scale+')'}}>
     {visibleSections.map(base=>{const s={...base,...sectionPreview?.get(base.id)},locked=sectionLocked(sections,s.id);return <div key={s.id} className={'canvas-section section-'+s.color+(membership===s.id?' section-target':'')} style={{left:s.x,top:s.y,width:s.width,height:s.collapsed?44:s.height}}><header className="canvas-section-header"><button aria-label={s.collapsed?'Expand '+s.title:'Collapse '+s.title} onClick={()=>{props.onSection({type:'updateSection',id:s.id,patch:{collapsed:!s.collapsed}});onSelect([]);setActive(null)}}>{s.collapsed?'▸':'▾'}</button><span className="section-title-handle" onPointerDown={e=>startSection(e,base,'move')} title={locked?"Locked section":"Drag to move section"}>{s.title}{locked?' · Locked':''}</span><button aria-label={'Actions for section '+s.title} onClick={()=>props.onSectionActions(s.id)}>···</button></header>{!s.collapsed&&!locked&&<button className="section-resize" aria-label={'Resize section '+s.title} title="Resize section" onPointerDown={e=>startSection(e,base,'resize')}/>}</div>})}
     <svg className="connections" aria-hidden="true"><defs><marker id="connection-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M 0 0 L 7 3.5 L 0 7 Z" className="connection-arrow"/></marker></defs>{view.connections.map(c=>{const a=byId.get(c.fromId),b=byId.get(c.toId);if(!a||!b)return null;const pa=projected(a),pb=projected(b);if(pa.id===pb.id)return null;const start=anchorPoint(pa,rectCenter(pb),hidden(a)?'auto':c.fromAnchor),end=anchorPoint(pb,rectCenter(pa),hidden(b)?'auto':c.toAnchor);return visibleEdge(start,end)?<g key={c.id}><path d={connectionPath(start,end,c.route)} markerEnd={c.direction&&c.direction!=='none'?'url(#connection-arrow)':undefined} markerStart={c.direction==='both'?'url(#connection-arrow)':undefined}><title>{c.label||c.explanation||"Connection"}</title></path>{c.label&&<text className="edge-label" x={(start.x+end.x)/2} y={(start.y+end.y)/2-6} textAnchor="middle">{c.label}</text>}</g>:null})}{wire&&<path className="connection-preview" d={connectionPath(wire.from,wire.to)}/>}</svg>
@@ -246,16 +252,16 @@ export function Workspace(props:Props){
   </div>
   {(armed||textMode)&&<div className="canvas-mode" role="status">{armed?'Choose a connection target (arrows + Enter or click). Esc to cancel.':'Click to write, or press Enter to write at the center.'}</div>}
   {editor&&active&&<div className="format-toolbar" style={toolbarPoint?{left:toolbarPoint.x/(props.ui.appZoom/100),top:toolbarPoint.y/(props.ui.appZoom/100)}:undefined} onMouseDown={e=>e.preventDefault()}><button title="Bold" onClick={()=>editor.chain().focus().toggleBold().run()}><b>B</b></button><button title="Italic" onClick={()=>editor.chain().focus().toggleItalic().run()}><i>I</i></button><button title="Underline" onClick={()=>editor.chain().focus().toggleUnderline().run()}><u>U</u></button><button title="Strikethrough" onClick={()=>editor.chain().focus().toggleStrike().run()}><s>S</s></button></div>}
-  {props.controlsMount?createPortal(<div data-slot="canvas-tools" className="flex flex-col">
-   <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>fit()} title="Fit all" aria-label="Fit all"><Icon name="fit" style={{color:"var(--muted-foreground)"}} size={16}/>Fit</ThreadDetailsControl>
-   {selected.length>0&&<ThreadDetailsControl data-slot="thread-details-control" onClick={()=>fit(true)}>Fit selection</ThreadDetailsControl>}
-   <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>onCamera({x:size.w/2,y:size.h/2,scale:camera.scale})}><Icon name="origin" style={{color:"var(--muted-foreground)"}} size={16}/>Return to origin</ThreadDetailsControl>
-   <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>props.onCapture(center())}><Icon name="capture" style={{color:"var(--muted-foreground)"}} size={16}/>Capture</ThreadDetailsControl>
-   <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>props.onPull(center())}><Icon name="link" style={{color:"var(--muted-foreground)"}} size={16}/>Pull</ThreadDetailsControl>
-   {selected.length>0&&<><ThreadDetailsControl data-slot="thread-details-control" onClick={props.onPush}><Icon name="arrow" style={{color:"var(--muted-foreground)"}} size={16}/>Push</ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" onClick={props.onActions}>Actions</ThreadDetailsControl></>}
-   <ThreadDetailsControl data-slot="thread-details-control" onClick={createSection}><Icon name="canvas" style={{color:"var(--muted-foreground)"}} size={16}/>Section</ThreadDetailsControl>
-   <ThreadDetailsControl data-slot="thread-details-control" onClick={addCenter}><Icon name="text" style={{color:"var(--muted-foreground)"}} size={16}/>Add text</ThreadDetailsControl>
-   <div className="flex items-center gap-1 px-2.5"><ThreadDetailsControl data-slot="thread-details-control" part="icon" onClick={()=>zoom(1/1.2)} aria-label="Zoom out"><Icon name="zoomOut" style={{color:"var(--muted-foreground)"}} size={16}/></ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="inlinePrimary" className="justify-center tabular-nums" title="Reset zoom" onClick={()=>onCamera(zoomAt(camera,{x:size.w/2,y:size.h/2},1))}>{Math.round(camera.scale*100)}%</ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="icon" onClick={()=>zoom(1.2)} aria-label="Zoom in"><Icon name="zoomIn" style={{color:"var(--muted-foreground)"}} size={16}/></ThreadDetailsControl></div>
-  </div>,props.controlsMount):<div className="canvas-controls"><ChromeButton title="Fit all" aria-label="Fit all" onClick={()=>fit()}><Icon name="fit"/><span>Fit</span></ChromeButton>{selected.length>0&&<ChromeButton title="Fit selection" onClick={()=>fit(true)}>Selection</ChromeButton>}<ChromeButton title="Return to origin" aria-label="Return to origin" onClick={()=>onCamera({x:size.w/2,y:size.h/2,scale:camera.scale})}><Icon name="origin"/></ChromeButton><div className="divider"/><ChromeButton title="Capture image or link" onClick={()=>props.onCapture(center())}><Icon name="capture"/><span>Capture</span></ChromeButton>{selected.length>0&&<ChromeButton title="Material actions" onClick={props.onActions}>Actions</ChromeButton>}<ChromeButton onClick={()=>props.onPull(center())} title="Pull material"><Icon name="link"/><span>Pull</span></ChromeButton>{selected.length>0&&<ChromeButton onClick={props.onPush} title="Push selected material"><Icon name="arrow"/><span>Push</span></ChromeButton>}<div className="divider"/><ChromeButton title="Create section" onClick={createSection}>Section</ChromeButton><ChromeButton className="icon-button" onClick={addCenter} title="Add text" aria-label="Add text"><Icon name="text"/></ChromeButton><div className="divider"/><ChromeButton className="icon-button" onClick={()=>zoom(1/1.2)} aria-label="Zoom out" title="Zoom out"><Icon name="zoomOut"/></ChromeButton><ChromeButton className="zoom-value" title="Reset zoom · Hold Z and drag horizontally to zoom" onClick={()=>onCamera(zoomAt(camera,{x:size.w/2,y:size.h/2},1))}>{Math.round(camera.scale*100)}%</ChromeButton><ChromeButton className="icon-button" onClick={()=>zoom(1.2)} aria-label="Zoom in" title="Zoom in"><Icon name="zoomIn"/></ChromeButton></div>}
+  {props.renderDetails?.(<div data-slot="canvas-tools" className="flex flex-col" role="group" aria-label="Canvas tools">
+   <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>fit()} title="Fit all" aria-label="Fit all"><ScanIcon className="size-4 shrink-0 text-muted-foreground"/>Fit</ThreadDetailsControl>
+   {selected.length>0&&<ThreadDetailsControl data-slot="thread-details-control" onClick={()=>fit(true)}><ScanIcon className="size-4 shrink-0 text-muted-foreground"/>Fit selection</ThreadDetailsControl>}
+   <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>onCamera({...toolCenter(),scale:camera.scale})}><LocateFixedIcon className="size-4 shrink-0 text-muted-foreground"/>Return to origin</ThreadDetailsControl>
+   <ThreadDetailsControl data-slot="thread-details-control" title="Capture image or link" onClick={()=>props.onCapture(center())}><ImagePlusIcon className="size-4 shrink-0 text-muted-foreground"/>Capture</ThreadDetailsControl>
+   <ThreadDetailsControl data-slot="thread-details-control" title="Pull material" onClick={()=>props.onPull(center())}><Link2Icon className="size-4 shrink-0 text-muted-foreground"/>Pull</ThreadDetailsControl>
+   {selected.length>0&&<><ThreadDetailsControl data-slot="thread-details-control" title="Push selected material" onClick={props.onPush}><ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground"/>Push</ThreadDetailsControl></>}
+   <ThreadDetailsControl data-slot="thread-details-control" title="Create section" onClick={createSection}><SquareDashedIcon className="size-4 shrink-0 text-muted-foreground"/>Section</ThreadDetailsControl>
+   <ThreadDetailsControl data-slot="thread-details-control" onClick={addCenter}><TypeIcon className="size-4 shrink-0 text-muted-foreground"/>Add text</ThreadDetailsControl>
+   <div className="flex items-center gap-1 px-2.5"><ThreadDetailsControl data-slot="thread-details-control" part="icon" onClick={()=>zoom(1/1.2)} aria-label="Zoom out"><ZoomOutIcon className="size-4 shrink-0 text-muted-foreground"/></ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="inlinePrimary" className="zoom-value justify-center tabular-nums" title="Reset zoom" aria-label="Reset zoom" onClick={()=>onCamera(zoomAt(camera,toolCenter(),1))}>{Math.round(camera.scale*100)}%</ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="icon" onClick={()=>zoom(1.2)} aria-label="Zoom in"><ZoomInIcon className="size-4 shrink-0 text-muted-foreground"/></ThreadDetailsControl></div>
+  </div>)}
  </div>
 }

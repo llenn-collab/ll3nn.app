@@ -15,9 +15,10 @@ import { SidebarMenuButton } from "./sidebar-menu-button";
 import { SharedTooltipTrigger } from "./shared-tooltip";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } from "./menu";
 import { textDirection } from "./textDirection";
-import { useSearchQueryHistoryStore } from "./searchQueryHistoryStore";
+import type { SearchHistory } from "./searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
+  history: SearchHistory;
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
@@ -36,6 +37,7 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
+  history,
   hasProjects,
   projectScope,
   onNewThread,
@@ -53,7 +55,6 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
-  const history = useSearchQueryHistoryStore();
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;

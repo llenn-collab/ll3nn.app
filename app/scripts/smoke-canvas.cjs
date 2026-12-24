@@ -51,8 +51,10 @@ async function run(){
   const end={x:p.x+180,y:p.y}
   await c.mouse('mousePressed',p);await c.mouse('mouseMoved',end);await c.mouse('mouseReleased',end)
   await c.call('Input.dispatchKeyEvent',{type:'keyUp',key:'z',code:'KeyZ'})
-  await c.wait('document.querySelector(".zoom-value").textContent==="200%"')
-  await c.click('.zoom-value')
+  await c.evaluate(`document.querySelector('[aria-label="Show details"]').click()`)
+  await c.wait('document.querySelector(".zoom-value")?.textContent==="200%"')
+  await c.evaluate('document.querySelector(".zoom-value").click()')
+  await c.evaluate(`document.querySelector('[aria-label="Close details"]').click()`)
   await c.evaluate(`(()=>{
    const d=new DataTransfer(),img=document.createElement('canvas')
    img.width=120;img.height=90

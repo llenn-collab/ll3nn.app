@@ -24,3 +24,8 @@ Source pin: pingdotgg/t3code@efc867469aa92f6642519b8989e9ef5a8612633f. Directly 
 ## v0.5.3 shell replacement
 
 From 02-nightly-sidebar: SidebarThreadHeader.tsx (source presentation, dependency adapters), ui/sidebar.tsx layout primitives, SidebarThreadRow.tsx adapted to workspaces. From 01-thread-details-panel: ThreadDetailsCard.tsx presentation subtree, ThreadDetailsSection.tsx, ThreadDetailsControl.tsx, threadDetailsPanelStyles.ts. T3 menus, popovers and tooltips from upstream primitive source. Local Sidebar.tsx and DetailsPanel.tsx map real ll3nn data and actions; full T3 runtime/stateful parents are not imported. Full Nightly artwork, settled lifecycle, usage and matched-state screenshot comparison remain outstanding.
+
+
+## v0.5.4 integration
+
+T3 source kit 02-nightly-sidebar/original-source/components/SidebarStageBackdrop.tsx and ProjectMonogram.tsx (local identity/state adapters), 00-shared-design-system/source/apps/web/src/components/ui/collapsible-section-header.tsx, and pinned upstream apps/web/src/components/ui/dialog.tsx. Live sidebar uses the original menu and radio components for filtering and row actions, and actual workspace groups rather than unsupported T3 shelves. SectionActions and MaterialActions use DialogPopup, DialogHeader, DialogPanel and original Button/Input controls via ActionDialog. Thread Details is the sole canvas-tools presentation, with no legacy floating toolbar. Full upstream stateful parents and all workflow surfaces remain outside this increment.

@@ -23,3 +23,10 @@ export function fitCamera(rects:{x:number;y:number;width:number;height:number}[]
 export function recenterCamera(camera:Camera,before:{w:number;h:number},after:{w:number;h:number}):Camera{
  return {...camera,x:camera.x+(after.w-before.w)/2,y:camera.y+(after.h-before.h)/2}
 }
+
+// The floating Details card does not resize the canvas. Fit and center tools
+// target the unobstructed area when that area is wide enough to be useful.
+export function canvasFitViewport(size:{w:number;h:number},cardLeft:number|null){
+ const available=cardLeft===null?size.w:Math.min(size.w,Math.max(0,cardLeft-12))
+ return {w:available>=180?available:size.w,h:size.h}
+}

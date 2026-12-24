@@ -1,6 +1,10 @@
 # Current implementation and verification status
 
-## Installed v0.5.3 · 24 December 2026
+## Installed v0.5.4 · 24 December 2026
+
+Thread Details is the sole canvas-tool surface; closing it hides all canvas toolbar controls, without disabling canvas keyboard fit (F), zoom (+/−/0), pan or held-Z zoom. Removed duplicate legacy markup and styles, portal mount, duplicate Requests titlebar action when sidebar open, and T3-only placeholder shelves/Usage. Fit accounts for available viewport beside the floating card and visible section frames. Reused T3 Nightly stage artwork, ProjectMonogram, CollapsibleSectionHeader, menu/radio items and original Dialog components for section/material actions. Sidebar groups pinned workspaces once, supports Canvas/Universe folding, functional workspace menus and session-local search history. Source and database boundaries unchanged; user library not accessed. Typecheck, 103 tests in 35 files, native shell checks in both themes at 1280×800 and card bounds at 900×650/560×420, packaged canvas smoke and strict signature passed. Spotlight bundle-ID lookup returned only canonical ll3nn.app; previous version retained hidden as .backup. Evidence: app/out/t3-v054-evidence. Full matched-state T3 pixel parity, comprehensive workflow/dialog migration and physical input verification remain open.
+
+## Historical v0.5.3 · 24 December 2026
 
 Sidebar and Details layouts replaced with T3 source components and local state adapters. Command-B toggles the full sidebar outside editors. Canvas controls render inside the floating Thread Details card when open. Typecheck, 96 tests/35 suites, both-theme native shell tests, canvas smoke and installed strict signature passed. Spotlight bundle-ID query returned only the canonical ll3nn.app. No schema/core/main/preload changes or working-library access. Retired v0.5.1/v0.5.2 bundles are hidden in app/out/.retired-bundles.noindex with .backup extensions. Evidence: app/out/t3-v053-evidence (fixture captures). Reference CUA window was off-Space and stale; full same-state parity is not verified. Full upstream stateful Sidebar/ThreadDetailsPanel are not imported; their presentation components and adapters are used. Settled lifecycle, Usage and full T3 menu behavior remain incomplete.
 

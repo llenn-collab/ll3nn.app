@@ -8,6 +8,9 @@ import {CommandPalette} from '../src/ui/CommandPalette'
 import {ContextChip as ReferenceChip} from '../src/ui/ContextChip'
 
 import {Settings} from '../src/ui/Settings'
+import {SectionActions} from '../src/ui/SectionActions'
+import {MaterialActions} from '../src/ui/MaterialActions'
+
 import {defaultUISettings} from '../src/core/preferences'
 Element.prototype.scrollIntoView=()=>{}
 Element.prototype.checkVisibility=()=>true
@@ -42,4 +45,21 @@ test('palette renders the actual upstream command dialog and result item',async(
  const {getByRole,findByText}=render(<CommandPalette items={[{id:'one',label:'Open workspace',icon:'canvas',action}]} onClose={noop}/>)
  expect(getByRole('dialog',{name:'Command palette'}).getAttribute('data-slot')).toBe('command-dialog-popup')
  expect((await findByText('Open workspace')).closest('[data-slot=command-item]')).not.toBeNull()
+})
+test('section editor uses source-backed dialog and retains its save operation',()=>{
+ const onCommand=vi.fn(),onClose=vi.fn()
+ const section={id:'s',workspaceId:'w',title:'Notes',x:0,y:0,width:260,height:160,parentId:null,color:'neutral' as const,collapsed:false,locked:false}
+ const view={id:'w',kind:'Canvas' as const,name:'Example',createdAt:1,forkOf:null,placements:[],connections:[],sections:[section]}
+ const r=render(<SectionActions section={section} view={view} onClose={onClose} onCommand={onCommand}/>)
+ expect(r.getByRole('dialog',{name:'Section · Notes'}).getAttribute('data-slot')).toBe('dialog-popup')
+ fireEvent.change(r.getByLabelText('Title'),{target:{value:'Updated'}})
+ fireEvent.click(r.getByRole('button',{name:'Save section'}))
+ expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({type:'updateSection',id:'s',patch:expect.objectContaining({title:'Updated'})}))
+})
+test('material actions use source-backed dialog without bypassing confirmation',()=>{
+ const onCommand=vi.fn()
+ const view={id:'w',kind:'Canvas' as const,name:'Example',createdAt:1,forkOf:null,placements:[],connections:[]}
+ const r=render(<MaterialActions view={view} selected={[]} onClose={()=>{}} onCommand={onCommand}/>)
+ expect(r.getByRole('dialog',{name:'0 selected · Actions'}).getAttribute('data-slot')).toBe('dialog-popup')
+ expect(onCommand).not.toHaveBeenCalled()
 })

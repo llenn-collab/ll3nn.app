@@ -1,6 +1,6 @@
 # ll3nn desktop interface map
 
-Engineering guide for v0.5.0. Follow the [product brief](../bundle/product.md) for behavior and the [T3 source kit](../upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) for visual references. The kit includes relevant original components, CSS and computed tokens. No full T3 checkout is needed.
+Engineering guide for v1.0.0. Follow the [product brief](../bundle/product.md) for behavior and the [T3 source kit](../upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) for visual references. The kit includes relevant original components, CSS and computed tokens. No full T3 checkout is needed.
 
 | When a feature affects… | Put it here | T3 kit family |
 |---|---|---|
@@ -22,3 +22,7 @@ Use semantic theme values in app/src/ui/tokens.css and component rules in app/sr
 Alignment reaches 1,200 screen pixels across rows or columns. The standard capture threshold is 9 screen pixels. Alt bypasses snapping. Equal-spacing candidates stay local to the moving row or column. Drag a box directly outside edit mode, or use its handle. Links preview the same boundary anchors used for release, with 18 screen pixels of tolerance. Hold Z and drag right or left. Every 180 pixels doubles or halves zoom around the press point, bounded to 10–400%.
 
 Discard only untouched auto-width prose created in this session. The existing revision, usage and history safeguards apply. Keep trailing blank paragraphs in storage and focus the last populated block on entry. Clipboard image bytes take priority over accompanying URLs. Retain missing-original warnings.
+
+### v1.0 source comparison
+
+Use the [pinned T3 web source](https://github.com/pingdotgg/t3code/tree/4b537877100a96c40f85176ce66e8be59a4631dd/apps/web/src) for the top bar, sidebar and search behavior. Keep the 52px top bar and compact controls. The Mac traffic light inset, project filter reset and local status actions are ll3nn adaptations. They do not establish new product decisions.

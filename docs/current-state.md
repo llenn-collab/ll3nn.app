@@ -1,6 +1,12 @@
 # Current implementation and verification status
 
-## Installed v0.5.4 · 24 December 2026 — density correction
+## Installed v1.0.0 · 24 December 2026
+
+Based on 7faa7f6, the source for the v0.5.4 installation. The release keeps schema 7 and local.ll3nn.memory. The title bar reserves physical space for macOS window controls and shortens status actions at compact widths. Backup and sync cues open their own settings. A visible project filter can be cleared directly. Thread search scrolls with keyboard selection and ignores composition keystrokes. Text tools show active marks and account for interface zoom.
+
+Typecheck and 116 tests passed, including migrations and rollback. The disposable round trip restored exact rows. The installer verified the ad hoc signature and ran the packaged canvas fixture including backup navigation, project filtering, search and Bold toggling. Full matched-state comparison, physical keyboard testing and broader workflow testing remain open.
+
+## Previous v0.5.4 · 24 December 2026 — density correction
 
 Thread Details uses the upstream hidden-heading grouping, no separate title/close row, 280px default width and 32px/13px rows. Combined Fit/origin and Section/text controls using source split-control parts; condensed workspace identity. Root remains 16px for T3 rem geometry; inherited legacy UI text is 14px. Sizing baseline 2 resets superseded baseline-1 size preferences to 100%, 16/14/13px and 256/280px sidebar/card, without altering authored elements or unrelated preferences. Canvas context menu uses Base UI with T3 contextMenuFallback.ts metrics (14px text, 28px rows), preserving full Material Actions via menu. Sidebar pointer context opens at pointer. Native same-fixture card 320×650 → 280×410, 3 → 0 visible section headings; both themes, 116 tests/44 suites, shell and canvas smoke, installed density test, strict signature and single Spotlight bundle verified. Evidence app/out/v054-density. Prior binary hidden in installed-ll3nn-v0.5.4-before-density.backup. Full matched-state fidelity across all surfaces remains open.
 

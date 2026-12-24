@@ -57,7 +57,7 @@ kbd:not([data-slot]){font-size:11px;line-height:18px;min-width:18px;display:inli
 .collapsed .workspace-list section{padding-top:8px}
 .workspace{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden}
 .canvas-viewport{position:absolute;inset:0;background-color:var(--canvas);background-image:radial-gradient(circle,var(--dot) 0.75px,transparent 1px);outline:none;overflow:hidden;touch-action:none;cursor:default}
-.canvas-viewport:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.canvas-viewport:focus-visible{outline:1px solid color-mix(in srgb,var(--ring) 40%,transparent);outline-offset:-1px}
 .world{position:absolute;inset:0;transform-origin:0 0;pointer-events:none}
 .world>*{pointer-events:auto}
 .connections{position:absolute;overflow:visible;width:1px;height:1px;pointer-events:none}
@@ -437,3 +437,32 @@ body{font-size:.875rem;line-height:1.25rem}
 .breadcrumb{font-size:.875rem}
 .titlebar-right{gap:4px}
 }
+
+.format-toolbar button {
+  display:grid;
+  place-items:center;
+  color:var(--muted-foreground);
+  border-radius:6px;
+  font-family:inherit;
+}
+.format-toolbar button:hover {background:var(--muted);color:var(--foreground)}
+.format-toolbar button[aria-pressed=true] {background:var(--primary);color:var(--primary-foreground)}
+.format-toolbar button:focus-visible {outline:2px solid var(--ring);outline-offset:-2px}
+
+.titlebar {container-type:inline-size;height:var(--workspace-topbar-height,52px)}
+.titlebar .breadcrumb {flex:1;overflow:hidden}
+.titlebar .breadcrumb svg {flex:none;color:var(--muted-foreground)}
+.titlebar .save-state {color:var(--muted-foreground);padding-inline:6px}
+.titlebar .save-state[aria-label="Not saved"] {color:var(--destructive)}
+@container (max-width: 920px) {
+  .titlebar-right .backup-cue span,.titlebar-right .save-state span,.breadcrumb small {display:none}
+  .titlebar-right .backup-cue {width:28px;padding:0}
+}
+@container (max-width: 600px) {
+  .titlebar-right {gap:0}
+  .titlebar-right [aria-label="Enter or exit fullscreen"],.breadcrumb svg {display:none}
+}
+@media (forced-colors:active) {
+  .canvas-viewport:focus-visible {outline:2px solid Highlight;outline-offset:-2px}
+}
+.ll3nn-t3-sidebar,.ll3nn-sidebar-titlebar {max-width:calc(56vw / var(--app-zoom,1))}

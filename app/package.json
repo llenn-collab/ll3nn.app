@@ -14,7 +14,9 @@
     "package": "electron-forge package",
     "agent": "tsx src/agent-cli.ts",
     "prepackage": "node scripts/build-cli.cjs",
-    "postpackage": "node scripts/name-package.cjs"
+    "postpackage": "node scripts/name-package.cjs",
+    "design:build": "node scripts/reference-index.cjs && vite build --config vite.reference.config.mts",
+    "design:reference": "npm run design:build && node scripts/reference-serve.cjs"
   },
   "keywords": [],
   "author": "ll3nn",

@@ -1,3 +1,10 @@
+import {Checkbox} from './t3/checkbox'
+import {SettingsSection} from './t3/SettingsSection'
+import {SettingsFields} from './t3/SettingsFields'
+import {Button} from './t3/button'
+import {Input} from './t3/input'
+import {Switch} from './t3/switch'
+import {SettingSelect} from './t3/SettingSelect'
 import {useEffect,useState} from 'react'
 import type {Level,AgentRequest} from '../core/agents'
 import {documentText,textDocument} from '../core/types'
@@ -12,11 +19,11 @@ export function AgentSettings(){
  const workspaces=api().execute({type:'list'})
  useEffect(()=>{void api().agentHostStatus().then(setHost,e=>setError(String(e)))},[])
  const run=(fn:()=>void)=>{try{fn();setError('')}catch(e){setError(String(e))}}
- return <div className="settings-group"><p>Agents can read permitted workspaces and submit frozen requests. Only the owner approves integration. No hosted service is required.</p><div className="settings-row"><div><strong>Local agent host</strong><p>{host.active?host.path:'Stopped'}</p></div><button onClick={()=>{void (host.active?api().stopAgentHost():api().startAgentHost()).then(setHost,e=>setError(String(e)))}}>{host.active?'Stop host':'Start host'}</button></div>
- <label>Agent name<input value={name} onChange={e=>setName(e.target.value)}/></label><label>Capability<select value={level} onChange={e=>setLevel(e.target.value as Level)}>{['Read','Create','Edit','Manage','Full'].map(l=><option key={l}>{l}</option>)}</select></label>
- <fieldset><legend>Allowed workspaces</legend>{workspaces.map(w=><label key={w.id}><input type="checkbox" checked={scope.includes(w.id)} onChange={e=>setScope(s=>e.target.checked?[...s,w.id]:s.filter(id=>id!==w.id))}/>{w.name}</label>)}</fieldset><button disabled={!name.trim()} onClick={()=>run(()=>{const r=api().execute({type:'agentGrant',name,workspaceIds:scope,level});setToken(r.token);setGrants(api().execute({type:'agentGrants'}));setName('')})}>Create capability</button>
- {token&&<div role="status"><p>Copy this secret once to the authorized agent's environment. It is not stored in plaintext.</p><input readOnly aria-label="New agent token" value={token}/><button onClick={()=>setToken('')}>Hide token</button></div>}
- {grants.map(g=><div key={g.id} className="settings-row"><div><strong>{g.name} · {g.level}</strong><p>{g.workspaceIds.length} workspace(s) · {g.revoked?'Revoked':'Active'}</p></div><button disabled={g.revoked} onClick={()=>run(()=>{api().execute({type:'agentRevoke',id:g.id});setGrants(api().execute({type:'agentGrants'}));setToken('')})}>Revoke</button></div>)}{error&&<p role="alert">{error}</p>}</div>
+ return <SettingsSection title="Agent access" className="[&_[data-slot=settings-group]>label]:block [&_[data-slot=settings-group]>label]:p-3 [&_[data-slot=settings-group]>p]:p-3 [&_fieldset]:p-3"><p>Agents can read permitted workspaces and submit frozen requests. Only the owner approves integration. No hosted service is required.</p><SettingsFields className=""><div><strong>Local agent host</strong><p>{host.active?host.path:'Stopped'}</p></div><Button variant="outline" onClick={()=>{void (host.active?api().stopAgentHost():api().startAgentHost()).then(setHost,e=>setError(String(e)))}}>{host.active?'Stop host':'Start host'}</Button></SettingsFields>
+ <label>Agent name<Input nativeInput value={name} onChange={e=>setName(e.target.value)}/></label><label>Capability<SettingSelect label="Capability" value={level} options={['Read','Create','Edit','Manage','Full'].map(l=>({value:l,label:l}))} onChange={v=>setLevel(v as Level)}/></label>
+ <fieldset><legend>Allowed workspaces</legend>{workspaces.map(w=><label key={w.id}><Checkbox aria-label={w.name} checked={scope.includes(w.id)} onCheckedChange={checked=>setScope(s=>checked?[...s,w.id]:s.filter(id=>id!==w.id))}/>{w.name}</label>)}</fieldset><Button variant="outline" disabled={!name.trim()} onClick={()=>run(()=>{const r=api().execute({type:'agentGrant',name,workspaceIds:scope,level});setToken(r.token);setGrants(api().execute({type:'agentGrants'}));setName('')})}>Create capability</Button>
+ {token&&<div role="status"><p>Copy this secret once to the authorized agent's environment. It is not stored in plaintext.</p><Input nativeInput readOnly aria-label="New agent token" value={token}/><Button variant="outline" onClick={()=>setToken('')}>Hide token</Button></div>}
+ {grants.map(g=><SettingsFields key={g.id} className=""><div><strong>{g.name} · {g.level}</strong><p>{g.workspaceIds.length} workspace(s) · {g.revoked?'Revoked':'Active'}</p></div><Button variant="outline" disabled={g.revoked} onClick={()=>run(()=>{api().execute({type:'agentRevoke',id:g.id});setGrants(api().execute({type:'agentGrants'}));setToken('')})}>Revoke</Button></SettingsFields>)}{error&&<p role="alert">{error}</p>}</SettingsSection>
 }
 function RequestPreview({request,view}:{request:AgentRequest;view:WorkspaceView|null}){
  const changes=request.changes.filter(c=>c.status==='pending')

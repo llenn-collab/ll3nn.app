@@ -20,8 +20,7 @@ async function run(){const c=await connect(log);try{
  await c.key('b','KeyB',4);await c.wait('!!document.querySelector("[data-slot=sidebar]")')
  for(const theme of ['dark','light']){
   await click('button[aria-label="Settings"]')
-  await c.click('[data-slot=select-trigger][aria-label=Theme]');await c.wait('!!document.querySelector("[data-slot=select-popup]")')
-  await c.evaluate(`Array.from(document.querySelectorAll('[data-slot=select-item]')).find(e=>e.textContent.trim().toLowerCase()===${JSON.stringify(theme)}).click()`)
+  await click(theme==="dark"?'[aria-label="Use dark mode"]':'[aria-label="Use light mode"]')
   await c.wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`)
   await click('button[aria-label="Close settings"]')
   await c.click('[aria-label="Search threads"]');await c.type('Research')

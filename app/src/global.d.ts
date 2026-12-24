@@ -8,7 +8,7 @@ declare global{
   const MAIN_WINDOW_VITE_DEV_SERVER_URL:string|undefined
   const MAIN_WINDOW_VITE_NAME:string
   interface Window{
-    ll3nn:{knowledgeStatus():Promise<ReturnType<KnowledgeController['status']>>;
+    ll3nn:{recordDiagnostic(event:unknown):Promise<boolean>;knowledgeStatus():Promise<ReturnType<KnowledgeController['status']>>;
       verifyKnowledgeRepo(repo:string):ReturnType<KnowledgeController['verify']>;
       generateKnowledgeKey(token:string):Promise<string>;
       configureKnowledge(token:string,key:string,confirmed:boolean,existing:boolean):ReturnType<KnowledgeController['configure']>;

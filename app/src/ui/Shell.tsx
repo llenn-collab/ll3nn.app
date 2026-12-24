@@ -1,3 +1,4 @@
+import {CameraPersistence} from './cameraPersistence'
 import {SidebarStageBackdrop} from './t3/SidebarStageBackdrop'
 import {closeOpenPopups} from './t3/open-popups'
 import {MaximizeIcon} from 'lucide-react'
@@ -57,17 +58,15 @@ export function Shell(){
  const [initialSession]=useState(()=>api().execute({type:'librarySession'}))
  const current=useRef({activeId,session:initialSession})
  current.current.activeId=activeId
- const cameraWrites=useRef(new Map<string,Camera>()),cameraTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const cameraWrites=useRef(new CameraPersistence())
  const [nav,setNav]=useState(()=>api().execute({type:'navigation'}))
  const [back,setBack]=useState<string[]>([]),[forward,setForward]=useState<string[]>([])
  const [backupNeeded,setBackupNeeded]=useState(false),[syncPending,setSyncPending]=useState(false)
  useEffect(()=>{if(!ui.syncReminders){setSyncPending(false);return}const update=()=>{void api().knowledgeStatus().then(s=>setSyncPending(s.pending&&!s.busy)).catch(()=>{})};update();const t=setInterval(update,60000);return()=>clearInterval(t)},[ui.syncReminders,modal,reviewEpoch])
  useEffect(()=>{window.ll3nn.recoveryStatus().then(s=>setBackupNeeded(!s.backupFolder)).catch(()=>{})},[modal,reviewEpoch])
- const flushCamera=()=>{
-  if(cameraTimer.current)clearTimeout(cameraTimer.current)
-  for(const [id,c] of cameraWrites.current){try{api().execute({type:'setCamera',id,camera:c,session:current.current.session});cameraWrites.current.delete(id)}catch{ /* retain for later flush; view state is non-authorial */ }}
- }
- const changeCamera=(id:string,c:Camera)=>{setCameras(old=>({...old,[id]:c}));cameraWrites.current.set(id,c);if(cameraTimer.current)clearTimeout(cameraTimer.current);cameraTimer.current=setTimeout(flushCamera,200)}
+ const writeCamera=(id:string,c:Camera)=>{api().execute({type:'setCamera',id,camera:c,session:current.current.session})}
+ const flushCamera=()=>cameraWrites.current.flush(writeCamera)
+ const changeCamera=(id:string,c:Camera)=>{setCameras(old=>({...old,[id]:c}));cameraWrites.current.enqueue(id,c,writeCamera)}
  useEffect(()=>{if(view)for(const p of view.placements)if(!edits.current.has(p.id))revisions.current.set(p.id,p.revisionId)},[view])
  const previousFocus=useRef<HTMLElement|null>(null),resize=useRef<{start:number;width:number}|null>(null)
  const camera=activeId?cameras[activeId]??defaultCamera:defaultCamera
@@ -228,7 +227,7 @@ export function Shell(){
   {id:'fullscreen',label:'Enter or exit fullscreen',icon:'sidebar',action:()=>{void api().toggleFullscreen();close()}},
   {id:'settings',label:'Settings',detail:shortcutDisplay(ui.shortcuts.settings),icon:'settings',action:()=>open({type:'settings'})},
   {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed});close()}},
-  {id:'workspace-trash',label:'Open Trash',icon:'trash',action:()=>open({type:'workspaceTrash'})},
+  {id:'open-trash',label:'Open Trash',icon:'trash',action:()=>open({type:'workspaceTrash'})},
   {id:'recovery',label:'Commits, forks and recycle bin',icon:'inbox',action:()=>open({type:'recovery'})},
   ...(['text','table','checklist','code'] as const).map(kind=>({id:'new-'+kind,label:'Add '+kind,detail:shortcutDisplay(ui.shortcuts[('new'+kind[0].toUpperCase()+kind.slice(1)) as ShortcutId]),icon:'text',action:()=>createMaterial(kind)})),
   {id:'capture',label:'Capture image or link',icon:'plus',action:()=>open({type:'capture',geometry:{x:120,y:120,width:260}})},
@@ -276,7 +275,7 @@ export function Shell(){
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}
-  {modal?.type==='settings'&&<Settings theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setDetailsWidth(nextUI.detailsWidth);setCollapsed(nextUI.collapsed);cameraWrites.current.clear();if(cameraTimer.current)clearTimeout(cameraTimer.current);current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
+  {modal?.type==='settings'&&<Settings theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setDetailsWidth(nextUI.detailsWidth);setCollapsed(nextUI.collapsed);cameraWrites.current.clear();current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close} searchItems={searchItems} workspaces={workspaces}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}
   {(modal?.type==='create'||modal?.type==='rename')&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><form className="small-dialog" role="dialog" aria-modal="true" aria-label={modal.type==='rename'?'Rename workspace':'New workspace'} onSubmit={e=>{e.preventDefault();create()}}><header className="modal-header"><strong>{modal.type==='rename'?'Rename workspace':'New workspace'}</strong><button className="icon-button" type="button" aria-label="Close" onClick={close}><Icon name="x"/></button></header><div className="dialog-content">{modal.type==='create'&&<div className="segmented">{(['Universe','Canvas'] as const).map(k=><button type="button" key={k} className={kind===k?'active':''} onClick={()=>setKind(k)}><Icon name={k.toLowerCase()}/>{k}</button>)}</div>}<label>Name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={kind==='Universe'?'e.g. Philosophy':'e.g. Video research'}/></label></div><footer className="dialog-footer"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" disabled={!name.trim()} className="primary-button">{modal.type==='rename'?'Save':'Create'}</button></footer></form></div>}

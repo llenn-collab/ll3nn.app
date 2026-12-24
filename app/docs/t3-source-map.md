@@ -29,3 +29,10 @@ From 02-nightly-sidebar: SidebarThreadHeader.tsx (source presentation, dependenc
 ## v0.5.4 integration
 
 T3 source kit 02-nightly-sidebar/original-source/components/SidebarStageBackdrop.tsx and ProjectMonogram.tsx (local identity/state adapters), 00-shared-design-system/source/apps/web/src/components/ui/collapsible-section-header.tsx, and pinned upstream apps/web/src/components/ui/dialog.tsx. Live sidebar uses the original menu and radio components for filtering and row actions, and actual workspace groups rather than unsupported T3 shelves. SectionActions and MaterialActions use DialogPopup, DialogHeader, DialogPanel and original Button/Input controls via ActionDialog. Thread Details is the sole canvas-tools presentation, with no legacy floating toolbar. Full upstream stateful parents and all workflow surfaces remain outside this increment.
+
+
+## v0.5.4 reference and Settings hardening revision
+
+- 03-settings: SettingsSidebarNav and settingsLayout presentation recipe, SettingsGroup/SettingsSection source, AppRouteModal from app shell, WorkspacePageContainer, ThemeSettings appearance mode tile subtree and ThemeWireframe. Local categories, functional preferences, responsive search, and theme-mode adapters replace T3 router/providers. Source-backed keybinding controls with local shortcut validation and nested edit/reset dialogs. SettingsFields and SettingSlider are local adapters of SettingsRow and AppearanceSettingsPanel slider recipes.
+- AgentSettings, KnowledgeSettings and LibrarySettings use original Button, Input, Checkbox, Switch, Select and SettingsSection where applicable while retaining their local permission/backup/recovery behavior. Legacy Settings-only CSS selectors removed. This is not a wholesale copy of the upstream settings runtime; unrelated settings remain reference-only.
+- [Developer reference](../../design-reference/README.md) indexes the full supplied kit, original code, source hashes, source excerpts, interactive reconstructions and original recording. The catalogue and recording are not packaged in the application. Exact native matched-state certification remains open.

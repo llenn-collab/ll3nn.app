@@ -1,13 +1,10 @@
+import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync, realpathSync } from 'node:fs'
-import { dirname, basename, join } from 'node:path'
-import { schema, SCHEMA_VERSION, migration2, migration3, migration4, migration5, migration6, migration7 } from './schema'
 import {readStructured} from './structured'
 import {readUISettings,canvasSizes} from './preferences'
 import { History } from './history'
-import {assertTestPath} from './testIsolation'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
@@ -45,37 +42,10 @@ export class Library {
   private freshEmptyText=new Map<string,string>()
   private writerLock:Database.Database|null=null
   constructor(path:string){
-    assertTestPath(path)
-    if(path!==':memory:')for(const suffix of ['-wal','-shm','-journal'])assertTestPath(path+suffix)
     this.path=path
-    if(path!==':memory:')mkdirSync(dirname(path),{recursive:true})
-    if(path!==':memory:'){
-      // SQLite owns the OS advisory lock; a crash releases it without stale PID cleanup.
-      const canonical=existsSync(path)?realpathSync(path):join(realpathSync(dirname(path)),basename(path))
-      const lockPath=canonical+'.writer-lock.sqlite'
-      for(const suffix of ['', '-wal','-shm','-journal'])assertTestPath(lockPath+suffix)
-      const lock=new Database(lockPath)
-      try{lock.pragma('busy_timeout = 0');lock.exec('BEGIN EXCLUSIVE');this.writerLock=lock}
-      catch(e){lock.close();throw new Error('Library is already open in another writer. Close it before opening again.',{cause:e})}
-    }
-    try{this.db=new Database(path)}catch(e){this.writerLock?.close();throw e}
-    try {
-      this.db.pragma('foreign_keys = ON')
-      this.db.pragma('busy_timeout = 5000')
-      const version=Number(this.db.pragma('user_version',{simple:true}))
-      if(version>SCHEMA_VERSION)throw new Error('This library needs a newer app')
-      if(version!==0&&version<SCHEMA_VERSION&&path!==':memory:'){
-        const dest=path+'.pre-upgrade-'+version+'-'+randomUUID()+'.sqlite',temp=dest+'.partial'
-        try{
-          this.db.prepare('VACUUM INTO ?').run(temp)
-          const copy=new Database(temp,{readonly:true});try{if(copy.pragma('integrity_check',{simple:true})!=='ok')throw new Error('Pre-upgrade backup integrity check failed')}finally{copy.close()}
-          const fd=openSync(temp,'r');try{fsyncSync(fd)}finally{closeSync(fd)};renameSync(temp,dest)
-        }finally{if(existsSync(temp))unlinkSync(temp)}
-      }
-      if(version<SCHEMA_VERSION)this.db.transaction(()=>{if(version===0)this.db.exec(schema);if(version<=1)this.db.exec(migration2);if(version<=2)this.db.exec(migration3);if(version<=3)this.db.exec(migration4);if(version<=4)this.db.exec(migration5);if(version<=5)this.db.exec(migration6);if(version<=6)this.db.exec(migration7)})()
-      if(path!==':memory:')this.db.pragma('journal_mode = WAL')
-      this.db.pragma('synchronous = FULL')
-    }catch(e){try{this.db.close()}finally{this.writerLock?.close()}throw e}
+    const connection=openLibraryConnection(path)
+    this.db=connection.db
+    this.writerLock=connection.writerLock
   }
   close(){this.history.clear();try{this.db.close()}finally{this.writerLock?.close();this.writerLock=null}}
   listWorkspaces():Workspace[]{return this.db.prepare('SELECT * FROM workspaces WHERE trashedAt IS NULL AND purgedAt IS NULL ORDER BY createdAt,rowid').all() as Workspace[]}

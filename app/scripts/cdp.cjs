@@ -1,7 +1,7 @@
 const {readFileSync,writeFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
 const delay=ms=>new Promise(r=>setTimeout(r,ms))
-async function connect(log){
+async function connect(log,target="index.html"){
  let url
  for(let i=0;i<80;i++){
   try{url=readFileSync(log,'utf8').match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1]}catch{}
@@ -11,7 +11,7 @@ async function connect(log){
  const base=new URL(url);base.protocol='http:';base.pathname='/json/list'
  let page
  for(let i=0;i<80;i++){
-  try{page=(await(await fetch(base)).json()).find(t=>t.type==='page'&&t.url.includes('index.html'))}catch{}
+  try{page=(await(await fetch(base)).json()).find(t=>t.type==='page'&&t.url.includes(target))}catch{}
   if(page)break;await delay(100)
  }
  if(!page)throw Error('App page not found')

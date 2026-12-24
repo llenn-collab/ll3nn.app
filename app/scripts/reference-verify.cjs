@@ -1,0 +1,30 @@
+// Only fixture-scoped headless browser state, no application IPC or production library.
+const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const {connect,delay}=require('./cdp.cjs')
+const root=process.env.LL3NN_TEST_ROOT;assert(root&&fs.readFileSync(path.join(root,'.ll3nn-test-root'),'utf8').trim()==='ll3nn-disposable-v1')
+const dest=path.resolve('out/v054-hardening');fs.mkdirSync(dest,{recursive:true})
+const server=spawn(process.execPath,['scripts/reference-serve.cjs'],{env:{...process.env,LL3NN_REFERENCE_PORT:'0'}})
+let chrome,c
+async function run(){
+ const address=await new Promise((resolve,reject)=>{server.stdout.on('data',b=>{const m=String(b).match(/http:\/\/127\.0\.0\.1:\d+/);if(m)resolve(m[0])});server.on('error',reject);server.on('exit',()=>reject(Error('server exited')))})
+ const index=require('../reference/generated.json')
+ assert.equal(index.families.length,18)
+ for(const f of index.families)for(const url of [f.preview,f.catalog])if(url){const r=await fetch(address+url,{method:'HEAD'});assert.equal(r.status,200,url)}
+ assert.equal((await fetch(address+'/kit/%2e%2e%2f%2e%2e%2fAGENTS.md')).status,404)
+ const recording=await fetch(address+'/recording/settings-recording.mp4',{headers:{Range:'bytes=0-99'}});assert.equal(recording.status,206);assert.equal((await recording.arrayBuffer()).byteLength,100)
+ const log=path.join(root,'chrome.log'),fd=fs.openSync(log,'w')
+ chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--user-data-dir='+path.join(root,'chrome'),address+'/reference.html'],{stdio:['ignore',fd,fd]})
+ c=await connect(log,'reference.html');await c.wait('document.querySelector("h1")?.textContent.includes("developer reference")')
+ assert.equal(await c.evaluate('typeof window.ll3nn'),'undefined')
+ assert.equal(await c.evaluate(`document.querySelectorAll('a[href*="/index.html"]').length`),index.families.filter(f=>f.preview).length)
+ await c.wait('document.querySelector("video").readyState>=1');assert((await c.evaluate('document.querySelector("video").duration'))>200)
+ await c.evaluate('document.querySelector("video").currentTime=120');await c.wait('document.querySelector("video").currentTime>=119')
+ await c.click('[aria-label="Search source"]');await c.type('Keybindings');await delay(100);assert(await c.evaluate('Array.from(document.querySelectorAll("summary")).some(e=>e.textContent.toLowerCase().includes("keybinding"))'))
+ await c.evaluate('Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="Settings").click()');await c.wait('!!document.querySelector("[aria-label=\\\"Sample selection\\\"]")')
+ await c.click('[aria-label="Use light mode"]');await c.wait('document.documentElement.dataset.theme==="light"')
+ await c.evaluate(`document.querySelector('[aria-label="Sample selection"]').scrollIntoView({block:'center'})`);await delay(100);await c.click('[aria-label="Sample selection"]');await c.wait('!!document.querySelector("[data-slot=select-popup]")');await c.screenshot(path.join(dest,'reference-dropdown.png'));await c.key('Escape','Escape')
+ await c.evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Open nested dialog").click()');await c.wait('!!document.querySelector("[data-slot=dialog-popup]")');await c.key('Escape','Escape')
+ await c.evaluate('Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="Primitives").click()');await c.wait('!!document.querySelector("[data-design-gallery]")');await c.screenshot(path.join(dest,'reference-primitives.png'))
+ assert.deepEqual(c.errors,[]);console.log('PASS reference: 18 families, source search, video metadata/seek, dropdown, dialog, primitives, path containment, no IPC')
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{c?.close();chrome?.kill();server.kill()})

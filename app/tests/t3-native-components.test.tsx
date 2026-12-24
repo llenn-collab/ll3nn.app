@@ -33,7 +33,8 @@ test('live settings uses the original T3 switch and updates preferences',()=>{
 test('settings navigation and theme picker use specialized upstream primitives',()=>{
  const noop=()=>{}, {getByRole}=render(<Settings theme="dark" ui={defaultUISettings} onUI={noop} onTheme={noop} onClose={noop} onSwitch={noop}/>)
  expect(getByRole('button',{name:'Appearance'}).getAttribute('data-slot')).toBe('sidebar-menu-button')
- expect(getByRole('combobox',{name:'Theme'}).getAttribute('data-slot')).toBe('select-trigger')
+ expect(getByRole('combobox',{name:'App zoom'}).getAttribute('data-slot')).toBe('select-trigger')
+ expect(getByRole('button',{name:'Use dark mode'}).getAttribute('aria-pressed')).toBe('true')
 })
 test('workspace reference renders the upstream ContextChip and invokes preview',()=>{
  const onPreview=vi.fn(),reference={targetId:'missing',targetKind:'Canvas' as const,fallback:'Research'}

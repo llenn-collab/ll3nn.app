@@ -5,3 +5,7 @@ coverage/
 *.sqlite*
 .DS_Store
 contracts/bin/
+
+/reference/generated.json
+
+/reference/local-evidence/

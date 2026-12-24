@@ -1,3 +1,4 @@
+import {recordDiagnostic} from './core/diagnostics'
 import {KnowledgeController} from './core/knowledgeController'
 import {writeFileSync,existsSync} from 'node:fs'
 import {startAgentServer} from './core/agentTransport'
@@ -7,7 +8,8 @@ import { type Library } from './core/library'
 import {LibraryManager} from './core/libraryManager'
 import {PreviewCache} from './core/previewCache'
 import {webURL} from './core/media'
-import { execute,type Command } from './core/commands'
+import { execute } from './core/commands'
+import {validateRendererCommand} from './core/commandBoundary'
 import { textDocument } from './core/types'
 import {testContext,assertTestPath} from './core/testIsolation'
 let manager:LibraryManager|null=null
@@ -30,6 +32,12 @@ function createWindow(){
   })
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   window.webContents.on('will-navigate',event=>event.preventDefault())
+  const created=window
+  created.webContents.on('render-process-gone',(_event,details)=>{
+    if(quit||created.isDestroyed()||details.reason==='clean-exit')return
+    recordDiagnostic(app.getPath('userData'),'renderer-gone')
+    void dialog.showMessageBox(created,{type:'warning',title:'ll3nn recovery',message:'The interface stopped responding.',detail:'Saved changes remain on disk. Reloading may discard unsaved edits.',buttons:['Reload interface','Close window'],defaultId:0,cancelId:1}).then(result=>{if(!created.isDestroyed()){if(result.response===0)created.webContents.reload();else created.close()}}).catch(()=>{})
+  })
   window.once('ready-to-show',()=>window?.show())
   window.on('closed',()=>{window=null})
   if(MAIN_WINDOW_VITE_DEV_SERVER_URL)void window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL)
@@ -39,6 +47,7 @@ function authorized(event:Electron.IpcMainEvent|Electron.IpcMainInvokeEvent){
   return !!window&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame
 }
 if(fixture){const profile=join(fixture.root,'test-profile');assertTestPath(profile);app.setPath('userData',profile);app.setPath('sessionData',profile)}
+process.on('uncaughtExceptionMonitor',()=>{if(app.isReady())recordDiagnostic(app.getPath('userData'),'main-error')})
 if(!app.requestSingleInstanceLock()){app.quit()}
 else{
   app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.focus()}})
@@ -59,9 +68,10 @@ else{
     session.defaultSession.setPermissionRequestHandler((_wc,_p,callback)=>callback(false))
     session.defaultSession.setPermissionCheckHandler(()=>false)
     if(app.isPackaged)session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_details,cb)=>cb({cancel:true}))
-    ipcMain.on('library:execute',(event,command:Command)=>{
+    ipcMain.on('library:execute',(event,payload:unknown)=>{
       try{
         if(!authorized(event))throw new Error('Unauthorized renderer')
+        const command=validateRendererCommand(payload)
         const value=execute(getLibrary(),command)
         if(command.type==='theme')nativeTheme.themeSource=command.value
         event.returnValue={ok:true,value}
@@ -70,6 +80,7 @@ else{
     const handle=(name:string,fn:(...args:any[])=>unknown)=>ipcMain.handle(name,(event,...args)=>{
       if(!authorized(event))throw new Error('Unauthorized renderer');return fn(...args)
     })
+    handle('diagnostics:record',(event:unknown)=>recordDiagnostic(app.getPath('userData'),event))
     handle('knowledge:status',()=>knowledge.status())
     handle('knowledge:verify',(repo:string)=>knowledge.verify(repo))
     handle('knowledge:generate-key',(token:string)=>knowledge.generate(token))

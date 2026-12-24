@@ -7,6 +7,13 @@ module.exports = {
     extraResource: ['THIRD-PARTY-NOTICES.txt'],
     ignore: [/^\/tests($|\/)/, /^\/src($|\/)/, /^\/migrations($|\/)/, /^\/docs($|\/)/],
   },
+  hooks: {
+    packageAfterCopy: async (_config, buildPath) => {
+      const fs = require('node:fs/promises'), path = require('node:path');
+      for (const name of ['reference', 'reference.html', 'vite.reference.config.mts', 'scripts/reference-index.cjs', 'scripts/reference-serve.cjs', 'scripts/reference-verify.cjs'])
+        await fs.rm(path.join(buildPath, name), { recursive: true, force: true });
+    }
+  },
   rebuildConfig: {onlyModules: []},
   makers: [{name:'@electron-forge/maker-zip',platforms:['darwin']}],
   plugins: [

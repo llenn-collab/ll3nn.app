@@ -1,6 +1,24 @@
 # Current implementation and verification status
 
-**As of 2026-12-21 — v0.3.0 release candidate, schema 3.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
+## Installed v0.5.0 · 24 December 2026
+
+One canonical ll3nn.app remains with display name ll3nn v0.5.0 and identifier local.ll3nn.memory. The app supports schema 7. Its installation did not require opening the working library. The [interface map](interface-map.md) defines control placement and canvas interaction choices. See the [ledger](../app/docs/build-notes.md) for evidence.
+
+Typecheck, 87 tests, migration coverage, fixture restoration and packaged and installed canvas checks passed. Physical Command-V, exhaustive T3 visual parity, scale profiling and independent review remain unverified. No release was published.
+
+## Historical status through 23 December 2026
+
+**As of 2026-12-23 — installed v0.3.0, schema 3; v0.4.0 schema-7 construction candidate; release verification underway.** Source release commit d9ca589; consolidation commit c904db0. This is the implementation-status authority, not a replacement for owner-approved product requirements. The [ledger](../app/docs/build-notes.md) contains test commands, results, decisions and exceptions.
+
+## v0.4.0 construction status
+
+- Owner decisions through Q225 supersede earlier deferred-scope statements only where specified in the [product brief](../bundle/product.md). The following v0.3.0 matrix is historical implementation evidence, not the new scope.
+- Phase 0: baseline typecheck and 31/31 tests passed; fixture root/launcher, path guards, CLI subprocess and exact schema-3 restore implemented and verified (33/33 tests). Candidate package and ad hoc signature verified; Electron 45.8.2 native SQLite 3.54.1 opened an isolated fixture. No GUI certification or production replacement. No schema change.
+- Source branch: construction/v0.4.0, application remote main baseline 2bd2cb7. Real working library, private archive and installed binary untouched. No knowledge sync configured or attempted. See ledger for evidence, remaining native and scale gates, and next action.
+- Phase 1: shell, independent typography/preferences, zoom/fullscreen implemented; CUA packaged checks at 900×650, 1280×800 and fullscreen, both themes. Exact source fidelity/state matrix remains open. See [source map](../app/docs/t3-source-map.md).
+- Phase 2: spatial operations, section hierarchy and connection presentation implemented in candidate schema 4; 50/50 tests, exact 11-table restore and signed isolated package. CUA section create/rename/collapse/lock/unlock verified; native drag, keyboard-only and undo/reopen matrix remains open. Candidate is not installed.
+- Phases 3–7: working implementations of structured content and text sizing, Details/shortcuts/Trash, portable imports/exports, staged agent requests and encrypted manual sync. Automated coverage is passing; native and feature completeness gates remain open.
+- Phase 8: recovered interrupted release work; expanded suite 85/85 in 32 files, typecheck, latest ARM64 package and strict signature, Electron native CLI, exact 13-table schema-7 round trip, disposable replacement/rollback, CUA keyboard creation/connection/group/undo/reopen, and same-machine 2500/10000 element native comparison. See [candidate handback](../app/docs/release-v0.4.0.md) for results and outstanding gates. No release or installation.
 
 ## Canonical location and safety
 

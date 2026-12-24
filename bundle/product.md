@@ -131,3 +131,20 @@ Drag an image from Safari or another external Mac browser into a Canvas or Unive
 Limit temporary previews and evict older entries as needed. Show storage used by originals, media retained only by history, disposable previews and other data. Distinguish bytes retained by commits from temporary previews. Reference-only commits preserve the link and available source information. Their previews depend on cache or source availability. Keep offline imports the available image through the local storage path. Offer this when only image data is available. Future commits preserve stored content. Earlier commits remain unchanged.
 
 [Related topics](feature-map.md)
+
+
+## v0.4.0 approved release scope · Q125–225, 22 Dec 2026
+
+These decisions supersede contradictory earlier scope statements. They specify intended behavior, not current implementation. The external construction brief remains the full authoritative build input; see current-state and ledger for evidence.
+
+- Source-first T3 fidelity, fixed SF Pro interface/canvas and Menlo technical fonts with limited independent sizes (16/16/14px defaults). Searchable settings and per-setting reset; app zoom separate from camera; fullscreen, quiet independently configurable grid, collapsible pointer-controlled right details panel. Main work keyboard-first with reassignable commands and native editing keys preserved.
+- Marquee on empty drag, space-drag and trackpad pan, spatial selection and nudge trial; collective operations respect every lock. Subtle snapping default with bypass, optional grid snap. Titled nested sections with cycle prevention, collapse, explicit unwrap/delete behavior. Curved undirected connections by default, optional direction, labels, routes and anchors. Intrinsic text width, wrapping and justification default on for suitable prose. First-class tables (trial), checklists and code with no execution. Preserve whole-element identity and prior media/borrow/review behavior.
+- Unified workspace/element Trash with restore, scoped irreversible deletion and independent optional retention (Never default); historical copies may persist. Local daily backups remain separate.
+- Smart paste preview for Markdown, supported Mermaid, CSV, structured JSON and native documents; deterministic trial layouts respect supplied coordinates and existing placement. Lossless offline versioned .ll3nn and JSON, explicit outside references, validation, collision-safe imports; portable copy is distinct from restore.
+- Local CLI and MCP with workspace-scoped permissions and frozen staged agent Push requests; no agent bypass of approval. Owner can continue typing with untouched focus/camera/undo, review subsets, resolve conflicts, return feedback, and preserve dependency and destination decisions. No hosted model or paid dependency.
+- SQLite remains operational authority; generated navigable ICM knowledge bundle is derived, not independently editable. Knowledge GitHub sync is explicitly manual Sync Now only, encrypted to a separate private repository; verify full snapshot, recovery key and independent restore before switching. No automatic merge or upload. Application source is separately committed and pushed at verified development boundaries without personal data.
+- Retain existing product invariants and runnable v0.3.0 until migration, data reliability, GUI, review, portability, concurrency, scale, recovery and packaging gates are satisfied. Defer formulas, shapes, sticky notes, standalone dividers, executable workflows, research browser and richer embeds.
+
+## v0.5.0 owner direction · 24 December 2026
+
+The design interview remains closed through Q225. The subsequent canvas request calls for longer snapping reach, smoother movement and connections, a consistent T3 interface with clear homes for future controls, removal of untouched empty text boxes, image paste with Command-V and no offline success caption, a caret at the end of existing content, held Z plus horizontal drag to zoom, and consistent optical icon sizes. Keep one local app and checkpoint major implementations. The [interface map](../docs/interface-map.md) records engineering choices separately.

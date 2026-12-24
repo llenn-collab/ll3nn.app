@@ -1,18 +1,7 @@
 # ll3nn · Current development handoff
 
-Updated 2026-12-21. The design interview is closed through Q124. Do not restart it or treat old examples as approved requirements.
+Updated 2026-12-24. Canonical ll3nn.app is v0.5.0 on construction/v0.4.0. The app supports schema 7. The working library was not inspected or migrated by development tests. Keep data/ and private/ closed. Use only the README fixture launcher.
 
-The canonical repository is `~/Documents/ll3nn`, branch `main`. The runnable app is `ll3nn.app` at its root, version 0.3.0, schema 3. The working library is `data/ll3nn-library.sqlite`; never use it as a fixture. No GitHub remote has been configured. The original project creation materials and superseded checkout are retained in the private archive.
+Read KNOWLEDGE.md, [current status](docs/current-state.md), [product decisions](bundle/product.md), [interface map](docs/interface-map.md) and the [T3 source kit](upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) as needed. The external v0.4.0 construction brief remains outside Git. See also the [feature map](bundle/feature-map.md), [experience map](bundle/design.md), [architecture checks](bundle/architecture.md) and [portable and agent contracts](app/contracts/README.md). The interview remains closed through Q225. The subsequent v0.5.0 request is recorded separately in the brief.
 
-## Read first
-
-- [Current release state and open gates](docs/current-state.md)
-- [Product decisions](bundle/product.md), [feature map](bundle/feature-map.md), [experience map](bundle/design.md), [architecture checks](bundle/architecture.md), [durable knowledge](KNOWLEDGE.md)
-- [Original execution plan](bundle/execution-plan.md), [upgrade plan](bundle/upgrade-plan.md), [execution ledger](app/docs/build-notes.md)
-- [T3 Code Design Kit](upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) and [visual comparison](app/out/upgrade-evidence/visual-report.html) (local, ignored)
-
-## Next action
-
-Finish C's interactive save/drop failure-injection gate first. Then complete renderer profiling and remaining placement/restore previews and verification. A and B are implemented; C is a verified runnable candidate, not certified complete against every original gate. D is deferred. No permanent workspace erasure, agent, sync, internal research browser or local video scope has been approved for this release.
-
-Preserve real data, stable IDs, prior revisions and review semantics. Use separate disposable libraries. Verify each increment and update the execution ledger and current-state document together. Build and replace the sole installed application using the local installer, not extra runnable copies. See [README](README.md) for setup.
+Checkpoints and verification are in [build notes](app/docs/build-notes.md). Keep one canonical installation and a versioned display name. Quit ll3nn before packaging because Forge replaces its output directory. Run the installer from app/ for local replacement. No publishing or personal sync was performed. Prior release reports are historical. Remaining checks include physical clipboard shortcuts, broader GUI and performance coverage and independent review.

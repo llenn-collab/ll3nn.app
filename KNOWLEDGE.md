@@ -1,5 +1,9 @@
 # ll3nn · Durable knowledge
 
+## v0.4.0 authority · owner, 2026-12-22
+
+Interview closed through Q225. The owner-approved v0.4.0 changes are summarized in the product brief. Earlier restrictions on agent access, portable content, unified Trash and GitHub transfer are superseded only by those explicit decisions. GitHub application source delivery and manual encrypted knowledge sync are distinct; no live library or plaintext knowledge may be published. Keep the runnable app usable and test only disposable fixtures. The external construction brief remains beside the repository and is not tracked.
+
 ## Constraints · owner, 2026-12-19 to 2026-12-20
 
 - One person’s private spatial thinking app. Essential work must function offline and without AI. No proactive observation, collaboration or publishing. Superseded — the absolute network ban gave way to YouTube thumbnails and requested web image retrieval (Q93–95) and future owner-directed research browsing (Q108, Q114).

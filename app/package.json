@@ -1,17 +1,20 @@
 {
   "name": "ll3nn",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Private offline spatial memory for macOS",
   "main": ".vite/build/main.cjs",
   "directories": {
     "test": "tests"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "node scripts/with-test-library.cjs -- node node_modules/vitest/vitest.mjs run",
     "start": "electron-forge start",
     "typecheck": "tsc --noEmit",
     "cli": "tsx src/cli.ts",
-    "package": "electron-forge package"
+    "package": "electron-forge package",
+    "agent": "tsx src/agent-cli.ts",
+    "prepackage": "node scripts/build-cli.cjs",
+    "postpackage": "node scripts/name-package.cjs"
   },
   "keywords": [],
   "author": "ll3nn",
@@ -47,6 +50,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "electron": "45.8.2",
+    "esbuild": "0.28.2",
     "jsdom": "31.3.0",
     "tsx": "4.23.16",
     "typescript": "7.1.2",

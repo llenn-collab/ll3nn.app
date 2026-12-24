@@ -1,12 +1,29 @@
+import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
+import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type PortableDocument,type PortableScope,type LayoutMode,type ImportInterpretation} from './portable'
 import type {SearchResult} from './search'
-import type { Library,Commit,CaptureEntry,ArrangeMode } from './library'
+import type { Library,Commit,CaptureEntry,ArrangeMode,TrashScope,RetentionPolicy } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
-import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection } from './types'
-export type UISettings={sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number}
-export const defaultUISettings:UISettings={sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:0.65,fontSize:14}
+import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, Section, SectionPatch, ConnectionStyle } from './types'
+import {defaultUISettings,readUISettings,updateUISettings,type UISettings} from './preferences'
+export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
 export type Command =
+  | {type:'interpretPaste';source:string}
+  | {type:'exportPortable';scope:PortableScope;format:'ll3nn'|'json'|'markdown'|'csv'|'mermaid'}
+  | {type:'previewPortable';destination:string|null;document:PortableDocument;offset:{x:number;y:number};layout:LayoutMode}
+  | {type:'importPortable';destination:string|null;document:PortableDocument;offset:{x:number;y:number};layout:LayoutMode}
+  | {type:'agentGrants'}
+  | {type:'agentGrant';name:string;workspaceIds:string[];level:Level}
+  | {type:'agentRevoke';id:string}
+  | {type:'agentRequests'}
+  | {type:'agentPendingCount'}
+  | {type:'agentResolve';id:string;version:number;accept:string[];reject:string[];feedback:string;create?:boolean;edits?:Record<string,Document>;rebased?:Record<string,string>}
   | {type:'list'}
+  | {type:'trashEntries'}
+  | {type:'trashPlan';scope:TrashScope}
+  | {type:'purgeTrash';scope:TrashScope;token:string}
+  | {type:'retentionPreview';policy:RetentionPolicy}
+  | {type:'setRetention';policy:RetentionPolicy;token:string}
   | {type:'listTrashedWorkspaces'}
   | {type:'workspaceTrashImpact';id:string}
   | {type:'trashWorkspace';id:string;token:string}
@@ -15,10 +32,19 @@ export type Command =
   | {type:'create';kind:WorkspaceKind;name:string}
   | {type:'rename';id:string;name:string}
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
-  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string}
+  | {type:'discardEmptyText';id:string;expectedRevisionId:string}
+  | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
+  | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
+  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
+  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null}
+  | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
+  | {type:'updateSection';id:string;patch:SectionPatch}
+  | {type:'deleteSection';id:string;deleteContents?:boolean}
+  | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
+  | {type:'duplicateSelection';ids:string[]}
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
   | {type:'navigation'}
@@ -61,28 +87,45 @@ export type CameraState=Record<string,{x:number;y:number;scale:number}>
 export type Navigation={recent:string[];pinned:string[]}
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
+  C extends {type:'agentGrants'}?Grant[]:
+  C extends {type:'agentGrant'}?{id:string;token:string}:
+  C extends {type:'agentRevoke'}?boolean:
+  C extends {type:'agentRequests'}?AgentRequest[]:
+  C extends {type:'agentPendingCount'}?number:
+  C extends {type:'agentResolve'}?AgentRequest:
+  C extends {type:'interpretPaste'}?ImportInterpretation:
+  C extends {type:'exportPortable'}?{text:string;losses:string[]}:
+  C extends {type:'previewPortable'}?ReturnType<typeof planPortableWorkspace>:
+  C extends {type:'importPortable'}?ReturnType<Library['importPortable']>:
+  C extends {type:'discardEmptyText'}?boolean:
+  C extends {type:'trashEntries'}?ReturnType<Library['trashEntries']>:
+  C extends {type:'trashPlan'}?ReturnType<Library['trashPlan']>:
+  C extends {type:'purgeTrash'}?ReturnType<Library['purgeTrash']>:
+  C extends {type:'retentionPreview'}?ReturnType<Library['retentionPreview']>:
+  C extends {type:'setRetention'}?RetentionPolicy:
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'}?Navigation:
-  C extends {type:'captureBatch'|'arrangeSelection'}?Placement[]:
+  C extends {type:'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
-  C extends {type:'add'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
+  C extends {type:'add'|'addAutoText'|'setTextStyle'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
   C extends {type:'search'}?SearchResult[]:
   C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'}?Placement[]:
-  C extends {type:'connect'|'editConnection'}?Connection:
+  C extends {type:'connect'|'editConnection'|'styleConnection'}?Connection:
+  C extends {type:'createSection'|'updateSection'}?Section:
   C extends {type:'removedConnections'}?Connection[]:
   C extends {type:'commit'}?Commit:
   C extends {type:'listCommits'}?Commit[]:
   C extends {type:'media'}?string|null:
   C extends {type:'storage'}?ReturnType<Library['storage']>:
-  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'}?boolean:
+  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
   C extends {type:'uiSettings'|'setUISettings'}?UISettings:
   C extends {type:'theme'}?Theme:
@@ -91,7 +134,22 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
   if(!command||typeof command!=='object'||typeof command.type!=='string')throw new Error('Invalid command')
   let value:unknown
   switch(command.type){
+    case 'interpretPaste':value=interpretPaste(command.source);break
+    case 'exportPortable':{const p=l.exportPortable(command.scope);value=command.format==='ll3nn'||command.format==='json'?{text:JSON.stringify(p,null,2),losses:['Portable copies exclude trash, commits, requests and earlier revisions. Use library backup for full recovery.']}:portableText(p,command.format);break}
+    case 'previewPortable':{const pkg=validatePortable(command.document);value=planPortableWorkspace(pkg.workspaces[0],command.destination?l.readWorkspace(command.destination).placements:[],command.offset,command.layout,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined);break}
+    case 'importPortable':value=l.importPortable(command.destination,command.document,command.offset,command.layout);break
+    case 'agentGrants':value=new AgentService(l).grants();break
+    case 'agentGrant':value=new AgentService(l).grant(command.name,command.workspaceIds,command.level);break
+    case 'agentRevoke':value=new AgentService(l).revoke(command.id);break
+    case 'agentRequests':value=new AgentService(l).requests();break
+    case 'agentPendingCount':value=new AgentService(l).pendingCount();break
+    case 'agentResolve':value=new AgentService(l).resolve(command.id,command.version,command.accept,command.reject,command.feedback,command.create,command.edits,command.rebased);break
     case 'list': value=l.listWorkspaces();break
+    case 'trashEntries':value=l.trashEntries();break
+    case 'trashPlan':value=l.trashPlan(command.scope);break
+    case 'purgeTrash':value=l.purgeTrash(command.scope,command.token);break
+    case 'retentionPreview':value=l.retentionPreview(command.policy);break
+    case 'setRetention':value=l.setRetention(command.policy,command.token);break
     case 'listTrashedWorkspaces':value=l.listTrashedWorkspaces();break
     case 'workspaceTrashImpact':value=l.workspaceTrashImpact(command.id);break
     case 'trashWorkspace':value=l.trashWorkspace(command.id,command.token);break
@@ -100,10 +158,19 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'create': value=l.createWorkspace(command.kind,command.name);break
     case 'rename': value=l.renameWorkspace(command.id,command.name);break
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
-    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId);break
+    case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
+    case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
+    case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
+    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
+    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId);break
+    case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break
+    case 'updateSection':value=l.updateSection(command.id,command.patch);break
+    case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true);break
+    case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
+    case 'duplicateSelection':value=l.duplicateSelection(command.ids);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
     case 'setCamera':{
       if(command.session!==l.sessionId)throw new Error('Library changed')
@@ -151,11 +218,10 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'media': {const m=l.media(command.hash);value=m?'data:'+m.mime+';base64,'+m.bytes.toString('base64'):null;break}
     case 'crop': value=l.crop(command.id,command.crop);break
     case 'storage': value=l.storage();break
-    case 'uiSettings':value=l.getSetting('uiSettings',defaultUISettings);break
+    case 'uiSettings':value=readUISettings(l.getSetting<Partial<UISettings>|null>('uiSettings',null));break
     case 'setUISettings': {
-      const old=l.getSetting('uiSettings',defaultUISettings),p=command.patch
-      const clamp=(n:unknown,fallback:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback
-      value=l.setSetting('uiSettings',{sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),collapsed:typeof p.collapsed==='boolean'?p.collapsed:old.collapsed,folded:p.folded?{Universe:!!p.folded.Universe,Canvas:!!p.folded.Canvas}:old.folded,grid:clamp(p.grid,old.grid,0,1),fontSize:clamp(p.fontSize,old.fontSize,12,20)});break
+      const old=readUISettings(l.getSetting<Partial<UISettings>|null>('uiSettings',null))
+      value=l.setSetting('uiSettings',updateUISettings(old,command.patch));break
     }
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break

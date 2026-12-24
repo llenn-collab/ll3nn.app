@@ -2,8 +2,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 APP="$ROOT/ll3nn.app"
-GENERATED="$ROOT/app/out/ll3nn-darwin-arm64/ll3nn.app"
-if pgrep -f '/Contents/MacOS/ll3nn$' >/dev/null; then
+VERSION="$(cd "$ROOT/app" && node -p 'require("./package.json").version')"
+GENERATED="$ROOT/app/out/ll3nn-darwin-arm64/ll3nn v$VERSION.app"
+if pgrep -f '/Contents/MacOS/ll3nn( |$)' >/dev/null; then
   echo 'Quit ll3nn before replacing its application bundle.' >&2
   exit 1
 fi
@@ -13,6 +14,11 @@ npm test
 npm run package
 codesign --force --deep --sign - "$GENERATED"
 codesign --verify --deep --strict "$GENERATED"
+node scripts/with-test-library.cjs -- node scripts/smoke-canvas.cjs
+if pgrep -f '/Contents/MacOS/ll3nn( |$)' >/dev/null; then
+  echo 'Quit ll3nn before replacing its application bundle.' >&2
+  exit 1
+fi
 STAGE="$(mktemp -d "$ROOT/.install-XXXXXX")"
 cleanup() {
   # On failure after moving the old bundle, restore it before removing the staging directory.
@@ -22,10 +28,10 @@ cleanup() {
   rm -rf "$STAGE"
 }
 trap cleanup EXIT
-ditto "$GENERATED" "$STAGE/new.app"
-codesign --verify --deep --strict "$STAGE/new.app"
+ditto "$GENERATED" "$STAGE/ll3nn v$VERSION.app"
+codesign --verify --deep --strict "$STAGE/ll3nn v$VERSION.app"
 if [ -e "$APP" ]; then mv "$APP" "$STAGE/previous.app"; fi
-mv "$STAGE/new.app" "$APP"
+mv "$STAGE/ll3nn v$VERSION.app" "$APP"
 if ! codesign --verify --deep --strict "$APP"; then
   mv "$APP" "$STAGE/failed.app"
   exit 1

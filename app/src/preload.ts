@@ -6,6 +6,18 @@ const api={
     if(!result?.ok)throw new Error(result?.error??'Library unavailable')
     return result.value
   },
+  knowledgeStatus:()=>ipcRenderer.invoke('knowledge:status'),
+  verifyKnowledgeRepo:(repo:string)=>ipcRenderer.invoke('knowledge:verify',repo),
+  generateKnowledgeKey:(token:string)=>ipcRenderer.invoke('knowledge:generate-key',token),
+  configureKnowledge:(token:string,key:string,confirmed:boolean,existing:boolean)=>ipcRenderer.invoke('knowledge:configure',token,key,confirmed,existing),
+  syncKnowledge:()=>ipcRenderer.invoke('knowledge:sync'),
+  knowledgeSnapshots:()=>ipcRenderer.invoke('knowledge:snapshots'),
+  restoreKnowledge:(commit?:string)=>ipcRenderer.invoke('knowledge:restore',commit),
+  savePortable:(text:string,extension:string)=>ipcRenderer.invoke('portable:save',text,extension),
+  agentHostStatus:()=>ipcRenderer.invoke('agent:host-status'),
+  startAgentHost:()=>ipcRenderer.invoke('agent:start-host'),
+  stopAgentHost:()=>ipcRenderer.invoke('agent:stop-host'),
+  toggleFullscreen:()=>ipcRenderer.invoke('view:fullscreen'),
   chooseFile:()=>ipcRenderer.invoke('library:choose-file'),
   previewMedia:(url:string,youtube:boolean,refresh=false)=>ipcRenderer.invoke('media:preview',url,youtube,refresh),
   keepOffline:(id:string)=>ipcRenderer.invoke('media:offline',id),

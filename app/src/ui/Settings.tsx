@@ -20,7 +20,7 @@ import {defaultUISettings,interfaceSizes,canvasSizes,codeSizes,appZooms,gridSpac
 import {Icon} from './Icon'
 import {ShortcutSettings} from './ShortcutSettings'
 import {LibrarySettings} from './LibrarySettings'
-type Category='General'|'Appearance'|'Typography'|'Canvas and interaction'|'Keyboard shortcuts'|'Agents and permissions'|'GitHub synchronisation'|'Storage and recovery'|'Advanced'
+export type Category='General'|'Appearance'|'Typography'|'Canvas and interaction'|'Keyboard shortcuts'|'Agents and permissions'|'GitHub synchronisation'|'Storage and recovery'|'Advanced'
 const groups=[
  {heading:'Preferences',hidden:true,items:[['General',Settings2Icon],['Appearance',PaletteIcon],['Typography',TypeIcon],['Canvas and interaction',PanelsTopLeftIcon],['Keyboard shortcuts',KeyboardIcon]]},
  {heading:'Agents',items:[['Agents and permissions',BotIcon]]},
@@ -31,14 +31,14 @@ type Row={category:Category;title:string;description:string;control:ReactNode;re
 function SettingRow({row}:{row:Row}){
  return <div data-slot="settings-row" tabIndex={-1} className="group/settings-row @container/settings-row rounded-xl px-3 sm:px-4 py-3"><div className="flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8"><div className="min-w-0 flex-1 space-y-1"><div className="flex min-h-5 items-center gap-1.5"><h3 className="min-w-0 text-sm font-medium text-foreground">{row.title}</h3>{row.reset&&<ChromeButton variant="ghost-muted" size="icon-micro" className="disabled:opacity-0" disabled={!row.changed} title="Reset to default" aria-label={'Reset '+row.title} onClick={row.reset}><Icon name="undo" size={14}/></ChromeButton>}</div><p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">{row.description}</p></div><div className="flex w-full min-w-0 shrink-0 items-center gap-2 @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">{row.control}</div></div></div>
 }
-export function Settings({theme,ui,onUI,onTheme,onClose,onSwitch}:{theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void}){
- const [tab,setTab]=useState<Category>('Appearance'),[query,setQuery]=useState('')
+export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{initialTab?:Category;theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void}){
+ const [tab,setTab]=useState<Category>(initialTab??'Appearance'),[query,setQuery]=useState('')
  const [compactSearch,setCompactSearch]=useState(false);const search=useRef<HTMLInputElement>(null);const page=useRef<HTMLElement>(null);useEffect(()=>{page.current?.scrollTo?.({top:0})},[tab,query])
  const row=<K extends keyof UISettings,>(category:Category,key:K,title:string,description:string,control:ReactNode):Row=>({category,title,description,control,changed:ui[key]!==defaultUISettings[key],reset:()=>onUI({[key]:defaultUISettings[key]})})
  const select=<K extends keyof UISettings,>(key:K,title:string,options:readonly (string|number)[],suffix='')=><SettingSelect label={title} value={String(ui[key])} options={options.map(n=>({value:String(n),label:String(n)+suffix}))} onChange={value=>onUI({[key]:typeof ui[key]==='number'?Number(value):value})}/>
  const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
  const rows:Row[]=[
-  {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<ChromeButton className="secondary-button" onClick={()=>setTab('Storage and recovery')}>Storage</ChromeButton>},
+  {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<ChromeButton className="secondary-button" onClick={()=>navigate('Storage and recovery')}>Storage</ChromeButton>},
   {category:'Appearance',title:'Color scheme',description:'Choose how ll3nn looks on this Mac.',control:<AppearanceModeTiles appearanceMode={theme} setMode={onTheme}/>},
   row('Appearance','appZoom','App zoom','Scale the interface without changing the workspace camera.',select('appZoom','App zoom',appZooms,'%')),
   {category:'Appearance',title:'Fullscreen',description:'Expand or restore the window without rearranging content.',control:<ChromeButton className="secondary-button" onClick={()=>{void window.ll3nn.toggleFullscreen();onClose()}}>Toggle fullscreen</ChromeButton>},
@@ -60,7 +60,7 @@ export function Settings({theme,ui,onUI,onTheme,onClose,onSwitch}:{theme:Theme;u
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean),matches=rows.filter(r=>terms.every(t=>(r.category+' '+r.title+' '+r.description+(r.title==='Color scheme'?' theme dark light system':'')).toLowerCase().includes(t)))
  const shown=terms.length?matches:rows.filter(r=>r.category===tab)
  const shortcutMatch=terms.length>0&&Object.entries(shortcutLabels).some(([id,label])=>terms.every(t=>(label+' '+ui.shortcuts[id as keyof typeof ui.shortcuts]).toLowerCase().includes(t)))
- const categoryMatches=groups.flatMap(g=>g.items.map(([name])=>name)).filter(name=>terms.length&&terms.every(t=>name.toLowerCase().includes(t)))
+ const categoryMatches=groups.flatMap(g=>g.items.map(([name])=>name)).filter(name=>terms.length&&terms.every(t=>(name.toLowerCase()+(name==='Storage and recovery'?' backup restore':name==='GitHub synchronisation'?' sync remote':'')).includes(t)))
  const navigate=(name:Category)=>{setQuery('');setCompactSearch(false);setTab(name)}
  const themeRow=shown.find(r=>r.title==='Color scheme')
  const normalRows=shown.filter(r=>r!==themeRow)

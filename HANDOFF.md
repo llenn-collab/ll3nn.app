@@ -1,6 +1,6 @@
 # ll3nn · Current development handoff
 
-Updated 2026-12-24. Canonical ll3nn.app is v0.5.2 on design/v0.5.2-t3-parity; v0.5.1 rollback source is d177b74. The design-system gallery is in Settings. The T3 parity gate remains open for full-screen matched-state comparison and remaining workflow surfaces. The app supports schema 7. The working library was not inspected or migrated by development tests. Keep data/ and private/ closed. Use only the README fixture launcher.
+Updated 2026-12-24. Canonical ll3nn.app is v0.5.3 on design/v0.5.2-t3-parity; v0.5.2 rollback source is 930662b. Older bundles are hidden as .backup in app/out/.retired-bundles.noindex. The design-system gallery is in Settings. The T3 parity gate remains open for full-screen matched-state comparison and remaining workflow surfaces. The app supports schema 7. The working library was not inspected or migrated by development tests. Keep data/ and private/ closed. Use only the README fixture launcher.
 
 Read KNOWLEDGE.md, [current status](docs/current-state.md), [product decisions](bundle/product.md), [interface map](docs/interface-map.md) and the [T3 source kit](upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) as needed. The external v0.4.0 construction brief remains outside Git. See also the [feature map](bundle/feature-map.md), [experience map](bundle/design.md), [architecture checks](bundle/architecture.md) and [portable and agent contracts](app/contracts/README.md). The interview remains closed through Q225. The subsequent v0.5.0 request is recorded separately in the brief.
 

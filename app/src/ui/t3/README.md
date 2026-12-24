@@ -8,3 +8,7 @@ Source: https://github.com/pingdotgg/t3code/tree/efc867469aa92f6642519b8989e9ef5
 - Verify both themes, focus, keyboard, hover/disabled and narrow sizes. Run the fixture-only native gallery script and component tests. Match reference states before certifying fidelity.
 
 Outstanding: complete layout and workflow/editor/overlay migration and direct matched-state visual comparison. The current foundation is not full pixel-parity certification.
+
+## v0.5.3 surfaces
+
+SidebarThreadHeader and sidebar layout primitives, ThreadDetailsSection and ThreadDetailsControl/styles are copied from the supplied T3 source kit with import/dependency adapters. SidebarThreadRow and ThreadDetailsCard presentation are adapted to ll3nn workspace state and placement. This is not wholesale reuse of upstream stateful Sidebar.tsx or ThreadDetailsPanel.tsx. See app/docs/t3-source-map.md for scope.

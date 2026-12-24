@@ -1,0 +1,40 @@
+const {spawn,execFileSync}=require('node:child_process')
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const {connect,delay}=require('./cdp.cjs')
+const root=process.env.LL3NN_TEST_ROOT
+assert(root&&fs.readFileSync(path.join(root,'.ll3nn-test-root'),'utf8').trim()==='ll3nn-disposable-v1')
+assert.equal(process.env.LL3NN_TEST_LIBRARY,path.join(root,'library.sqlite'))
+assert(!fs.existsSync(process.env.LL3NN_TEST_LIBRARY))
+execFileSync(process.execPath,['--import','tsx','-e',`const l=require('./src/core/library.ts').openLibrary(process.env.LL3NN_TEST_LIBRARY);l.createWorkspace('Canvas','Sketchbook');l.createWorkspace('Universe','Research');l.close()`])
+const dest=path.resolve('out/t3-v053-evidence');fs.mkdirSync(dest,{recursive:true})
+const log=path.join(root,'electron.log'),fd=fs.openSync(log,'w'),bundle=process.argv[2]||'out/ll3nn-darwin-arm64/ll3nn v'+require('../package.json').version+'.app'
+const app=spawn(path.join(bundle,'Contents/MacOS/ll3nn'),['--remote-debugging-port=0'],{stdio:['ignore',fd,fd]})
+async function run(){const c=await connect(log);try{
+ const click=async s=>{await c.evaluate(`document.querySelector(${JSON.stringify(s)}).click()`);await delay(180)}
+ await c.wait('!!document.querySelector(".canvas-viewport")')
+ await c.call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false})
+ await c.key('b','KeyB',4);await c.wait('!document.querySelector("[data-slot=sidebar]")')
+ await c.key('b','KeyB',4);await c.wait('!!document.querySelector("[data-slot=sidebar]")')
+ for(const theme of ['dark','light']){
+  await click('button[aria-label="Settings"]')
+  await c.click('[data-slot=select-trigger][aria-label=Theme]');await c.wait('!!document.querySelector("[data-slot=select-popup]")')
+  await c.evaluate(`Array.from(document.querySelectorAll('[data-slot=select-item]')).find(e=>e.textContent.trim().toLowerCase()===${JSON.stringify(theme)}).click()`)
+  await c.wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`)
+  await click('button[aria-label="Close settings"]')
+  await c.click('[aria-label="Search threads"]');await c.type('Research')
+  await c.wait('document.querySelectorAll("[data-sidebar-row]").length===1')
+  await c.key('Enter','Enter');await c.wait('document.querySelector(".breadcrumb").textContent.includes("Research")')
+  await click('button[title="Sketchbook"]')
+  await click('button[aria-label="Show details"]');await c.wait('!!document.querySelector("[data-thread-details-card] [data-slot=canvas-tools]")')
+  assert(await c.evaluate('!document.querySelector(".canvas-controls")'))
+  await c.screenshot(path.join(dest,'sidebar-details-'+theme+'.png'))
+  const m=await c.evaluate(`(()=>{let get=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),css=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,radius:css.borderRadius,background:css.backgroundColor,font:css.fontSize,justify:css.justifyContent}};return {sidebar:get('[data-slot=sidebar]'),card:get('[data-thread-details-card]'),control:get('[data-slot=canvas-tools] [data-slot=thread-details-control]')}})()`)
+  assert.equal(m.card.radius,'16px');assert.equal(m.control.height,32);assert.equal(m.control.justify,'flex-start');fs.writeFileSync(path.join(dest,'shell-'+theme+'.json'),JSON.stringify(m,null,2))
+  await click('[aria-label="Zoom out"]');await c.wait('document.querySelector("[data-slot=canvas-tools]").textContent.includes("83%")')
+  await click('[title="Reset zoom"]');await c.wait('document.querySelector("[data-slot=canvas-tools]").textContent.includes("100%")')
+  await click('[aria-label="Close details"]');await c.wait('!!document.querySelector(".canvas-controls")')
+  await c.key('k','KeyK',4);await c.wait('!!document.querySelector("[data-slot=command-dialog-popup]")');await c.key('Escape','Escape');await c.wait('!document.querySelector("[data-slot=command-dialog-popup]")')
+ }
+ assert.deepEqual(c.errors,[]);console.log('Native sidebar, Thread Details, relocated controls and shortcuts passed')
+}finally{c.close()}}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(app.exitCode===null&&app.signalCode===null){const exited=require('node:events').once(app,'exit');app.kill();await exited}})

@@ -1,6 +1,6 @@
 {
   "name": "ll3nn",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Private offline spatial memory for macOS",
   "main": ".vite/build/main.cjs",
   "directories": {

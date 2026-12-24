@@ -17,10 +17,8 @@ afterEach(cleanup)
 test('live sidebar uses the original T3 button and input primitives',()=>{
  const onSearch=vi.fn(),noop=()=>{}
  const {getByRole,getByLabelText}=render(<Sidebar pinned={[]} recent={[]} workspaces={[]} activeId={null} width={256} collapsed={false} folded={{Canvas:false,Universe:false}} onFold={noop} onPin={noop} onOpen={noop} onNew={noop} onSearch={onSearch} onSettings={noop} onResize={noop} onRename={noop} onTrash={noop} onOpenTrash={noop}/>)
- const search=getByRole('button',{name:'Search (⌘K)'})
- expect(search.getAttribute('data-slot')).toBe('button')
- fireEvent.click(search);expect(onSearch).toHaveBeenCalledOnce()
- expect(getByLabelText('Filter workspaces').getAttribute('data-slot')).toBe('input')
+ expect(getByRole('combobox',{name:'Search threads'}).getAttribute('data-slot')).toBe('input')
+ expect(getByRole('button',{name:'New thread'}).getAttribute('data-sidebar')).toBe('menu-button')
 })
 test('live settings uses the original T3 switch and updates preferences',()=>{
  const onUI=vi.fn(),noop=()=>{}

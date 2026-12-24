@@ -479,3 +479,11 @@ html[data-theme=dark] .sidebar{--sidebar-muted-foreground:var(--muted-foreground
 .sidebar .workspace-row.active svg{color:var(--sidebar-foreground)}
 
 }
+
+@layer legacy {
+.ll3nn-t3-sidebar,.ll3nn-sidebar-titlebar,.ll3nn-thread-details{zoom:var(--app-zoom,1)}
+.ll3nn-sidebar-titlebar{background:var(--sidebar);border-right:1px solid var(--sidebar-border)}
+.ll3nn-thread-details{max-height:calc(100% - 24px);display:grid;grid-template-rows:minmax(0,1fr)}
+.ll3nn-thread-details [data-thread-details-card]{max-height:100%}
+.ll3nn-t3-sidebar [data-slot=thread-card]{border:0;background:transparent}
+}

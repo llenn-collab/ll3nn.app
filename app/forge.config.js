@@ -1,5 +1,7 @@
+const cachedZipDir=process.env.LL3NN_ELECTRON_ZIP_DIR;
 module.exports = {
   packagerConfig: {
+    ...(cachedZipDir?{electronZipDir:cachedZipDir}:{}),
     asar: true, appBundleId: 'local.ll3nn.memory',
     appCategoryType: 'public.app-category.productivity',
     extraResource: ['THIRD-PARTY-NOTICES.txt'],

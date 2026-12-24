@@ -1,6 +1,10 @@
 # Current implementation and verification status
 
-## Installed v0.5.2 · 24 December 2026
+## Installed v0.5.3 · 24 December 2026
+
+Sidebar and Details layouts replaced with T3 source components and local state adapters. Command-B toggles the full sidebar outside editors. Canvas controls render inside the floating Thread Details card when open. Typecheck, 96 tests/35 suites, both-theme native shell tests, canvas smoke and installed strict signature passed. Spotlight bundle-ID query returned only the canonical ll3nn.app. No schema/core/main/preload changes or working-library access. Retired v0.5.1/v0.5.2 bundles are hidden in app/out/.retired-bundles.noindex with .backup extensions. Evidence: app/out/t3-v053-evidence (fixture captures). Reference CUA window was off-Space and stale; full same-state parity is not verified. Full upstream stateful Sidebar/ThreadDetailsPanel are not imported; their presentation components and adapters are used. Settled lifecycle, Usage and full T3 menu behavior remain incomplete.
+
+## Historical v0.5.2 · 24 December 2026
 
 Canonical ll3nn.app displays ll3nn v0.5.2, bundle identifier local.ll3nn.memory; schema 7 unchanged. Upstream T3 primitives and stylesheet are now integrated, including actual command palette, context chip, settings controls and adapted sidebar rows. Interactive prototypes: Settings → Design system. 94 tests in 34 files and typecheck passed; signed ARM64 package, installed canvas smoke and native gallery/keyboard interaction at 1280×800 (both themes), palette bounds at 900×650 and 560×420 passed on disposable libraries. No working-library access. Evidence: app/out/t3-v052-evidence. Full matched T3 screen/state parity is not yet certified; full editor, workflow and shell layout comparisons remain. Local source checkpoint d177b74 and verified v0.5.1 bundle under app/out/t3-v052-rollback provide rollback. See the [source map](../app/docs/t3-source-map.md).
 

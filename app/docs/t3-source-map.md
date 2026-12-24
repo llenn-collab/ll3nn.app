@@ -20,3 +20,7 @@ Release evidence: app/out/v040-evidence/release includes actual typography, sett
 ## v0.5.2 component migration
 
 Source pin: pingdotgg/t3code@efc867469aa92f6642519b8989e9ef5a8612633f. Directly reused primitive TSX, stylesheet and MIT notice are in app/src/ui/t3; see [component contract](../src/ui/t3/README.md). Select, switch, button, input, command/autocomplete, context chip, settings group and sidebar row are integrated into live UI. The gallery offers isolated examples for all imported primitives. Existing settings categories, canvas model, theme preferences and app zoom remain. Full matched-state screenshots against a running reference and all workflow/editor/overlay migrations remain open.
+
+## v0.5.3 shell replacement
+
+From 02-nightly-sidebar: SidebarThreadHeader.tsx (source presentation, dependency adapters), ui/sidebar.tsx layout primitives, SidebarThreadRow.tsx adapted to workspaces. From 01-thread-details-panel: ThreadDetailsCard.tsx presentation subtree, ThreadDetailsSection.tsx, ThreadDetailsControl.tsx, threadDetailsPanelStyles.ts. T3 menus, popovers and tooltips from upstream primitive source. Local Sidebar.tsx and DetailsPanel.tsx map real ll3nn data and actions; full T3 runtime/stateful parents are not imported. Full Nightly artwork, settled lifecycle, usage and matched-state screenshot comparison remain outstanding.

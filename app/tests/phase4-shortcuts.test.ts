@@ -6,7 +6,7 @@ test('shortcut reassignment is persistent and rejects collisions and native edit
  const l=openLibrary(':memory:')
  try{
   const p=execute(l,{type:'uiSettings'})
-  expect(p.detailsOpen).toBe(false);expect(p.detailsWidth).toBe(320)
+  expect(p.detailsOpen).toBe(false);expect(p.detailsWidth).toBe(280)
   expect(p.shortcuts).toEqual(defaultShortcuts)
   expect(()=>updateShortcuts(p.shortcuts,{search:'Mod+Z'})).toThrow(/conflict/i)
   expect(()=>updateShortcuts(p.shortcuts,{search:'Mod+C'})).toThrow(/reserved/i)

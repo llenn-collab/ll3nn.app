@@ -25,6 +25,8 @@ test('details uses floating Thread Details card without a legacy portal mount',(
  const r=render(<DetailsPanel view={{...w,placements:[],connections:[]}} selected={[]} width={280} onResize={noop} onClose={noop} onCommand={noop} onActions={noop} onRecovery={noop} onSection={noop} onFocus={noop} onReviews={noop}/>)
  expect(r.container.querySelector('[data-thread-details-card]')).not.toBeNull()
  expect(r.getByRole('region',{name:'Workspace'})).toBeTruthy()
+ expect(r.queryByRole('heading')).toBeNull()
+ expect(r.queryByText('Thread details')).toBeNull()
  expect(r.container.querySelector('[data-canvas-controls-mount]')).toBeNull()
 })
 

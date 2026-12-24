@@ -35,7 +35,7 @@ async function run(){const c=await connect(log);try{
   assert.equal(m.card.radius,'16px');assert.equal(m.control.height,32);assert.equal(m.control.justify,'flex-start');fs.writeFileSync(path.join(dest,'shell-'+theme+'.json'),JSON.stringify(m,null,2))
   await click('[aria-label="Zoom out"]');await c.wait('document.querySelector("[data-slot=canvas-tools]").textContent.includes("83%")')
   await click('[title="Reset zoom"]');await c.wait('document.querySelector("[data-slot=canvas-tools]").textContent.includes("100%")')
-  await click('[aria-label="Close details"]');await assertTools(0)
+  await click('[aria-label="Hide details"]');await assertTools(0)
   await c.screenshot(path.join(dest,'closed-'+theme+'.png'))
   for(let i=0;i<3;i++){await click('[aria-label="Show details"]');await assertTools(1);await click('[aria-label="Hide details"]');await assertTools(0)}
   await c.evaluate('document.querySelector(".canvas-viewport").focus()');await c.key('-','Minus');await click('[aria-label="Show details"]');await c.wait('document.querySelector(".zoom-value").textContent==="83%"');await click('[aria-label="Reset zoom"]');await assertTools(1)
@@ -43,7 +43,7 @@ async function run(){const c=await connect(log);try{
   await click('[aria-label="Actions for section Section"]');await c.wait('!!document.querySelector("[data-slot=dialog-popup]")')
   await c.screenshot(path.join(dest,'section-dialog-'+theme+'.png'))
   await c.key('Escape','Escape');await c.wait('!document.querySelector("[data-slot=dialog-popup]")')
-  await click('[aria-label="Close details"]');await assertTools(0)
+  await click('[aria-label="Hide details"]');await assertTools(0)
   await c.key('k','KeyK',4);await c.wait('!!document.querySelector("[data-slot=command-dialog-popup]")');await c.key('Escape','Escape');await c.wait('!document.querySelector("[data-slot=command-dialog-popup]")')
  }
  for(const [width,height] of [[900,650],[560,420]]){
@@ -52,7 +52,7 @@ async function run(){const c=await connect(log);try{
   const r=await c.evaluate(`(()=>{const b=document.querySelector('[data-thread-details-card]').getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom}})()`)
   assert(r.left>=0&&r.top>=0&&r.right<=width+1&&r.bottom<=height+1,JSON.stringify(r))
   await c.screenshot(path.join(dest,`details-${width}x${height}.png`))
-  await click('[aria-label="Close details"]');await assertTools(0)
+  await click('[aria-label="Hide details"]');await assertTools(0)
  }
  assert.deepEqual(c.errors,[]);console.log('Native v0.5.4 details uniqueness, closed canvas, keyboard zoom, search, section dialog and viewport checks passed')
 }finally{c.close()}}

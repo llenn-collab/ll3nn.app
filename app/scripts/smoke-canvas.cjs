@@ -54,7 +54,7 @@ async function run(){
   await c.evaluate(`document.querySelector('[aria-label="Show details"]').click()`)
   await c.wait('document.querySelector(".zoom-value")?.textContent==="200%"')
   await c.evaluate('document.querySelector(".zoom-value").click()')
-  await c.evaluate(`document.querySelector('[aria-label="Close details"]').click()`)
+  await c.evaluate(`document.querySelector('[aria-label="Hide details"]').click()`)
   await c.evaluate(`(()=>{
    const d=new DataTransfer(),img=document.createElement('canvas')
    img.width=120;img.height=90

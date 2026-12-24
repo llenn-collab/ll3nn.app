@@ -30,6 +30,7 @@ export function ThreadDetailsSection({
       )}
     >
       <div
+        hidden={!showHeading}
         className={cn(
           "mb-1 flex min-h-8 min-w-0 items-center justify-between gap-2 px-2.5",
           !showHeading && "hidden",

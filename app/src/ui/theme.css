@@ -182,11 +182,11 @@ kbd:not([data-slot]){font-size:11px;line-height:18px;min-width:18px;display:inli
 .row-action{visibility:visible;opacity:0}.workspace-row:hover .row-action,.workspace-row:focus-within .row-action,.row-action[aria-expanded=true]{opacity:1}
 
 /* T3-derived interface roles. Scoped adaptations: ll3nn uses its own spatial content. */
-:root{font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,system-ui,sans-serif);font-size:var(--interface-size,14px);--surface:var(--background);--surface-raised:var(--card);--surface-glass:color-mix(in srgb,var(--background) 92%,transparent);--stroke:color-mix(in srgb,var(--foreground) 10%,transparent);--selection:var(--ring);--shadow:0 10px 32px #0002}
+:root{font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,system-ui,sans-serif);font-size:var(--interface-size,16px);--surface:var(--background);--surface-raised:var(--card);--surface-glass:color-mix(in srgb,var(--background) 92%,transparent);--stroke:color-mix(in srgb,var(--foreground) 10%,transparent);--selection:var(--ring);--shadow:0 10px 32px #0002}
 html[data-theme=dark]{--canvas:#050505;--dot:rgba(255,255,255,calc(.16 * var(--grid-intensity,.65)));--selection:var(--ring);--shadow:0 12px 36px #0007}
 html[data-theme=light]{--canvas:#fafafa;--dot:rgba(30,30,30,calc(.18 * var(--grid-intensity,.65)))}
-button{border-radius:8px;min-height:28px}
-button:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+button:not([data-slot]){border-radius:8px;min-height:28px}
+button:not([data-slot]):focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .titlebar{border-color:var(--stroke);gap:8px;background:var(--surface)}
 .titlebar-sidebar{padding-left:88px}
 .brand{font-size:1em;letter-spacing:-.035em}
@@ -271,10 +271,10 @@ kbd{height:20px;min-width:20px;line-height:20px;font-size:12px;font-weight:500;b
 
 /* Q126–147: independent typography and chrome zoom. Canvas coordinates remain CSS world pixels.
    Source roles: T3 appearanceFonts.ts, original-tailwind.css, SettingsGroup/SettingsRow/Switch. */
-:root{--font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro",system-ui,sans-serif;--font-mono:Menlo,monospace;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-size:var(--interface-size,16px)}
+:root{--font-sans:-apple-system,BlinkMacSystemFont,"Inter Variable","Segoe UI",system-ui,sans-serif;--font-mono:"SF Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;font-family:var(--font-sans);font-size:var(--interface-size,16px)}
 .titlebar,.sidebar,.overlay>section,.overlay>form,.format-toolbar,.trash-toast,.error-toast{zoom:var(--app-zoom,1)}
-.text-box{font-size:var(--canvas-font-size,16px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;container-type:inline-size}
-.text-box code,.text-box pre,.word-diff code,pre,code{font-family:var(--font-mono);font-size:var(--code-font-size,14px)}
+.text-box{font-size:var(--canvas-font-size,14px);font-family:var(--font-sans);container-type:inline-size}
+.text-box code,.text-box pre,.word-diff code,pre,code{font-family:var(--font-mono);font-size:var(--code-font-size,13px)}
 html[data-justify=true] .text-box .document-view>p,html[data-justify=true] .text-box .text-editor>p{text-align:start;text-wrap:pretty}
 @container (min-width:320px){html[data-justify=true] .text-box .document-view>p,html[data-justify=true] .text-box .text-editor>p{text-align:justify;text-align-last:start;hyphens:auto}}
 html[data-reduced-motion=true] *,html[data-reduced-motion=true] *::before,html[data-reduced-motion=true] *::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
@@ -325,9 +325,9 @@ html[data-reduced-motion=true] *,html[data-reduced-motion=true] *::before,html[d
 .code-frame{border:1px solid var(--stroke);border-radius:8px;overflow:hidden;background:var(--surface)}
 .code-frame header{border-bottom:1px solid var(--stroke);padding:6px 10px}
 .code-frame header>span:first-child{flex:1}
-.code-frame pre{padding:8px 12px;margin:0;overflow-x:auto;white-space:pre;font:var(--code-font-size,14px)/1.55 var(--font-mono)}
+.code-frame pre{padding:8px 12px;margin:0;overflow-x:auto;white-space:pre;font:var(--code-font-size,13px)/1.55 var(--font-mono)}
 .code-frame pre.code-wrap{white-space:pre-wrap;overflow-wrap:anywhere}
-.code-editor{width:100%;border:0;background:transparent;font:var(--code-font-size,14px)/1.55 var(--font-mono);padding:8px;resize:vertical}
+.code-editor{width:100%;border:0;background:transparent;font:var(--code-font-size,13px)/1.55 var(--font-mono);padding:8px;resize:vertical}
 .line-number{display:inline-block;min-width:2.5em;color:var(--muted-ink);user-select:none}
 .syntax-comment{color:var(--muted-ink)}.syntax-string{color:#588b62}.syntax-keyword{color:#9560b5}.syntax-number{color:#a77b37}
 html[data-theme=dark] .syntax-string{color:#9acb9c}html[data-theme=dark] .syntax-keyword{color:#c9a2f2}html[data-theme=dark] .syntax-number{color:#e6b96c}
@@ -429,4 +429,11 @@ html[data-theme=dark] .sidebar{--sidebar-muted-foreground:var(--muted-foreground
 .ll3nn-sidebar-titlebar .sidebar-stage-backdrop{--sidebar-stage-fade:var(--sidebar)}
 .ll3nn-sidebar-titlebar:has([data-stage-art]) button{color:rgb(255 255 255 / .8)}
 .ll3nn-thread-details{max-height:calc(100% - 24px)}
+}
+
+@layer legacy {
+/* Preserve T3 rem geometry. Legacy inherited text is a desktop UI label, not root font size. */
+body{font-size:.875rem;line-height:1.25rem}
+.breadcrumb{font-size:.875rem}
+.titlebar-right{gap:4px}
 }

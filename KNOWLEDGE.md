@@ -1,5 +1,11 @@
 # ll3nn · Durable knowledge
 
+## 0.5.4 reference and hardening authority · owner, 2026-12-24
+
+- T3 Code is the design authority, not a feature backlog. Keep a complete separate developer reference and preserve the supplied recording; live Settings must expose only working ll3nn preferences. No fake controls or speculative unrelated features.
+- Use the exact original source wherever applicable and local adapters for domain state. Record provenance, actual verification and unresolved visual differences. The owner approved engineering hardening without a version bump or unrelated distribution work.
+- Keep one canonical installation and preserve same-version rollback. No live library access during tests, no clone or push. See [developer catalogue](design-reference/README.md).
+
 ## v0.4.0 authority · owner, 2026-12-22
 
 Interview closed through Q225. The owner-approved v0.4.0 changes are summarized in the product brief. Earlier restrictions on agent access, portable content, unified Trash and GitHub transfer are superseded only by those explicit decisions. GitHub application source delivery and manual encrypted knowledge sync are distinct; no live library or plaintext knowledge may be published. Keep the runnable app usable and test only disposable fixtures. The external construction brief remains beside the repository and is not tracked.

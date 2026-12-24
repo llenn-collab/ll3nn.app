@@ -1,0 +1,49 @@
+import type {Command} from './commands'
+type Rule=(value:unknown)=>boolean
+const string:Rule=v=>typeof v==='string'
+const number:Rule=v=>typeof v==='number'&&Number.isFinite(v)
+const boolean:Rule=v=>typeof v==='boolean'
+const object:Rule=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype
+const array:Rule=v=>Array.isArray(v)
+const strings:Rule=v=>Array.isArray(v)&&v.every(string)
+const bytes:Rule=v=>v instanceof Uint8Array
+const nullable=(rule:Rule):Rule=>v=>v===null||rule(v)
+const oneOf=(...values:string[]):Rule=>v=>typeof v==='string'&&values.includes(v)
+type Fields={required?:Record<string,Rule>;optional?:Record<string,Rule>}
+const fields=(required:Record<string,Rule>={},optional:Record<string,Rule>={}):Fields=>({required,optional})
+const id=fields({id:string}),ids=fields({ids:strings}),workspace=fields({workspaceId:string}),empty=fields()
+const validators={
+ interpretPaste:fields({source:string}),exportPortable:fields({scope:object,format:oneOf('ll3nn','json','markdown','csv','mermaid')}),
+ previewPortable:fields({destination:nullable(string),document:object,offset:object,layout:string}),importPortable:fields({destination:nullable(string),document:object,offset:object,layout:string}),
+ agentGrants:empty,agentGrant:fields({name:string,workspaceIds:strings,level:string}),agentRevoke:id,agentRequests:empty,agentPendingCount:empty,
+ agentResolve:fields({id:string,version:number,accept:strings,reject:strings,feedback:string},{create:boolean,edits:object,rebased:object}),
+ list:empty,trashEntries:empty,trashPlan:fields({scope:object}),purgeTrash:fields({scope:object,token:string}),retentionPreview:fields({policy:object}),setRetention:fields({policy:object,token:string}),
+ listTrashedWorkspaces:empty,workspaceTrashImpact:id,trashWorkspace:fields({id:string,token:string}),restoreWorkspace:id,read:id,
+ create:fields({kind:oneOf('Canvas','Universe'),name:string},{projectId:nullable(string)}),rename:fields({id:string,name:string}),add:fields({workspaceId:string,geometry:object,content:object}),
+ discardEmptyText:fields({id:string,expectedRevisionId:string}),addAutoText:fields({workspaceId:string,point:object,content:object}),
+ setTextStyle:fields({id:string,patch:object}),edit:fields({id:string,content:object},{groupTyping:boolean,expectedRevisionId:string,measuredWidth:number}),librarySession:empty,
+ captureBatch:fields({workspaceId:string,geometry:object,entries:array,requestId:string,session:string}),arrangeSelection:fields({ids:strings,mode:oneOf('nudge','left','top','distribute')},{dx:number,dy:number}),
+ transformSelection:fields({ids:strings,anchor:object,delta:object,scale:number},{sectionId:nullable(string)}),
+ createSection:fields({workspaceId:string,title:string,geometry:object},{ids:strings,parentId:nullable(string)}),updateSection:fields({id:string,patch:object}),deleteSection:fields({id:string},{deleteContents:boolean}),styleConnection:fields({id:string,patch:object}),duplicateSelection:ids,
+ cameraState:empty,setCamera:fields({id:string,camera:object,session:string}),navigation:empty,createProject:fields({name:string}),renameProject:fields({id:string,name:string}),moveWorkspaceProject:fields({id:string,projectId:nullable(string)}),settleWorkspace:fields({id:string,settled:boolean}),pinWorkspace:id,arrange:fields({id:string,geometry:object}),undo:workspace,redo:workspace,
+ pull:fields({sourceId:string,destination:string,geometry:object,expectedRevisionId:string}),push:fields({sourceIds:strings,destinations:strings},{options:object}),proposals:fields({workspaceId:string},{direction:oneOf('incoming','outgoing','all')}),
+ review:id,accept:fields({id:string,token:string},{choices:object,acknowledgeDependencies:boolean}),reject:fields({id:string,token:string}),search:fields({query:string}),flags:fields({ids:strings,patch:object}),group:ids,tidy:ids,breakSharing:ids,
+ connect:fields({fromId:string,toId:string},{explanation:string}),removeConnection:id,removedConnections:id,trash:ids,restoreBin:ids,bin:id,clearBin:id,listCommits:id,
+ commit:fields({id:string,label:string}),readCommit:id,pullFromCommit:fields({commitId:string,placementId:string,destination:string,geometry:object}),fork:fields({id:string,name:string},{commitId:string}),updatePush:ids,withdraw:id,
+ addReference:fields({workspaceId:string,geometry:object,url:string,kind:oneOf('image','link')}),importImage:fields({workspaceId:string,geometry:object,bytes,mime:string}),repairOriginal:fields({id:string,bytes,mime:string,session:string}),
+ editConnection:fields({id:string,explanation:string}),media:fields({hash:string}),crop:fields({id:string,crop:nullable(object)}),storage:empty,getPreferences:empty,uiSettings:empty,setUISettings:fields({patch:object}),theme:fields({value:oneOf('system','light','dark')}),activeWorkspace:id
+} satisfies Record<Command['type'],Fields>
+export function validateRendererCommand(value:unknown):Command{
+ const invalid=()=>{throw Error('Invalid renderer command')}
+ if(!object(value))return invalid() as never
+ const command=value as Record<string,unknown>,type=command.type
+ if(typeof type!=='string'||!Object.hasOwn(validators,type))return invalid() as never
+ const {required={},optional={}}:Fields=validators[type as Command['type']]
+ for(const [key,rule] of Object.entries(required))if(!Object.hasOwn(command,key)||!rule(command[key]))return invalid() as never
+ for(const key of Object.keys(command)){
+  if(key==='type'||Object.hasOwn(required,key))continue
+  if(!Object.hasOwn(optional,key)||(command[key]!==undefined&&!optional[key](command[key])))return invalid() as never
+ }
+ // Domain validation remains authoritative for nested documents, geometry, permissions, revisions and transactions.
+ return value as Command
+}

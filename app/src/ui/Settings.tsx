@@ -1,3 +1,17 @@
+import {SidebarMenuButton} from './t3/sidebar-menu-button'
+import {SettingSelect} from './t3/SettingSelect'
+import {SettingSlider} from './t3/SettingsFields'
+import {Switch} from './t3/switch'
+import {Input} from './t3/input'
+import {AppearanceModeTiles} from './t3/AppearanceModeTiles'
+import {SettingsRouteModal} from './t3/SettingsRouteModal'
+import {SettingsSection} from './t3/SettingsSection'
+import {WorkspacePageContainer} from './t3/WorkspacePageContainer'
+import {SidebarContent,SidebarGroup,SidebarMenu,SidebarMenuItem,SidebarInput} from './t3/sidebar-layout'
+import {Settings2Icon,PaletteIcon,TypeIcon,PanelsTopLeftIcon,KeyboardIcon,BotIcon,Link2Icon,ArchiveIcon,InfoIcon,SearchIcon,XIcon} from 'lucide-react'
+import {shortcutLabels} from '../core/shortcuts'
+import {Kbd} from './t3/kbd'
+import {ChromeButton} from './t3/controls'
 import {KnowledgeSettings} from './KnowledgeSettings'
 import {AgentSettings} from './AgentPanel'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
@@ -7,46 +21,66 @@ import {Icon} from './Icon'
 import {ShortcutSettings} from './ShortcutSettings'
 import {LibrarySettings} from './LibrarySettings'
 type Category='General'|'Appearance'|'Typography'|'Canvas and interaction'|'Keyboard shortcuts'|'Agents and permissions'|'GitHub synchronisation'|'Storage and recovery'|'Advanced'
-const categories:readonly [Category,string][]=[['General','settings'],['Appearance','palette'],['Typography','text'],['Canvas and interaction','canvas'],['Keyboard shortcuts','keyboard'],['Agents and permissions','inbox'],['GitHub synchronisation','link'],['Storage and recovery','inbox'],['Advanced','settings']]
+const groups=[
+ {heading:'Preferences',hidden:true,items:[['General',Settings2Icon],['Appearance',PaletteIcon],['Typography',TypeIcon],['Canvas and interaction',PanelsTopLeftIcon],['Keyboard shortcuts',KeyboardIcon]]},
+ {heading:'Agents',items:[['Agents and permissions',BotIcon]]},
+ {heading:'Connections',items:[['GitHub synchronisation',Link2Icon]]},
+ {heading:'More',hidden:true,items:[['Storage and recovery',ArchiveIcon],['Advanced',InfoIcon]]}
+] as const
 type Row={category:Category;title:string;description:string;control:ReactNode;reset?:()=>void;changed?:boolean}
 function SettingRow({row}:{row:Row}){
- return <div className="settings-row" data-slot="settings-row"><div><strong>{row.title}</strong><p>{row.description}</p></div><div className="setting-controls">{row.reset&&<button className="icon-button setting-reset" disabled={!row.changed} title="Reset to default" aria-label={'Reset '+row.title} onClick={row.reset}><Icon name="undo" size={14}/></button>}{row.control}</div></div>
+ return <div data-slot="settings-row" tabIndex={-1} className="group/settings-row @container/settings-row rounded-xl px-3 sm:px-4 py-3"><div className="flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8"><div className="min-w-0 flex-1 space-y-1"><div className="flex min-h-5 items-center gap-1.5"><h3 className="min-w-0 text-sm font-medium text-foreground">{row.title}</h3>{row.reset&&<ChromeButton variant="ghost-muted" size="icon-micro" className="disabled:opacity-0" disabled={!row.changed} title="Reset to default" aria-label={'Reset '+row.title} onClick={row.reset}><Icon name="undo" size={14}/></ChromeButton>}</div><p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">{row.description}</p></div><div className="flex w-full min-w-0 shrink-0 items-center gap-2 @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">{row.control}</div></div></div>
 }
 export function Settings({theme,ui,onUI,onTheme,onClose,onSwitch}:{theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void}){
  const [tab,setTab]=useState<Category>('Appearance'),[query,setQuery]=useState('')
- const focus=useRef<HTMLButtonElement>(null);useEffect(()=>{focus.current?.focus()},[])
+ const [compactSearch,setCompactSearch]=useState(false);const search=useRef<HTMLInputElement>(null);const page=useRef<HTMLElement>(null);useEffect(()=>{page.current?.scrollTo?.({top:0})},[tab,query])
  const row=<K extends keyof UISettings,>(category:Category,key:K,title:string,description:string,control:ReactNode):Row=>({category,title,description,control,changed:ui[key]!==defaultUISettings[key],reset:()=>onUI({[key]:defaultUISettings[key]})})
- const select=<K extends keyof UISettings,>(key:K,title:string,options:readonly (string|number)[],suffix='')=><select aria-label={title} value={String(ui[key])} onChange={e=>onUI({[key]:typeof ui[key]==='number'?Number(e.target.value):e.target.value})}>{options.map(n=><option key={n} value={n}>{n}{suffix}</option>)}</select>
- const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders',title:string)=><button type="button" className="setting-switch" role="switch" aria-label={title} aria-checked={ui[key]} onClick={()=>onUI({[key]:!ui[key]})}><span/></button>
+ const select=<K extends keyof UISettings,>(key:K,title:string,options:readonly (string|number)[],suffix='')=><SettingSelect label={title} value={String(ui[key])} options={options.map(n=>({value:String(n),label:String(n)+suffix}))} onChange={value=>onUI({[key]:typeof ui[key]==='number'?Number(value):value})}/>
+ const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
  const rows:Row[]=[
-  {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<button className="secondary-button" onClick={()=>setTab('Storage and recovery')}>Storage</button>},
-  {category:'Appearance',title:'Theme',description:'Choose how ll3nn looks on this Mac.',changed:theme!=='system',reset:()=>onTheme('system'),control:<select value={theme} onChange={e=>onTheme(e.target.value as Theme)} aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>},
+  {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<ChromeButton className="secondary-button" onClick={()=>setTab('Storage and recovery')}>Storage</ChromeButton>},
+  {category:'Appearance',title:'Color scheme',description:'Choose how ll3nn looks on this Mac.',control:<AppearanceModeTiles appearanceMode={theme} setMode={onTheme}/>},
   row('Appearance','appZoom','App zoom','Scale the interface without changing the workspace camera.',select('appZoom','App zoom',appZooms,'%')),
-  {category:'Appearance',title:'Fullscreen',description:'Expand or restore the window without rearranging content.',control:<button className="secondary-button" onClick={()=>{void window.ll3nn.toggleFullscreen();onClose()}}>Toggle fullscreen</button>},
+  {category:'Appearance',title:'Fullscreen',description:'Expand or restore the window without rearranging content.',control:<ChromeButton className="secondary-button" onClick={()=>{void window.ll3nn.toggleFullscreen();onClose()}}>Toggle fullscreen</ChromeButton>},
   row('Appearance','reducedMotion','Reduce motion','Reduce non-essential animation in the interface.',toggle('reducedMotion','Reduce motion')),
   row('Typography','fontSize','Interface size','SF Pro · controls, labels and navigation.',select('fontSize','Interface size',interfaceSizes,'px')),
   row('Typography','canvasFontSize','Canvas text size','SF Pro · default size of workspace writing.',select('canvasFontSize','Canvas text size',canvasSizes,'px')),
   row('Typography','codeFontSize','Code size','Menlo · code and technical output.',select('codeFontSize','Code size',codeSizes,'px')),
   row('Typography','justify','Justify prose','Justify suitable paragraphs; headings, lists and narrow boxes remain naturally aligned.',toggle('justify','Justify prose')),
-  row('Canvas and interaction','initialTextWidth','Maximum initial text width','Auto-width text wraps at this world-space width.',<input type="number" min={240} max={1000} value={ui.initialTextWidth} onChange={e=>onUI({initialTextWidth:Number(e.target.value)})} aria-label="Maximum initial text width"/>),
+  row('Canvas and interaction','initialTextWidth','Maximum initial text width','Auto-width text wraps at this world-space width.',<Input type="number" min={240} max={1000} value={ui.initialTextWidth} onChange={e=>onUI({initialTextWidth:Number(e.target.value)})} aria-label="Maximum initial text width"/>),
   row('Canvas and interaction','snapMode','Alignment snapping','Attract edges, centers and equal spacing near alignment; hold Option to bypass.',select('snapMode','Alignment snapping',['off','subtle','standard','strong'])),
   row('Canvas and interaction','gridSnap','Rigid grid snapping','Snap independently to the world grid.',toggle('gridSnap','Rigid grid snapping')),
   row('Canvas and interaction','gridVisible','Show grid','Show or hide the dot grid independently of snapping.',toggle('gridVisible','Show grid')),
   row('Canvas and interaction','gridSpacing','Grid spacing','Set world-space spacing between dots.',select('gridSpacing','Grid spacing',gridSpacings,'px')),
-  row('Canvas and interaction','grid','Grid intensity','Adjust visibility without changing the workspace camera.',<input type="range" min={0} max={1} step={.05} value={ui.grid} onChange={e=>onUI({grid:Number(e.target.value)})} aria-label="Grid intensity"/>),
-  {category:'Agents and permissions',title:'Agent access',description:'Start the local host and create scoped, revocable capabilities.',control:<button onClick={()=>{setQuery('');setTab('Agents and permissions')}}>Manage</button>},
-  {category:'GitHub synchronisation',title:'Knowledge sync',description:'Encrypted personal knowledge uploads require explicit Sync Now. No automatic upload.',control:<button onClick={()=>{setQuery('');setTab('GitHub synchronisation')}}>Manage</button>},
+  row('Canvas and interaction','grid','Grid intensity','Adjust visibility without changing the workspace camera.',<SettingSlider label="Grid intensity" value={Math.round(ui.grid*100)} onChange={n=>onUI({grid:n/100})}/>),
+  {category:'Agents and permissions',title:'Agent access',description:'Start the local host and create scoped, revocable capabilities.',control:<ChromeButton onClick={()=>{setQuery('');setTab('Agents and permissions')}}>Manage</ChromeButton>},
+  {category:'GitHub synchronisation',title:'Knowledge sync',description:'Encrypted personal knowledge uploads require explicit Sync Now. No automatic upload.',control:<ChromeButton onClick={()=>{setQuery('');setTab('GitHub synchronisation')}}>Manage</ChromeButton>},
   {category:'Advanced',title:'Application',description:'Offline local-first storage. Construction candidate; not a certified release.',control:<span className="muted">ll3nn</span>},
  ]
- const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean),matches=rows.filter(r=>terms.every(t=>(r.category+' '+r.title+' '+r.description).toLowerCase().includes(t)))
+ const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean),matches=rows.filter(r=>terms.every(t=>(r.category+' '+r.title+' '+r.description+(r.title==='Color scheme'?' theme dark light system':'')).toLowerCase().includes(t)))
  const shown=terms.length?matches:rows.filter(r=>r.category===tab)
- return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
-  <section className="settings-dialog" role="dialog" aria-modal="true" aria-label="Settings">
-   <header className="modal-header"><strong><span className="muted">Settings</span> / {terms.length?'Search results':tab}</strong><button ref={focus} className="icon-button" aria-label="Close settings" onClick={onClose}><Icon name="x"/></button></header>
-   <div className="settings-body">
-    <nav className="settings-nav" aria-label="Settings categories"><div className="settings-search"><Icon name="search"/><input aria-label="Search settings" placeholder="Search settings" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button className="icon-button" aria-label="Clear search" onClick={()=>setQuery('')}><Icon name="x"/></button>}</div>{categories.map(([name,icon])=><button key={name} aria-label={name} aria-current={!query&&tab===name?'page':undefined} className={!query&&tab===name?'active':''} onClick={()=>{setQuery('');setTab(name)}}><Icon name={icon}/><span>{name}</span></button>)}</nav>
-    <main className="settings-content"><h2>{terms.length?'Search results':tab}</h2>{!terms.length&&tab==='GitHub synchronisation'?<KnowledgeSettings onSwitch={onSwitch} reminders={ui.syncReminders} onReminders={syncReminders=>onUI({syncReminders})}/>:!terms.length&&tab==='Agents and permissions'?<AgentSettings/>:!terms.length&&tab==='Storage and recovery'?<LibrarySettings onSwitch={onSwitch}/>:!terms.length&&tab==='Keyboard shortcuts'?<ShortcutSettings shortcuts={ui.shortcuts} onChange={shortcuts=>onUI({shortcuts})}/>:shown.length?<div className="settings-group" data-slot="settings-group">{shown.map(r=><SettingRow key={r.title} row={r}/>)}</div>:<p className="muted">No matching settings.</p>}</main>
-   </div>
-  </section>
- </div>
+ const shortcutMatch=terms.length>0&&Object.entries(shortcutLabels).some(([id,label])=>terms.every(t=>(label+' '+ui.shortcuts[id as keyof typeof ui.shortcuts]).toLowerCase().includes(t)))
+ const categoryMatches=groups.flatMap(g=>g.items.map(([name])=>name)).filter(name=>terms.length&&terms.every(t=>name.toLowerCase().includes(t)))
+ const navigate=(name:Category)=>{setQuery('');setCompactSearch(false);setTab(name)}
+ const themeRow=shown.find(r=>r.title==='Color scheme')
+ const normalRows=shown.filter(r=>r!==themeRow)
+ return <SettingsRouteModal onClose={onClose}>
+ <div className={'ll3nn-settings-grid grid h-full min-h-0 w-full grid-rows-[48px_minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] '+(compactSearch?'grid-cols-[min(220px,42%)_minmax(0,1fr)]':'grid-cols-[56px_minmax(0,1fr)]')} data-settings-shell>
+  <nav data-app-sidebar aria-label="Settings categories" className={'row-span-2 flex min-h-0 min-w-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground '}>
+  <SidebarContent fixedHeader={<SidebarGroup><div className="flex h-8 items-center gap-2 rounded-md px-2 text-sidebar-muted-foreground"><button className="shrink-0" aria-label="Open settings search" onClick={()=>{setCompactSearch(v=>!v);requestAnimationFrame(()=>search.current?.focus())}}><SearchIcon className="size-4"/></button><SidebarInput ref={search} aria-label="Search settings" placeholder="Search" value={query} className={compactSearch?'min-w-0 flex-1':'max-md:hidden min-w-0 flex-1'} onChange={e=>setQuery(e.target.value)}/>{query?<ChromeButton size="icon-micro" aria-label="Clear search" onClick={()=>setQuery('')}><XIcon/></ChromeButton>:<Kbd className="max-md:hidden">/</Kbd>}</div></SidebarGroup>}>
+  <SidebarGroup className="gap-4">{groups.map((group,i)=><div key={group.heading} className="flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"><h3 id={'settings-nav-group-'+i} className={'px-2 text-xs font-medium text-sidebar-muted-foreground/80 '+('hidden' in group?'sr-only':compactSearch?'':'max-md:sr-only')}>{group.heading}</h3><div role="group" aria-labelledby={'settings-nav-group-'+i}><SidebarMenu>{group.items.map(([name,Glyph])=><SidebarMenuItem key={name}><SidebarMenuButton aria-label={name} isActive={!query&&tab===name} aria-current={!query&&tab===name?'page':undefined} onClick={()=>navigate(name)}><Glyph/><span className={'truncate '+(compactSearch?'':'max-md:sr-only')}>{name}</span></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu></div></div>)}</SidebarGroup></SidebarContent>
+  </nav>
+  <header className="col-start-2 row-start-1 flex min-w-0 items-center gap-3 border-b border-border/60 px-5"><span className="text-sm text-muted-foreground">Settings</span><span className="text-sm text-muted-foreground">/</span><span className="min-w-0 flex-1 truncate text-sm font-medium">{terms.length?'Search results':tab}</span><ChromeButton variant="ghost-muted" size="icon-sm" aria-label="Close settings" onClick={onClose}><XIcon/></ChromeButton></header>
+  <main ref={page} className="col-start-2 row-start-2 min-h-0 min-w-0 overflow-y-auto topbar-scroll-fade scrollbar-gutter-both" data-settings-page-scroll onKeyDown={e=>{if(e.key==='/'&&!(e.target as HTMLElement).closest('input,textarea,[contenteditable]')){e.preventDefault();setCompactSearch(true);search.current?.focus()}}}>
+  <WorkspacePageContainer className="gap-8">
+   {!terms.length&&tab==='GitHub synchronisation'?<KnowledgeSettings onSwitch={onSwitch} reminders={ui.syncReminders} onReminders={syncReminders=>onUI({syncReminders})}/>:!terms.length&&tab==='Agents and permissions'?<AgentSettings/>:!terms.length&&tab==='Storage and recovery'?<LibrarySettings onSwitch={onSwitch}/>:!terms.length&&tab==='Keyboard shortcuts'?<ShortcutSettings shortcuts={ui.shortcuts} onChange={shortcuts=>onUI({shortcuts})}/>:<>
+   {themeRow&&<SettingsSection title="Color scheme" variant="plain">{themeRow.control}</SettingsSection>}
+   {!!normalRows.length&&<SettingsSection title={terms.length?'Matching settings':tab==='Appearance'?'Interface':tab}>{normalRows.map(r=><SettingRow key={r.title} row={r}/>)}</SettingsSection>}
+   {shortcutMatch&&<SettingsSection title="Keyboard shortcuts" variant="plain"><ShortcutSettings query={query} shortcuts={ui.shortcuts} onChange={shortcuts=>onUI({shortcuts})}/></SettingsSection>}
+   {!!categoryMatches.length&&<SettingsSection title="Categories">{categoryMatches.map(name=><SettingRow key={name} row={{category:name,title:name,description:'Open settings section',control:<ChromeButton variant="outline" onClick={()=>navigate(name)}>Open</ChromeButton>}}/>)}</SettingsSection>}
+   {!shown.length&&!shortcutMatch&&!categoryMatches.length&&<p className="py-8 text-center text-sm text-muted-foreground">No matching settings. Try another search.</p>}
+   </>}
+  </WorkspacePageContainer>
+  </main>
+ </div></SettingsRouteModal>
 }

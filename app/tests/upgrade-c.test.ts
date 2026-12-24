@@ -40,7 +40,7 @@ it('persists camera and navigation without modifying authored serial; rejects st
  expect(execute(l,{type:'cameraState'})[a.id]).toEqual({x:24,y:52,scale:.5})
  execute(l,{type:'activeWorkspace',id:a.id});execute(l,{type:'activeWorkspace',id:b.id})
  execute(l,{type:'pinWorkspace',id:a.id})
- expect(execute(l,{type:'navigation'})).toEqual({recent:[b.id,a.id],pinned:[a.id]})
+ expect(execute(l,{type:'navigation'})).toEqual({recent:[b.id,a.id],pinned:[a.id],projects:[],membership:{},settled:[]})
  expect(l.getSetting('changeSerial',0)).toBe(serial)
  expect(()=>execute(l,{type:'setCamera',id:a.id,camera:{x:0,y:0,scale:1},session:'old'})).toThrow()
  expect(fitCamera([{x:0,y:0,width:200,height:100}],{w:500,h:500})).toEqual({x:50,y:150,scale:2})

@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto'
 import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
 import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type PortableDocument,type PortableScope,type LayoutMode,type ImportInterpretation} from './portable'
 import type {SearchResult} from './search'
@@ -29,7 +30,7 @@ export type Command =
   | {type:'trashWorkspace';id:string;token:string}
   | {type:'restoreWorkspace';id:string}
   | {type:'read';id:string}
-  | {type:'create';kind:WorkspaceKind;name:string}
+  | {type:'create';kind:WorkspaceKind;name:string;projectId?:string|null}
   | {type:'rename';id:string;name:string}
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
@@ -48,6 +49,10 @@ export type Command =
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
   | {type:'navigation'}
+  | {type:'createProject';name:string}
+  | {type:'renameProject';id:string;name:string}
+  | {type:'moveWorkspaceProject';id:string;projectId:string|null}
+  | {type:'settleWorkspace';id:string;settled:boolean}
   | {type:'pinWorkspace';id:string}
   | {type:'arrange';id:string;geometry:Partial<Geometry>}
   | {type:'undo'|'redo';workspaceId:string}
@@ -84,7 +89,12 @@ export type Command =
   | {type:'theme';value:Theme}
   | {type:'activeWorkspace';id:string}
 export type CameraState=Record<string,{x:number;y:number;scale:number}>
-export type Navigation={recent:string[];pinned:string[]}
+export type Project={id:string;name:string;createdAt:number}
+export type Navigation={recent:string[];pinned:string[];projects:Project[];membership:Record<string,string>;settled:string[]}
+function navigation(l:Library):Navigation{return {...{recent:[],pinned:[],projects:[],membership:{},settled:[]},...l.getSetting<Partial<Navigation>>('navigation',{})}}
+function projectName(name:string){const value=name.trim();if(!value||value.length>160)throw Error('Project name must be 1–160 characters');return value}
+function projectExists(n:Navigation,id:string|null|undefined){if(id!=null&&!n.projects.some(p=>p.id===id))throw Error('Unknown project')}
+
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
   C extends {type:'agentGrants'}?Grant[]:
@@ -105,7 +115,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'setRetention'}?RetentionPolicy:
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
-  C extends {type:'navigation'|'pinWorkspace'}?Navigation:
+  C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'}?Navigation:
   C extends {type:'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
@@ -155,7 +165,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'trashWorkspace':value=l.trashWorkspace(command.id,command.token);break
     case 'restoreWorkspace':value=l.restoreWorkspace(command.id);break
     case 'read': value=l.readWorkspace(command.id);break
-    case 'create': value=l.createWorkspace(command.kind,command.name);break
+    case 'create': value=l.db.transaction(()=>{const n=navigation(l);projectExists(n,command.projectId);const w=l.createWorkspace(command.kind,command.name);if(command.projectId)l.setSetting('navigation',{...n,membership:{...n.membership,[w.id]:command.projectId}});return w})();break
     case 'rename': value=l.renameWorkspace(command.id,command.name);break
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
@@ -178,10 +188,14 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
       if(![c.x,c.y,c.scale].every(Number.isFinite)||c.scale<0.05||c.scale>5)throw new Error('Invalid camera')
       value=l.setSetting('cameras',{...l.getSetting<CameraState>('cameras',{}),[command.id]:c});break
     }
-    case 'navigation':value=l.getSetting<Navigation>('navigation',{recent:[],pinned:[]});break
+    case 'navigation':value=navigation(l);break
+    case 'createProject':{const n=navigation(l);value=l.setSetting('navigation',{...n,projects:[...n.projects,{id:randomUUID(),name:projectName(command.name),createdAt:Date.now()}]});break}
+    case 'renameProject':{const n=navigation(l);projectExists(n,command.id);value=l.setSetting('navigation',{...n,projects:n.projects.map(p=>p.id===command.id?{...p,name:projectName(command.name)}:p)});break}
+    case 'moveWorkspaceProject':{l.workspace(command.id);const n=navigation(l);projectExists(n,command.projectId);const membership={...n.membership};if(command.projectId===null)delete membership[command.id];else membership[command.id]=command.projectId;value=l.setSetting('navigation',{...n,membership});break}
+    case 'settleWorkspace':{l.workspace(command.id);const n=navigation(l);value=l.setSetting('navigation',{...n,settled:command.settled?[...new Set([...n.settled,command.id])]:n.settled.filter(id=>id!==command.id),pinned:command.settled?n.pinned.filter(id=>id!==command.id):n.pinned});break}
     case 'pinWorkspace':{
-      l.workspace(command.id);const n=l.getSetting<Navigation>('navigation',{recent:[],pinned:[]})
-      value=l.setSetting('navigation',{...n,pinned:n.pinned.includes(command.id)?n.pinned.filter(id=>id!==command.id):[...n.pinned,command.id]});break
+      l.workspace(command.id);const n=navigation(l)
+      value=l.setSetting('navigation',{...n,pinned:n.pinned.includes(command.id)?n.pinned.filter(id=>id!==command.id):[...n.pinned,command.id],settled:n.settled.filter(id=>id!==command.id)});break
     }
     case 'arrange': value=l.arrange(command.id,command.geometry);break
     case 'undo': value=l.undo(command.workspaceId);break
@@ -225,7 +239,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     }
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break
-    case 'activeWorkspace': {l.workspace(command.id);const n=l.getSetting<Navigation>('navigation',{recent:[],pinned:[]});l.setSetting('navigation',{...n,recent:[command.id,...n.recent.filter(id=>id!==command.id)].slice(0,50)});value=l.setSetting('activeWorkspace',command.id);break}
+    case 'activeWorkspace': {l.workspace(command.id);const n=navigation(l);l.setSetting('navigation',{...n,recent:[command.id,...n.recent.filter(id=>id!==command.id)].slice(0,50)});value=l.setSetting('activeWorkspace',command.id);break}
     default: throw new Error('Unknown command')
   }
   return value as CommandResult<C>

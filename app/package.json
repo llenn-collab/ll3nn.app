@@ -1,6 +1,6 @@
 {
   "name": "ll3nn",
-  "version": "0.5.0",
+  "version": "0.5.4",
   "description": "Private offline spatial memory for macOS",
   "main": ".vite/build/main.cjs",
   "directories": {
@@ -14,7 +14,9 @@
     "package": "electron-forge package",
     "agent": "tsx src/agent-cli.ts",
     "prepackage": "node scripts/build-cli.cjs",
-    "postpackage": "node scripts/name-package.cjs"
+    "postpackage": "node scripts/name-package.cjs",
+    "design:build": "node scripts/reference-index.cjs && vite build --config vite.reference.config.mts",
+    "design:reference": "npm run design:build && node scripts/reference-serve.cjs"
   },
   "keywords": [],
   "author": "ll3nn",
@@ -29,21 +31,25 @@
   },
   "private": true,
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-underline": "3.35.3",
     "@tiptap/pm": "3.35.3",
     "@tiptap/react": "3.35.3",
     "@tiptap/starter-kit": "3.35.3",
     "better-sqlite3": "13.2.0",
+    "class-variance-authority": "0.7.1",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.1.2",
     "@electron-forge/maker-zip": "8.1.2",
     "@electron-forge/plugin-auto-unpack-natives": "8.1.2",
     "@electron-forge/plugin-vite": "8.1.2",
+    "@tailwindcss/vite": "4.3.5",
     "@testing-library/react": "16.3.3",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.6.12",
@@ -52,6 +58,7 @@
     "electron": "45.8.2",
     "esbuild": "0.28.2",
     "jsdom": "31.3.0",
+    "tailwindcss": "4.3.5",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.5",

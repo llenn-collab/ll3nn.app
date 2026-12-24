@@ -40,7 +40,17 @@ export function Workspace(props:Props){
   const scan=()=>{observer.disconnect();el.querySelectorAll('[data-box-id]').forEach(n=>observer.observe(n))}
   scan();const mo=new MutationObserver(scan);mo.observe(el.querySelector('.world')!,{childList:true});return()=>{mo.disconnect();observer.disconnect();cancelAnimationFrame(frame)}
  },[])
- useEffect(()=>{if(active&&!view.placements.some(p=>p.id===active))setActive(null)},[view.placements,active])
+ useEffect(()=>{
+  if(!active)return
+  if(!selected.includes(active)||!view.placements.some(p=>p.id===active)){setActive(null);return}
+  const leave=(e:Event)=>{
+   const target=e.target as HTMLElement
+   if(target.closest('.format-toolbar,[role=dialog]')||target.closest<HTMLElement>('[data-box-id]')?.dataset.boxId===active)return
+   setActive(null)
+  }
+  document.addEventListener('pointerdown',leave,true)
+  return()=>document.removeEventListener('pointerdown',leave,true)
+ },[view.placements,active,selected])
  const sections=view.sections??[],hidden=(p:Placement)=>sectionProjection(sections,p.sectionId),visibleSections=sections.filter(s=>!sectionProjection(sections,s.parentId))
  const sectionGesture=useRef<{id:string;start:Point;scale:number;mode:'move'|'resize';view:WorkspaceView}|null>(null)
  const [sectionPreview,setSectionPreview]=useState<Map<string,Partial<Section>>|null>(null)

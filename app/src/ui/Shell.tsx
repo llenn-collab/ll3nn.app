@@ -165,7 +165,7 @@ export function Shell(){
    if(!activeId)return
    const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect(),width=kind==='text'?80:kind==='table'?440:360
    const p=add({x:((el?.width??800)/2-camera.x)/camera.scale-width/2,y:((el?.height??600)/2-camera.y)/camera.scale-24,width},kind==='text'?{type:'doc',content:[{type:'paragraph'}]}:initialStructured(kind),kind==='text')
-   if(p){setSelections(old=>({...old,[p.workspaceId]:[p.id]}));setEditTarget(p.id);close();requestAnimationFrame(()=>document.querySelector<HTMLElement>('.canvas-viewport')?.focus())}
+   if(p){setSelections(old=>({...old,[p.workspaceId]:[p.id]}));setEditTarget(p.id);close()}
  }
  const selectValid=()=>view?.placements.filter(p=>selected.includes(p.id))??[]
  const shortcutAction:Record<ShortcutId,()=>void>={
@@ -189,7 +189,25 @@ export function Shell(){
    e.preventDefault();e.stopPropagation();shortcutAction[id]()
  }
  useEffect(()=>{const listener=(e:KeyboardEvent)=>keyboard.current(e);window.addEventListener('keydown',listener,true);return ()=>window.removeEventListener('keydown',listener,true)},[])
- useEffect(()=>{const paste=(e:ClipboardEvent)=>{if(modal||edits.current.size||!activeId||!(e.target as HTMLElement)?.closest('.canvas-viewport')||(e.target as HTMLElement)?.closest('input,textarea,[contenteditable=true]'))return;const source=e.clipboardData?.getData('text/plain');if(source){e.preventDefault();open({type:'import',source})}};window.addEventListener('paste',paste);return()=>window.removeEventListener('paste',paste)},[modal,activeId])
+ useEffect(()=>{
+  const paste=(e:ClipboardEvent)=>{
+   const target=e.target as HTMLElement,data=e.clipboardData
+   if(modal||edits.current.size||!activeId||!data||target.closest('input,textarea,select'))return
+   const canvas=document.querySelector<HTMLElement>('.canvas-viewport')
+   if(!canvas)return
+   if(Array.from(data.files).some(f=>f.type.startsWith('image/'))){
+    e.preventDefault();e.stopPropagation()
+    const b=canvas.getBoundingClientRect()
+    drop(data,{x:(b.width/2-camera.x)/camera.scale-160,y:(b.height/2-camera.y)/camera.scale-100,width:320})
+    return
+   }
+   if(!canvas.contains(target)||target.closest('[contenteditable=true]'))return
+   const source=data.getData('text/plain')
+   if(source){e.preventDefault();open({type:'import',source})}
+  }
+  window.addEventListener('paste',paste,true)
+  return()=>window.removeEventListener('paste',paste,true)
+ },[modal,activeId,camera])
  const onResize=(e:PointerEvent)=>{e.preventDefault();resize.current={start:e.clientX,width:sidebarWidth};e.currentTarget.setPointerCapture(e.pointerId)}
  const onDetailsResize=(e:PointerEvent)=>{e.preventDefault();detailsResize.current={start:e.clientX,width:detailsWidth};e.currentTarget.setPointerCapture(e.pointerId)}
  const onResizeMove=(e:PointerEvent)=>{if(detailsResize.current)setDetailsWidth(Math.max(240,Math.min(480,detailsResize.current.width-(e.clientX-detailsResize.current.start)/(ui.appZoom/100))));if(resize.current)setSidebarWidth(Math.max(208,Math.min(420,resize.current.width+(e.clientX-resize.current.start)/(ui.appZoom/100))))}

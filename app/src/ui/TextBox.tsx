@@ -12,7 +12,14 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
  const latest=useRef({workspaces,onEdit,onMention,onPreview,editorRef});latest.current={workspaces,onEdit,onMention,onPreview,editorRef}
  const editor=useEditor({
   extensions:[StarterKit.configure({undoRedo:false,heading:false,blockquote:false,codeBlock:false,horizontalRule:false,link:{openOnClick:false}}),WorkspaceReference.configure({workspaces:()=>latest.current.workspaces,preview:r=>latest.current.onPreview(r)})],
-  content:p.content,autofocus:'end',
+  content:p.content,autofocus:false,
+  onCreate:({editor})=>{
+   let end=1
+   editor.state.doc.descendants((node,pos)=>{
+    if(node.isTextblock&&node.content.size)end=pos+1+node.content.size
+   })
+   editor.commands.focus(end,{scrollIntoView:false})
+  },
   editorProps:{attributes:{class:'text-editor','aria-label':'Edit text box'},handleKeyDown:(_view,event)=>{
     if(event.key==='@'&&!event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.isComposing){
       event.preventDefault()

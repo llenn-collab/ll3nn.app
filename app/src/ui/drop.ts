@@ -14,6 +14,9 @@ export function captureFiles(files:File[],workspaceId:string,geometry:Geometry):
 }
 export function prepareDrop(data:DataTransfer,workspaceId:string,geometry:Geometry):()=>Promise<Placement[]>{
  const files=Array.from(data.files),html=data.getData('text/html'),uri=data.getData('text/uri-list').split(/\r?\n/).find(s=>s&&!s.startsWith('#'))??'',plain=data.getData('text/plain').trim()
+ // macOS can supply both an image and the source page URL.
+ const images=files.filter(f=>f.type.startsWith('image/'))
+ if(images.length&&images.length===files.length)return captureFiles(images,workspaceId,geometry)
  const img=html?new DOMParser().parseFromString(html,'text/html').querySelector('img')?.getAttribute('src')??'':''
  const web=(s:string)=>/^https?:\/\//i.test(s)
  const session=window.ll3nn.execute({type:'librarySession'}),requestId=crypto.randomUUID()

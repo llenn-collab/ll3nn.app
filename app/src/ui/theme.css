@@ -425,3 +425,54 @@ svg[data-icon]{display:block;flex:none;pointer-events:none}
 .text-box:not(.editing,.locked){cursor:grab}
 .text-box:not(.editing,.locked):active{cursor:grabbing}
 .text-box:hover:not(.selected,.editing){background:color-mix(in srgb,var(--canvas) 96%,var(--foreground))}
+
+/* T3 Code parity: upstream ui/sidebar.tsx, ui/command.tsx and settings/settingsLayout.tsx.
+   Keep role geometry independent of the user-adjustable writing size. */
+.sidebar{padding:4px var(--sidebar-content-inset) var(--sidebar-content-inset)}
+.sidebar-actions{gap:4px;padding:0 0 4px}
+.sidebar-actions .search-action,.sidebar .side-action,.workspace-row>button:first-child{min-height:32px;gap:var(--sidebar-control-gap);padding:6px var(--sidebar-row-content-inset);border-radius:var(--control-radius);font-size:1em}
+.sidebar-actions .new-workspace-action{width:32px;height:32px}
+.sidebar-actions .search-action span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sidebar-filter{padding:4px 0 6px}
+.sidebar-filter input{background:var(--sidebar-control-surface);padding:6px var(--sidebar-row-content-inset);min-height:32px;border-radius:var(--control-radius);font-size:.86em}
+.workspace-list section{padding-top:8px}
+.section-label{padding:4px 8px;min-height:24px;font-size:.86em}
+.workspace-row{margin:0;height:32px;border-radius:var(--control-radius)}
+.workspace-row>button:first-child{height:100%;color:var(--sidebar-foreground)}
+.workspace-row:hover,.sidebar .side-action:hover,.sidebar .icon-button:hover,.settings-nav button:hover{background:var(--sidebar-row-hover);color:var(--sidebar-foreground)}
+.sidebar .workspace-row.active,.settings-dialog .settings-nav button.active{background:var(--sidebar-row-selected)}
+.sidebar .workspace-row:active,.sidebar .side-action:active,.settings-dialog .settings-nav button:active{background:var(--sidebar-row-active)}
+.workspace-row.active>button:first-child,.settings-nav button.active{font-weight:500;color:var(--sidebar-foreground)}
+.sidebar .side-action svg,.workspace-row>button:first-child svg,.settings-nav button svg{color:var(--sidebar-icon-color);width:16px;height:16px;flex:none}
+.workspace-row.active>button:first-child svg,.workspace-row:hover>button:first-child svg,.sidebar .side-action:hover svg,.settings-nav button.active svg{color:var(--sidebar-foreground)}
+.sidebar .side-action:focus-visible,.workspace-row>button:first-child:focus-visible,.settings-nav button:focus-visible{outline-offset:-2px}
+.sidebar-footer{padding:4px 0 0;border-color:var(--sidebar-border);margin-top:8px}
+.sidebar.collapsed{padding:4px 8px 8px}
+.sidebar.collapsed .side-action,.sidebar.collapsed .workspace-row>button:first-child,.sidebar.collapsed .sidebar-actions .search-action{padding:0;justify-content:center;width:32px;min-width:32px}
+.settings-dialog .settings-nav{background:var(--sidebar);border-color:var(--sidebar-border);padding:8px var(--sidebar-content-inset);gap:4px}
+.settings-dialog .settings-nav button{gap:var(--sidebar-control-gap);padding:6px var(--sidebar-row-content-inset);color:var(--sidebar-foreground)}
+.settings-content h2{line-height:28px;margin-bottom:10px}
+.settings-row>div:first-child{min-width:0}
+.settings-row p{line-height:1.5;overflow-wrap:anywhere}
+.settings-row[data-slot=settings-row] select{min-width:160px;max-width:100%;min-height:32px;background:var(--background);border:1px solid var(--line);box-shadow:0 1px 2px #0000000d}
+.settings-content{container-type:inline-size}
+@container (max-width:511px){.settings-row[data-slot=settings-row]{flex-direction:column;align-items:stretch;gap:12px}.settings-row[data-slot=settings-row] .setting-controls{max-width:100%;justify-content:flex-end;margin-left:0}.settings-row[data-slot=settings-row] select{min-width:0;max-width:calc(100% - 32px)}}
+.palette-overlay{--palette-top:max(min(25vh,calc(90vh - 420px * var(--app-zoom,1))),10vh,calc(52px * var(--app-zoom,1) + 8px));--palette-bottom:10vh;inset:0;padding:var(--palette-top) 16px var(--palette-bottom);-webkit-app-region:no-drag}
+.command-palette{padding:0;width:min(576px,calc((100vw - 32px)/var(--app-zoom,1)));max-height:min(420px,calc((100vh - var(--palette-top) - var(--palette-bottom))/var(--app-zoom,1)));min-height:0;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation))}
+.palette-input{flex:none;padding:6px var(--command-content-inset);gap:8px;min-height:44px}
+.palette-input input{padding:6px 0;min-height:32px}
+.palette-results{min-height:0;padding:8px var(--command-shell-inset);flex:1 1 auto}
+.palette-results>button{min-height:28px;padding:6px 8px;gap:8px;font-size:1em;line-height:16px}
+.palette-results>button span{min-width:0}
+.palette-results small{max-width:45%;font-size:.86em;color:color-mix(in srgb,var(--muted-ink) 70%,transparent)}
+.palette-filters,.palette-paging{flex:none;padding:6px var(--command-content-inset);gap:8px;color:var(--muted-ink);font-size:.86em}
+.palette-filters select,.palette-paging button{background:var(--background);border:1px solid var(--line);border-radius:var(--control-radius);min-height:28px;padding:4px 8px}
+.command-palette footer{flex:none;padding:10px var(--command-content-inset);gap:12px;font-size:1em;font-weight:500;border-radius:0 0 15px 15px;flex-wrap:wrap}
+.command-palette footer kbd{background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--foreground)}
+.no-results{text-align:center;padding:24px 8px}
+@media(max-width:760px){.settings-dialog .settings-nav button span{display:block}.command-palette footer{font-size:.86em}}
+@media(max-height:480px){.palette-overlay{--palette-top:calc(52px * var(--app-zoom,1) + 8px);--palette-bottom:16px}}
+
+/* Preserve the v0.5.0 settings grid and independent app zoom. */
+html[data-theme=dark] .sidebar{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--muted);--sidebar-row-hover:color-mix(in srgb,var(--contrast-foreground) 8%,transparent);--sidebar-row-active:color-mix(in srgb,var(--contrast-foreground) 11%,transparent);--sidebar-row-selected:color-mix(in srgb,var(--contrast-foreground) 7%,transparent);--sidebar-icon-color:color-mix(in srgb,var(--sidebar-muted-foreground) 85%,var(--sidebar))}
+.sidebar .workspace-row.active svg{color:var(--sidebar-foreground)}

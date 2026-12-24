@@ -1,10 +1,10 @@
 # Current implementation and verification status
 
-## Installed v0.5.0 · 24 December 2026
+## Installed v0.5.1 · 24 December 2026
 
-One canonical ll3nn.app remains with display name ll3nn v0.5.0 and identifier local.ll3nn.memory. The app supports schema 7. Its installation did not require opening the working library. The [interface map](interface-map.md) defines control placement and canvas interaction choices. See the [ledger](../app/docs/build-notes.md) for evidence.
+One canonical ll3nn.app remains with display name ll3nn v0.5.1 and identifier local.ll3nn.memory. The app supports schema 7. Its installation did not require opening the working library. The [interface map](interface-map.md) defines control placement and canvas interaction choices. See the [ledger](../app/docs/build-notes.md) for evidence.
 
-Typecheck, 87 tests, migration coverage, fixture restoration and packaged and installed canvas checks passed. Physical Command-V, exhaustive T3 visual parity, scale profiling and independent review remain unverified. No release was published.
+The v0.5.0 baseline was restored from ecaa3d9 (tree identical to 0e31000). v0.5.1 adds only version metadata, UI CSS/token changes and two design-contract tests. Typecheck, 89 tests, package signature and packaged canvas smoke passed. Core, main, preload and migrations remain identical to v0.5.0. Earlier migration/restore evidence remains applicable to that unchanged baseline. Physical Command-V, exhaustive T3 visual parity, scale profiling and independent review remain unverified. No release was published.
 
 ## Historical status through 23 December 2026
 

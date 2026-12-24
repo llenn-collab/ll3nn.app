@@ -1,6 +1,10 @@
 # Current implementation and verification status
 
-## Installed v0.5.1 · 24 December 2026
+## Installed v0.5.2 · 24 December 2026
+
+Canonical ll3nn.app displays ll3nn v0.5.2, bundle identifier local.ll3nn.memory; schema 7 unchanged. Upstream T3 primitives and stylesheet are now integrated, including actual command palette, context chip, settings controls and adapted sidebar rows. Interactive prototypes: Settings → Design system. 94 tests in 34 files and typecheck passed; signed ARM64 package, installed canvas smoke and native gallery/keyboard interaction at 1280×800 (both themes), palette bounds at 900×650 and 560×420 passed on disposable libraries. No working-library access. Evidence: app/out/t3-v052-evidence. Full matched T3 screen/state parity is not yet certified; full editor, workflow and shell layout comparisons remain. Local source checkpoint d177b74 and verified v0.5.1 bundle under app/out/t3-v052-rollback provide rollback. See the [source map](../app/docs/t3-source-map.md).
+
+## Historical v0.5.1 · 24 December 2026
 
 One canonical ll3nn.app remains with display name ll3nn v0.5.1 and identifier local.ll3nn.memory. The app supports schema 7. Its installation did not require opening the working library. The [interface map](interface-map.md) defines control placement and canvas interaction choices. See the [ledger](../app/docs/build-notes.md) for evidence.
 

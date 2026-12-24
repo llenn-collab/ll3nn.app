@@ -15,3 +15,8 @@ The original T3 kit is at the repository's ignored upgrade-handoff/T3 Code/T3-Co
 CUA Driver 0.73.7 on macOS: evidence under ignored app/out/v040-evidence/cua and phase1. Baseline and candidate captured via actual native windows, not fabricated screenshots. Reference 03-settings/rendered-dark.png compared at native scale; supplied specimen is General page, candidate Typography page (different contents, not pixel-parity). Corrected content-side header/navigation and switch thumb color after first comparison. Subsequent captures and remaining differences belong in execution ledger.
 
 Release evidence: app/out/v040-evidence/release includes actual typography, settings, review, structured content, import, fullscreen and Details screenshots. See [candidate handback](release-v0.4.0.md).
+
+
+## v0.5.2 component migration
+
+Source pin: pingdotgg/t3code@efc867469aa92f6642519b8989e9ef5a8612633f. Directly reused primitive TSX, stylesheet and MIT notice are in app/src/ui/t3; see [component contract](../src/ui/t3/README.md). Select, switch, button, input, command/autocomplete, context chip, settings group and sidebar row are integrated into live UI. The gallery offers isolated examples for all imported primitives. Existing settings categories, canvas model, theme preferences and app zoom remain. Full matched-state screenshots against a running reference and all workflow/editor/overlay migrations remain open.

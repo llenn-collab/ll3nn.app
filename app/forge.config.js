@@ -2,6 +2,7 @@ module.exports = {
   packagerConfig: {
     asar: true, appBundleId: 'local.ll3nn.memory',
     appCategoryType: 'public.app-category.productivity',
+    extraResource: ['THIRD-PARTY-NOTICES.txt'],
     ignore: [/^\/tests($|\/)/, /^\/src($|\/)/, /^\/migrations($|\/)/, /^\/docs($|\/)/],
   },
   rebuildConfig: {onlyModules: []},

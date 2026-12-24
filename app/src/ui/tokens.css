@@ -1,3 +1,4 @@
+@layer legacy {
 /* Scoped semantic tokens adapted from T3 Code Design Kit, computed-tokens.json (MIT). */
 html[data-theme="light"]{
   --font-sans:-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
@@ -124,3 +125,5 @@ html[data-theme=dark]{--context-chip-mention:#0d9ab4;--context-chip-thread:#009e
 :root{--control-radius:8px;--sidebar-content-inset:8px;--sidebar-control-gap:8px;--sidebar-row-content-inset:10px;--command-shell-inset:8px;--command-content-inset:16px;--floating-content-inset:12px;--sidebar-icon-color:color-mix(in srgb,var(--sidebar-muted-foreground) 85%,var(--sidebar))}
 html[data-theme=light]{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--accent);--sidebar-row-hover:var(--background);--sidebar-row-active:#fff;--sidebar-row-selected:#fff;--glass-blur:12px;--glass-saturation:1.14}
 html[data-theme=dark]{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--muted);--sidebar-row-hover:color-mix(in srgb,var(--contrast-foreground) 8%,transparent);--sidebar-row-active:color-mix(in srgb,var(--contrast-foreground) 11%,transparent);--sidebar-row-selected:color-mix(in srgb,var(--contrast-foreground) 7%,transparent);--glass-blur:16px;--glass-saturation:1.08}
+
+}

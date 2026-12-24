@@ -1,7 +1,7 @@
 import {ScanIcon,LocateFixedIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ZoomInIcon,ZoomOutIcon,ArrowUpRightIcon} from 'lucide-react'
 import {ThreadDetailsControl} from './t3/ThreadDetailsControl'
 import {useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type ReactNode} from 'react'
-import type {Editor} from '@tiptap/react'
+import {useEditorState,type Editor} from '@tiptap/react'
 import type {Camera,Point} from './camera'
 import {toWorld,scrubZoom,zoomAt,fitCamera,recenterCamera,canvasFitViewport} from './camera'
 import type {UISettings} from '../core/preferences'
@@ -225,7 +225,11 @@ export function Workspace(props:Props){
    return x+p.width*camera.scale>-200&&x<size.w+200&&y+h>-200&&y<size.h+200
  })
  const selectedBox=active?view.placements.find(p=>p.id===active):null
- const toolbarPoint=selectedBox?{x:Math.max(12,Math.min(size.w-152,selectedBox.x*camera.scale+camera.x)),y:Math.max(8,Math.min(size.h-90,selectedBox.y*camera.scale+camera.y-64))}:null
+ const zoomFactor=props.ui.appZoom/100
+ const toolbarPoint=selectedBox?{
+  left:Math.max(6,Math.min(size.w/zoomFactor-140,(selectedBox.x*camera.scale+camera.x)/zoomFactor)),
+  top:Math.max(6,Math.min(size.h/zoomFactor-92,(selectedBox.y*camera.scale+camera.y)/zoomFactor-48))
+ }:undefined
  const zoom=(factor:number)=>onCamera(zoomAt(camera,toolCenter(),camera.scale*factor))
  const byId=new Map(view.placements.map(p=>[p.id,position(p)]))
  const fit=(selection=false)=>{
@@ -251,7 +255,7 @@ export function Workspace(props:Props){
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}
   </div>
   {(armed||textMode)&&<div className="canvas-mode" role="status">{armed?'Choose a connection target (arrows + Enter or click). Esc to cancel.':'Click to write, or press Enter to write at the center.'}</div>}
-  {editor&&active&&<div className="format-toolbar" style={toolbarPoint?{left:toolbarPoint.x/(props.ui.appZoom/100),top:toolbarPoint.y/(props.ui.appZoom/100)}:undefined} onMouseDown={e=>e.preventDefault()}><button title="Bold" onClick={()=>editor.chain().focus().toggleBold().run()}><b>B</b></button><button title="Italic" onClick={()=>editor.chain().focus().toggleItalic().run()}><i>I</i></button><button title="Underline" onClick={()=>editor.chain().focus().toggleUnderline().run()}><u>U</u></button><button title="Strikethrough" onClick={()=>editor.chain().focus().toggleStrike().run()}><s>S</s></button></div>}
+  {editor&&active&&<Formatting editor={editor} position={toolbarPoint}/>}
   {props.renderDetails?.(<div data-slot="canvas-tools" className="flex flex-col" role="group" aria-label="Canvas tools">
    <div className="group/details-split flex w-full items-center rounded-lg"><ThreadDetailsControl data-slot="thread-details-control" part="primary" className="flex-1" onClick={()=>fit()} title="Fit all" aria-label="Fit all"><ScanIcon className="size-4 shrink-0 text-muted-foreground"/>Fit canvas</ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="secondary" onClick={()=>onCamera({...toolCenter(),scale:camera.scale})} title="Return to origin" aria-label="Return to origin"><LocateFixedIcon className="size-4 shrink-0 text-muted-foreground"/></ThreadDetailsControl></div>
    {selected.length>0&&<ThreadDetailsControl data-slot="thread-details-control" onClick={()=>fit(true)}><ScanIcon className="size-4 shrink-0 text-muted-foreground"/>Fit selection</ThreadDetailsControl>}
@@ -261,5 +265,18 @@ export function Workspace(props:Props){
    <div className="group/details-split flex w-full items-center rounded-lg"><ThreadDetailsControl data-slot="thread-details-control" part="primary" title="Create section" onClick={createSection}><SquareDashedIcon className="size-4 shrink-0 text-muted-foreground"/>Section</ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="secondary" title="Add text" aria-label="Add text" onClick={addCenter}><TypeIcon className="size-4 shrink-0 text-muted-foreground"/></ThreadDetailsControl></div>
    <div className="flex h-8 items-center gap-1 px-2.5"><ThreadDetailsControl data-slot="thread-details-control" part="icon" onClick={()=>zoom(1/1.2)} aria-label="Zoom out"><ZoomOutIcon className="size-4 shrink-0 text-muted-foreground"/></ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="inlinePrimary" className="zoom-value justify-center tabular-nums" title="Reset zoom" aria-label="Reset zoom" onClick={()=>onCamera(zoomAt(camera,toolCenter(),1))}>{Math.round(camera.scale*100)}%</ThreadDetailsControl><ThreadDetailsControl data-slot="thread-details-control" part="icon" onClick={()=>zoom(1.2)} aria-label="Zoom in"><ZoomInIcon className="size-4 shrink-0 text-muted-foreground"/></ThreadDetailsControl></div>
   </div>)}
+ </div>
+}
+
+function Formatting({editor,position}:{editor:Editor;position?:{left:number;top:number}}){
+ const active=useEditorState({editor,selector:({editor})=>({
+  bold:editor.isActive('bold'),italic:editor.isActive('italic'),
+  underline:editor.isActive('underline'),strike:editor.isActive('strike')
+ })})
+ return <div className="format-toolbar" role="group" aria-label="Text formatting" style={position} onMouseDown={e=>e.preventDefault()}>
+  <button title="Bold" aria-label="Bold" aria-pressed={active.bold} onClick={()=>editor.chain().focus().toggleBold().run()}><b>B</b></button>
+  <button title="Italic" aria-label="Italic" aria-pressed={active.italic} onClick={()=>editor.chain().focus().toggleItalic().run()}><i>I</i></button>
+  <button title="Underline" aria-label="Underline" aria-pressed={active.underline} onClick={()=>editor.chain().focus().toggleUnderline().run()}><u>U</u></button>
+  <button title="Strikethrough" aria-label="Strikethrough" aria-pressed={active.strike} onClick={()=>editor.chain().focus().toggleStrike().run()}><s>S</s></button>
  </div>
 }

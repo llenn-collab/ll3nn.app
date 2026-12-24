@@ -25,6 +25,10 @@ async function run(){
   const p=await c.point('.canvas-viewport'),blank={x:p.x-200,y:p.y-150}
   const edit=async()=>{await c.wait('document.activeElement.matches(".text-editor")')}
   await c.doubleClick(blank);await edit()
+  for(const pressed of [true,false]){
+   await c.click('.format-toolbar [aria-label="Bold"]')
+   await c.wait(`document.querySelector('.format-toolbar [aria-label="Bold"]').getAttribute('aria-pressed')==="${pressed}"`)
+  }
   await c.click(p)
   await c.wait('!document.querySelector(".text-box")')
   await c.doubleClick(blank);await edit();await c.type('First draft')

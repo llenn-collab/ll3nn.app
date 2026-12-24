@@ -437,3 +437,14 @@ body{font-size:.875rem;line-height:1.25rem}
 .breadcrumb{font-size:.875rem}
 .titlebar-right{gap:4px}
 }
+
+.format-toolbar button {
+  display:grid;
+  place-items:center;
+  color:var(--muted-foreground);
+  border-radius:6px;
+  font-family:inherit;
+}
+.format-toolbar button:hover {background:var(--muted);color:var(--foreground)}
+.format-toolbar button[aria-pressed=true] {background:var(--primary);color:var(--primary-foreground)}
+.format-toolbar button:focus-visible {outline:2px solid var(--ring);outline-offset:-2px}

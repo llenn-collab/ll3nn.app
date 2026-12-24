@@ -25,18 +25,19 @@ export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,m
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
  if(mode==='off'||gridSpacing>0)return {delta,guides}
- const threshold=({subtle:4,standard:7,strong:11})[mode]/Math.max(.05,scale)
+ const threshold=({subtle:4,standard:9,strong:14})[mode]/Math.max(.05,scale)
  for(const axis of ['x','y'] as const){
   const other=axis==='x'?'y':'x',dimension=axis==='x'?'width':'height',cross=axis==='x'?'height':'width'
   const start=moving[axis]+raw[axis],crossStart=moving[other]+raw[other],span=moving[dimension]
   const anchors=[start,start+span/2,start+span]
   let best=threshold+1e-8,offset=0,at=0
   const candidate=(from:number,to:number)=>{const d=to-from;if(Math.abs(d)<best){best=Math.abs(d);offset=d;at=to}}
-  const nearby=targets.filter(r=>r[other]<=crossStart+moving[cross]+threshold*3&&r[other]+r[cross]>=crossStart-threshold*3)
+  const reach=1200/Math.max(.05,scale)
+  const nearby=targets.filter(r=>r[other]<=crossStart+moving[cross]+reach&&r[other]+r[cross]>=crossStart-reach)
   for(const r of nearby)for(const from of anchors)for(const to of [r[axis],r[axis]+r[dimension]/2,r[axis]+r[dimension]])candidate(from,to)
   // Equal spacing between opposing neighbors, within the same row/column.
   let before=-Infinity,after=Infinity
-  for(const r of nearby){const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
+  for(const r of nearby){if(r[other]>crossStart+moving[cross]+threshold*3||r[other]+r[cross]<crossStart-threshold*3)continue;const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
   if(Number.isFinite(before)&&Number.isFinite(after)&&after-before>=span)candidate(start,(before+after-span)/2)
   if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
  }

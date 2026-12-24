@@ -46,3 +46,17 @@ test('duplicate preserves selected internal links without sharing identities or 
   expect(l.placement(p.id).x).toBe(10);l.undo(w.id);expect(l.readWorkspace(w.id).placements).toHaveLength(3)
  }finally{l.close()}
 })
+
+import {scrubZoom,toWorld} from '../src/ui/camera'
+test('alignment spans distant rows and Alt bypasses it',()=>{
+ const far={...b,y:960}
+ expect(snapMovement(a,[far],{x:93,y:0},1,'standard',0,false).delta.x).toBe(100)
+ expect(snapMovement(a,[far],{x:93,y:0},1,'standard',0,true).delta.x).toBe(93)
+})
+test('scrub zoom stays under the initial pointer and reverses',()=>{
+ const c={x:10,y:-90,scale:1},p={x:420,y:180},b={left:0,top:0}
+ const next=scrubZoom(c,p,180)
+ expect(next.scale).toBe(2)
+ expect(toWorld(p,b,next)).toEqual(toWorld(p,b,c))
+ expect(scrubZoom(next,p,-180)).toEqual(c)
+})

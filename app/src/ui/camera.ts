@@ -3,6 +3,9 @@ export type Camera=Point & {scale:number}
 export function toWorld(point:Point,bounds:{left:number;top:number},camera:Camera):Point {
   return {x:(point.x-bounds.left-camera.x)/camera.scale,y:(point.y-bounds.top-camera.y)/camera.scale}
 }
+export function scrubZoom(camera:Camera,anchor:Point,dx:number):Camera {
+  return zoomAt(camera,anchor,camera.scale*2**(dx/180))
+}
 export function zoomAt(camera:Camera,point:Point,scale:number):Camera {
   scale=Math.max(0.1,Math.min(4,scale))
   const ratio=scale/camera.scale

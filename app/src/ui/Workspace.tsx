@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type PointerEvent,type KeyboardEvent} from 'react'
 import type {Editor} from '@tiptap/react'
 import type {Camera,Point} from './camera'
-import {toWorld,zoomAt,fitCamera,recenterCamera} from './camera'
+import {toWorld,scrubZoom,zoomAt,fitCamera,recenterCamera} from './camera'
 import type {UISettings} from '../core/preferences'
 import {textDocument,type Document,type Geometry,type Placement,type Reference,type WorkspaceView,type Section,type Workspace as W} from '../core/types'
 import type {Command} from '../core/commands'
@@ -9,14 +9,14 @@ import {TextBox} from './TextBox'
 import {Icon} from './Icon'
 import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,sectionTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
 type Props={editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
-type Gesture={kind:'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];extend?:boolean}
+type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onCamera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
  const canvas=useRef<HTMLDivElement>(null),gesture=useRef<Gesture|null>(null)
  const heights=useRef(new Map<string,{width:number;height:number}>()),[boundsEpoch,setBoundsEpoch]=useState(0),[marquee,setMarquee]=useState<{x:number;y:number;width:number;height:number}|null>(null)
  const height=(p:Placement)=>{const m=heights.current.get(p.id);return m&&m.width===p.width?m.height:p.kind==='image'?Math.max(200,p.width*2):Math.max(80,JSON.stringify(p.content).length*2)}
  const [active,setActive]=useState<string|null>(null),[preview,setPreview]=useState<Map<string,Partial<Geometry>>|null>(null),[size,setSize]=useState({w:1200,h:800}),[editor,setEditor]=useState<Editor|null>(null)
- const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point}|null>(null),[armed,setArmed]=useState<string|null>(null),[textMode,setTextMode]=useState(false),[space,setSpace]=useState(false)
+ const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<string|null>(null),[textMode,setTextMode]=useState(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
  const activeRef=useRef<string|null>(null)
  useEffect(()=>{if(activeRef.current&&activeRef.current!==active)latest.current.onDiscard(activeRef.current);activeRef.current=active},[active])
@@ -78,7 +78,8 @@ export function Workspace(props:Props){
    if(members?.some(p=>p.locked)){onTransform(ids,{x:0,y:0},{x:0,y:0},1);return}
    const r=members?.length?bounds(members.map(rect)):undefined
    gesture.current={kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
-   canvas.current?.setPointerCapture(e.pointerId)
+   if(kind==='move'&&e.currentTarget.tagName==='ARTICLE')e.currentTarget.setPointerCapture(e.pointerId)
+   else canvas.current?.setPointerCapture(e.pointerId)
  }
  const transform=(g:Gesture,e:PointerEvent)=>{
    const raw={x:(e.clientX-g.start.x)/g.camera.scale,y:(e.clientY-g.start.y)/g.camera.scale},r=g.rect!
@@ -88,14 +89,31 @@ export function Workspace(props:Props){
    }
    return {...snapMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0,e.altKey),scale:1}
  }
+ const connectionPreview=(source:Placement,e:PointerEvent)=>{
+   const point=toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera)
+   const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-box-id]')?.dataset.boxId
+   const origin=rect(source)
+   let distance=18/camera.scale,target:Placement|undefined
+   for(const p of visible){
+     if(p.id===source.id)continue
+     if(p.id===hit){target=p;break}
+     const r=rect(p),d=Math.hypot(Math.max(r.x-point.x,0,point.x-r.x-r.width),Math.max(r.y-point.y,0,point.y-r.y-r.height))
+     if(d<distance){target=p;distance=d}
+   }
+   const dest=target&&rect(target)
+   return {target:target?.id,from:anchorPoint(origin,dest?rectCenter(dest):point),to:dest?anchorPoint(dest,rectCenter(origin)):point}
+ }
  const move=(e:PointerEvent)=>{
    if(moveSection(e))return
    const g=gesture.current;if(!g)return
    const dx=e.clientX-g.start.x,dy=e.clientY-g.start.y
-   if(g.kind==='marquee'){const b=canvas.current!.getBoundingClientRect();setMarquee({x:Math.min(g.start.x,e.clientX)-b.left,y:Math.min(g.start.y,e.clientY)-b.top,width:Math.abs(dx),height:Math.abs(dy)})}
+   if(g.kind==='zoom'){
+     const b=canvas.current!.getBoundingClientRect()
+     onCamera(scrubZoom(g.camera,{x:g.start.x-b.left,y:g.start.y-b.top},dx))
+   }else if(g.kind==='marquee'){const b=canvas.current!.getBoundingClientRect();setMarquee({x:Math.min(g.start.x,e.clientX)-b.left,y:Math.min(g.start.y,e.clientY)-b.top,width:Math.abs(dx),height:Math.abs(dy)})}
    else if(g.kind==='pan')onCamera({...g.camera,x:g.camera.x+dx,y:g.camera.y+dy})
-   else if(g.kind==='connect'&&g.box)setWire({from:rectCenter(rect(g.box)),to:toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)})
-   else if(g.members&&g.rect){const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionTarget(sections,{x:r.x+r.width/2+t.delta.x,y:r.y+r.height/2+t.delta.y})?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))}
+   else if(g.kind==='connect'&&g.box)setWire(connectionPreview(g.box,e))
+   else if(g.members&&g.rect&&Math.hypot(dx,dy)>3){const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionTarget(sections,{x:r.x+r.width/2+t.delta.x,y:r.y+r.height/2+t.delta.y})?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))}
  }
  const end=(e:PointerEvent,cancel=false)=>{
    if(moveSection(e,true,cancel))return
@@ -108,7 +126,7 @@ export function Workspace(props:Props){
     onSelect(g.extend?[...new Set([...g.ids,...ids])]:ids)
    }
    if(!cancel&&g.kind==='connect'&&g.box){
-    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-box-id]')?.dataset.boxId
+    const target=moved?connectionPreview(g.box,e).target:undefined
     if(target&&target!==g.box.id&&view.placements.some(p=>p.id===target)){onConnect(g.box.id,target);onSelect([g.box.id,target])}
     else if(!moved)setArmed(g.box.id)
    }
@@ -133,6 +151,7 @@ export function Workspace(props:Props){
    const editing=(e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')
    if(e.key==='Escape'){if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active)onSelect([]);canvas.current?.focus({preventScroll:true})}return}
    if(editing||(e.target as HTMLElement).closest('button')||e.metaKey||e.ctrlKey)return
+   if(e.key.toLowerCase()==='z'&&!e.altKey){e.preventDefault();setZoomMode(true);return}
    if(e.key===' '){e.preventDefault();setSpace(true);return}
    if(e.key.toLowerCase()==='t'&&!e.altKey){e.preventDefault();setTextMode(v=>!v);setArmed(null);return}
    if(e.key==='Enter'&&!e.altKey){
@@ -156,7 +175,7 @@ export function Workspace(props:Props){
     if(x<40||y<40||x>size.w-40||y>size.h-40)onCamera({...camera,x:size.w/2-c.x*camera.scale,y:size.h/2-c.y*camera.scale})
    }
  }
- useEffect(()=>{const release=(e:globalThis.KeyboardEvent)=>{if(e.code==='Space')setSpace(false)};const blur=()=>setSpace(false);window.addEventListener('keyup',release);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keyup',release);window.removeEventListener('blur',blur)}},[])
+ useEffect(()=>{const release=(e:globalThis.KeyboardEvent)=>{if(e.code==='Space')setSpace(false);if(e.key.toLowerCase()==='z')setZoomMode(false)};const blur=()=>{setSpace(false);setZoomMode(false)};window.addEventListener('keyup',release);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keyup',release);window.removeEventListener('blur',blur)}},[])
 
  const position=(p:Placement)=>{const next=preview?.has(p.id)?{...p,...preview.get(p.id)}:p;return sectionLocked(sections,p.sectionId)&&!next.locked?{...next,locked:true}:next}
  const visible=view.placements.filter(p=>{
@@ -178,13 +197,13 @@ export function Workspace(props:Props){
  const groupBounds=[...new Set(view.placements.filter(p=>selected.includes(p.id)&&p.groupId).map(p=>p.groupId))].map(id=>{const members=view.placements.filter(p=>p.groupId===id),x=Math.min(...members.map(p=>p.x)),y=Math.min(...members.map(p=>p.y));return {id,x,y,width:Math.max(...members.map(p=>p.x+p.width))-x,height:Math.max(...members.map(p=>p.y+height(p)))-y}})
  void boundsEpoch
  return <div className="workspace">
-  <div ref={canvas} className={'canvas-viewport'+(space?' pan-mode':'')+(textMode?' text-mode':'')} tabIndex={0} onKeyDown={keyDown} onPointerDownCapture={e=>{if(space&&!(e.target as HTMLElement).closest('[contenteditable=true]')){e.stopPropagation();start(e,'pan')}}} aria-label="Infinite canvas" onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="copy"}} onDrop={e=>{e.preventDefault();props.onDropMaterial(e.dataTransfer,{...toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera),width:260})}} style={{backgroundImage:props.ui.gridVisible?undefined:'none',backgroundSize:Math.max(8,props.ui.gridSpacing*camera.scale)+'px '+Math.max(8,props.ui.gridSpacing*camera.scale)+'px',backgroundPosition:camera.x+'px '+camera.y+'px'}} onPointerDown={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world')){if(textMode&&e.button===0){e.preventDefault();setTextMode(false);addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}else start(e,e.button===1||space?'pan':'marquee')}}} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onDoubleClick={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world'))addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}}>
+  <div ref={canvas} className={'canvas-viewport'+(zoomMode?' zoom-mode':'')+(space?' pan-mode':'')+(textMode?' text-mode':'')} tabIndex={0} onKeyDown={keyDown} onPointerDownCapture={e=>{if(zoomMode&&e.button===0){e.stopPropagation();start(e,"zoom");return}if(space&&!(e.target as HTMLElement).closest('[contenteditable=true]')){e.stopPropagation();start(e,'pan')}}} aria-label="Infinite canvas" onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="copy"}} onDrop={e=>{e.preventDefault();props.onDropMaterial(e.dataTransfer,{...toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera),width:260})}} style={{backgroundImage:props.ui.gridVisible?undefined:'none',backgroundSize:Math.max(8,props.ui.gridSpacing*camera.scale)+'px '+Math.max(8,props.ui.gridSpacing*camera.scale)+'px',backgroundPosition:camera.x+'px '+camera.y+'px'}} onPointerDown={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world')){if(textMode&&e.button===0){e.preventDefault();setTextMode(false);addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}else start(e,e.button===1||space?'pan':'marquee')}}} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onDoubleClick={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world'))addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}}>
    {!view.placements.length&&<div className="canvas-hint"><Icon name={view.kind==='Universe'?'universe':'canvas'} size={27}/><strong>{view.name}</strong><span>Double-click anywhere to write.</span><span>Drag to select · Space-drag to pan · pinch to zoom</span></div>}
    <div className="world" style={{transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.scale+')'}}>
     {visibleSections.map(base=>{const s={...base,...sectionPreview?.get(base.id)},locked=sectionLocked(sections,s.id);return <div key={s.id} className={'canvas-section section-'+s.color+(membership===s.id?' section-target':'')} style={{left:s.x,top:s.y,width:s.width,height:s.collapsed?44:s.height}}><header className="canvas-section-header"><button aria-label={s.collapsed?'Expand '+s.title:'Collapse '+s.title} onClick={()=>{props.onSection({type:'updateSection',id:s.id,patch:{collapsed:!s.collapsed}});onSelect([]);setActive(null)}}>{s.collapsed?'▸':'▾'}</button><span className="section-title-handle" onPointerDown={e=>startSection(e,base,'move')} title={locked?"Locked section":"Drag to move section"}>{s.title}{locked?' · Locked':''}</span><button aria-label={'Actions for section '+s.title} onClick={()=>props.onSectionActions(s.id)}>···</button></header>{!s.collapsed&&!locked&&<button className="section-resize" aria-label={'Resize section '+s.title} title="Resize section" onPointerDown={e=>startSection(e,base,'resize')}/>}</div>})}
     <svg className="connections" aria-hidden="true"><defs><marker id="connection-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M 0 0 L 7 3.5 L 0 7 Z" className="connection-arrow"/></marker></defs>{view.connections.map(c=>{const a=byId.get(c.fromId),b=byId.get(c.toId);if(!a||!b)return null;const pa=projected(a),pb=projected(b);if(pa.id===pb.id)return null;const start=anchorPoint(pa,rectCenter(pb),hidden(a)?'auto':c.fromAnchor),end=anchorPoint(pb,rectCenter(pa),hidden(b)?'auto':c.toAnchor);return visibleEdge(start,end)?<g key={c.id}><path d={connectionPath(start,end,c.route)} markerEnd={c.direction&&c.direction!=='none'?'url(#connection-arrow)':undefined} markerStart={c.direction==='both'?'url(#connection-arrow)':undefined}><title>{c.label||c.explanation||"Connection"}</title></path>{c.label&&<text className="edge-label" x={(start.x+end.x)/2} y={(start.y+end.y)/2-6} textAnchor="middle">{c.label}</text>}</g>:null})}{wire&&<path className="connection-preview" d={connectionPath(wire.from,wire.to)}/>}</svg>
     {groupBounds.map(g=><div key={g.id} className="group-outline" style={{left:g.x-6,top:g.y-6,width:g.width+12,height:g.height+12}}/>)}
-    {visible.map(base=>{const p=position(base);return <TextBox key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onSelect={multi=>selectBox(p,multi)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(p.id);canvas.current?.focus()}} onEdit={onEdit} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
+    {visible.map(base=>{const p=position(base);return <TextBox connectionTarget={wire?.target===p.id} draggableBody={!armed} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onSelect={multi=>selectBox(p,multi)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(p.id);canvas.current?.focus()}} onEdit={onEdit} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
    </div>
    {guides.map(g=><div key={g.axis} className={'snap-guide '+g.axis} style={g.axis==='x'?{left:g.at*camera.scale+camera.x}:{top:g.at*camera.scale+camera.y}}/>)}
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}

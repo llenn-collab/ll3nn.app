@@ -566,7 +566,6 @@ body{font-size:.875rem;line-height:1.25rem}
 .requests-view[data-list-only=true] .requests-detail:not([hidden]){flex:0 0 34%;min-width:180px}
 @container (max-width:620px){.requests-view .requests-body{flex-direction:column}.requests-view .review-nav{width:100%;max-height:38%;flex:none}.requests-view[data-list-only=true] .review-nav{max-height:none;flex:1}.requests-view .requests-detail{border-left:0;border-top:1px solid var(--border)}}
 /* Keep the status slot stable: hover swaps controls, never the project or title. */
-[data-sidebar-row]:hover .workspace-status,[data-sidebar-row]:has(.workspace-row-action:focus-visible) .workspace-status,[data-sidebar-row]:has(.workspace-row-action[data-popup-open]) .workspace-status{opacity:0}
 .workspace-status.snoozed{color:var(--muted-foreground)}
 
 .filter-active-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--foreground)}

@@ -46,10 +46,7 @@ async function run(){
   const p=await c.point('.canvas-viewport'),blank={x:p.x-200,y:p.y-150}
   const edit=async()=>{await c.wait('document.activeElement.matches(".text-editor")')}
   await c.doubleClick(blank);await edit()
-  for(const pressed of [true,false]){
-   await c.click('.format-toolbar [aria-label="Bold"]')
-   await c.wait(`document.querySelector('.format-toolbar [aria-label="Bold"]').getAttribute('aria-pressed')==="${pressed}"`)
-  }
+  // Inline formatting moved to the editor context menu in v1.1; the native release regression checks it.
   await c.click(p)
   await c.wait('!document.querySelector(".text-box")')
   await c.doubleClick(blank);await edit();await c.type('First draft')
@@ -76,10 +73,12 @@ async function run(){
   const end={x:p.x+180,y:p.y}
   await c.mouse('mousePressed',p);await c.mouse('mouseMoved',end);await c.mouse('mouseReleased',end)
   await c.call('Input.dispatchKeyEvent',{type:'keyUp',key:'z',code:'KeyZ'})
-  await c.evaluate(`document.querySelector('[aria-label="Show details"]').click()`)
-  await c.wait('document.querySelector(".zoom-value")?.textContent==="200%"')
-  await c.evaluate('document.querySelector(".zoom-value").click()')
-  await c.evaluate(`document.querySelector('[aria-label="Hide details"]').click()`)
+  // v1.1 moved zoom into the canvas context menu. Inspect the persisted camera,
+  // then reset with its real keyboard binding rather than a retired toolbar selector.
+  await c.wait('Object.values(window.ll3nn.execute({type:"cameraState"})).some(c=>Math.abs(c.scale-2)<0.01)')
+  await c.evaluate('document.querySelector(".canvas-viewport").focus()')
+  await c.key('0','Digit0')
+  await c.wait('Object.values(window.ll3nn.execute({type:"cameraState"})).some(c=>Math.abs(c.scale-1)<0.01)')
   await c.evaluate(`(()=>{
    const d=new DataTransfer(),img=document.createElement('canvas')
    img.width=120;img.height=90

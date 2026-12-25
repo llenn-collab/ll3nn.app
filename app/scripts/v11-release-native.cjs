@@ -66,7 +66,7 @@ async function run(){
  await c.click('[aria-label="Requests"]')
  await c.wait('!!document.querySelector(".review-request")');await c.click(".review-request");await c.wait('document.querySelector(".requests-view h2")?.textContent==="Newest"')
  const requestMetrics=await metrics()
- await c.click('[aria-label="Select capture c0"]');await c.click('[aria-label="Select capture c1"]')
+ for(const id of ['c0','c1']){const selector='[aria-label="Select capture '+id+'"]';await c.evaluate('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center"})');await delay(100);await c.click(selector);assert.equal(await c.evaluate('document.querySelector('+JSON.stringify(selector)+').checked'),false)}
  await button('Accept selected (18)');await c.wait('document.querySelector(".requests-view h2")?.textContent==="Middle"')
  await button('Accept selected (7)');await c.wait('document.querySelector(".requests-view h2")?.textContent==="Oldest"')
  await button('Accept selected (4)');await c.wait('document.body.innerText.includes("No further batches to review.")')

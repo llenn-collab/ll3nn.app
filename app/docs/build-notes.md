@@ -225,3 +225,8 @@ Verification
 - The first four tests failed against the baseline. The final 11 table tests passed, including legacy widths, defaults, span validation and ordering, safe moves, paste cancellation and growth, keyboard focus, swap preview, undo/redo, SQLite reopen and native export/import.
 - Fixture typecheck passed. Migration and recovery tests passed. The fixture phase0 verifier passed subprocess isolation and exact-row backup restore. Full npm test passed 134/135 across 50 files. The concurrent-client test in phase6-agents.test.ts hit listen EPERM on its disposable Unix socket. Escalation was unavailable. Checked cleanup of the logged synthetic roots.
 - Remaining manual checks in Electron include picker-to-canvas focus, drag insertion at zoom, actual font wrapping, tallest-row sizing, Shift-Return and per-cell justification. No installed app was changed.
+
+
+## 2026-12-25 — v1.2 feedback release
+
+Typecheck and 191/191 tests across 58 suites passed. Native dark/light 1118×702 feedback fixture: sidebar toggle x=78, 28px target; Add right edge aligned exactly at x=1097; Requests list width 814px expanded / 1070px collapsed. Native v1.1 release regression passed (29 accepted, geometry preserved, table and context formatting, developer draft). Updated historical smoke selectors to actual v1.1 context/keyboard controls; packaged and installed smoke passed. ASAR checked for absence of private data, reference and worktree roots. Fixture screenshots: app/out/v12-feedback-evidence. Installed canonical bundle signature verified; prior version retained. Independent whole-app pixel parity remains open.

@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-25 · Installed v1.2.0
+
+Owner feedback #1–12 processed (#8 has no written request). Canonical ll3nn.app is v1.2.0, unchanged bundle ID and schema 8. Typecheck, 191 tests in 58 suites, packaged dark/light feedback checks, native release regression, packaged and installed canvas smoke, installed feedback checks and strict ad hoc signatures passed. The v1.1.0 rollback is retained in app/out/.retired-bundles.noindex/installed-ll3nn-v1.1.0-before-v1.2-4d40905.backup. Personal library was never opened by these tests. See [acceptance and vocabulary](v1.2-feedback-acceptance.md). Independent whole-app T3 parity issue #8 remains separate. Earlier checkpoints are historical.
+
 ## 2026-12-25 · Installed v1.1.0 — #10 resolved
 
 The owner explicitly authorized local installation after #10. Implementation commit 5d5bdca on `upgrade/v1.1`. Canonical `/Users/llenn/Documents/ll3nn/ll3nn.app` is now v1.1.0 with unchanged bundle ID and strict signature verified. The v1.0.0 rollback is retained under `app/out/.retired-bundles.noindex` as `installed-ll3nn-v1.0.0-before-v1.1-5d5bdca-20261225-140501.backup`. Both installed Canvas and Universe fixtures passed; 185 tests/57 suites, typecheck, candidate native regression, migration and injected rollback passed. All test profiles were deleted; the personal library was not opened or modified. See [#10 evidence](v1.1-spacing-resolution.md). #8 remains open for independent upstream T3 parity sign-off. Earlier candidate checkpoints below are historical.

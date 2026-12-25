@@ -466,3 +466,54 @@ body{font-size:.875rem;line-height:1.25rem}
   .canvas-viewport:focus-visible {outline:2px solid Highlight;outline-offset:-2px}
 }
 .ll3nn-t3-sidebar,.ll3nn-sidebar-titlebar {max-width:calc(56vw / var(--app-zoom,1))}
+
+/* Requests occupies the workspace surface, not a modal overlay. */
+.requests-view{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;background:var(--surface);overflow:hidden}
+.requests-view>.modal-header{justify-content:space-between;flex-shrink:0}
+.requests-view .review-nav{width:clamp(180px,26%,300px);border-right:1px solid var(--stroke)}
+.requests-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px}
+.requests-detail{min-width:0;overflow:auto}
+.requests-detail .preview-card{margin-block:12px}
+.requests-detail .review-heading h2{margin:0}
+.embedded-review,.embedded-review-inner{width:100%;min-width:0}
+.embedded-review .reuse-main{padding:0;overflow:visible}
+.embedded-review .reuse-body{display:block}
+
+.table-picker{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:16px}
+.table-picker button{aspect-ratio:1;border:1px solid var(--stroke);border-radius:4px}
+.table-picker [data-selected=true],.table-scroll [data-selected=true],.line-handle[data-preview=swap]{background:color-mix(in srgb,currentColor 15%,transparent)}
+.table-scroll .column-options{flex-wrap:wrap}
+.table-scroll .column-options input{max-width:100%}
+.table-scroll .line-handle{width:100%;cursor:grab;padding:4px 0}
+.table-scroll .line-handle.row{min-height:36px}
+.line-handle[data-preview=blocked]{cursor:no-drop;outline:2px solid tomato}
+.line-handle.row[data-preview=before]{box-shadow:inset 0 3px currentColor}
+.line-handle.row[data-preview=after]{box-shadow:inset 0 -3px currentColor}
+.line-handle.column[data-preview=before]{box-shadow:inset 3px 0 currentColor}
+.line-handle.column[data-preview=after]{box-shadow:inset -3px 0 currentColor}
+.cell-content{container-type:inline-size}
+.table-scroll .cell-content textarea{display:block;field-sizing:content;min-width:0;resize:none;text-align:inherit;text-align-last:inherit;hyphens:inherit}
+@container (min-width:320px){html[data-justify=true] .cell-content>.cell-copy{text-align:justify;text-align-last:start;hyphens:auto}}
+
+/* World-unit measurement and layout drop previews. */
+.measurement-overlay{position:absolute;inset:0;overflow:visible;pointer-events:none!important;color:var(--ring);z-index:18}
+.measurement-overlay line{stroke:currentColor}
+.measurement-overlay text{fill:currentColor;paint-order:stroke;stroke:var(--canvas);stroke-width:3px}
+.layout-drop-target{position:absolute;pointer-events:none!important;border:2px solid var(--ring);border-radius:6px;z-index:18}
+.layout-drop-target.insertion{background:var(--ring);border:0;border-radius:0}
+.layout-drop-target.blocked{border-color:var(--destructive);background:color-mix(in srgb,var(--destructive) 12%,transparent)}
+
+/* Upstream T3 appearance: local surfaces use the same contrast and glass variables.
+   Reference: pingdotgg/t3code@18421f79778091a5a90979202406b6a73e8a416b. */
+:root{--surface-glass:color-mix(in srgb,var(--background) var(--glass-opacity),transparent);--stroke:var(--contrast-border);--muted-ink:var(--contrast-muted-foreground)}
+.small-dialog,.reuse-dialog,.review-dialog,.command-palette{background:color-mix(in srgb,var(--background) var(--glass-opacity),transparent);backdrop-filter:var(--glass-backdrop-filter,blur(var(--glass-blur)) saturate(var(--glass-saturation)));border-color:color-mix(in srgb,color-mix(in srgb,var(--contrast-foreground) 10%,transparent),var(--foreground) var(--appearance-contrast-border-boost))}
+.overlay{backdrop-filter:var(--glass-backdrop-filter,blur(4px))}
+.text-box{color:var(--contrast-foreground);border-color:var(--contrast-border)}
+.measurement-overlay text{stroke-width:2px}
+
+.section-boundary{position:absolute;pointer-events:auto!important;z-index:1;cursor:grab}
+.section-boundary.top,.section-boundary.bottom{left:0;right:0;height:5px}
+.section-boundary.top{top:-2px}.section-boundary.bottom{bottom:-2px}
+.section-boundary.left,.section-boundary.right{top:0;bottom:0;width:5px}
+.section-boundary.left{left:-2px}.section-boundary.right{right:-2px}
+.canvas-section.section-selected{border-color:var(--ring)}

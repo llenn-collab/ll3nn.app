@@ -23,7 +23,7 @@ test('discard does not remove an edited, connected, copied, or historically comm
 test('section drag preview translates descendants without changing identities, respects locks and zoom',async()=>{
  const {sectionDrag,sectionLocked}=await import('../src/ui/spatial')
  const l=openLibrary(':memory:');try{
-  const w=l.createWorkspace('Universe','A'),p=l.add(w.id,{x:100,y:100,width:200}),a=l.createSection(w.id,'Parent',{x:0,y:0,width:800,height:500}),b=l.createSection(w.id,'Child',{x:50,y:50,width:300,height:300},[p.id],a.id)
+  const w=l.createWorkspace('Universe','A'),p=l.add(w.id,{x:100,y:100,width:200}),a=l.createSection(w.id,'Parent',{x:0,y:0,width:800,height:500},[p.id]),b=l.createSection(w.id,'Child',{x:50,y:50,width:300,height:300},[p.id],a.id)
   const v=l.readWorkspace(w.id)
   const plan=sectionDrag(v,a.id,{x:40,y:20},2,'move')
   expect(plan.patch).toEqual({x:20,y:10});expect(plan.placements.get(p.id)).toMatchObject({x:120,y:110});expect(plan.sections.get(b.id)).toMatchObject({x:70,y:60})

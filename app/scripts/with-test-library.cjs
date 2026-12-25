@@ -16,6 +16,13 @@ const env={...process.env,HOME:path.join(root,'home'),TMPDIR:path.join(root,'tmp
  GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_SYSTEM:'/dev/null',GIT_TERMINAL_PROMPT:'0'}
 for(const name of ['GH_TOKEN','GITHUB_TOKEN','GITHUB_PAT','SSH_AUTH_SOCK','GIT_ASKPASS','SSH_ASKPASS'])delete env[name]
 console.log('Disposable fixture: '+root)
-const result=spawnSync(args[0],args.slice(1),{env,stdio:'inherit'})
-if(result.error){console.error(result.error.message);process.exitCode=1}
-else process.exitCode=result.status??1
+try {
+ const result=spawnSync(args[0],args.slice(1),{env,stdio:'inherit'})
+ if(result.error){console.error(result.error.message);process.exitCode=1}
+ else process.exitCode=result.status??1
+} finally {
+ // This exact root was allocated by this invocation; never delete caller paths.
+ if(fs.realpathSync(root)===root && fs.readFileSync(path.join(root,'.ll3nn-test-root'),'utf8').trim()==='ll3nn-disposable-v1'){
+  fs.rmSync(root,{recursive:true,force:true})
+ }else{console.error('Fixture cleanup refused: invalid marker');process.exitCode=1}
+}

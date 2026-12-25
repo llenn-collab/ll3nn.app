@@ -1,8 +1,9 @@
+import {sanitizeRequests} from './requestRetention'
 import Database from 'better-sqlite3'
 import {randomUUID} from 'node:crypto'
 import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync, realpathSync } from 'node:fs'
 import { dirname, basename, join } from 'node:path'
-import { schema, SCHEMA_VERSION, migration2, migration3, migration4, migration5, migration6, migration7 } from './schema'
+import { schema, SCHEMA_VERSION, migration2, migration3, migration4, migration5, migration6, migration7, migration8 } from './schema'
 import {assertTestPath} from './testIsolation'
 
 /** Owns SQLite setup, exclusive writer lock and verified pre-migration backups. */
@@ -35,9 +36,10 @@ export function openLibraryConnection(path:string){
           const fd=openSync(temp,'r');try{fsyncSync(fd)}finally{closeSync(fd)};renameSync(temp,dest)
         }finally{if(existsSync(temp))unlinkSync(temp)}
       }
-      if(version<SCHEMA_VERSION)db.transaction(()=>{if(version===0)db.exec(schema);if(version<=1)db.exec(migration2);if(version<=2)db.exec(migration3);if(version<=3)db.exec(migration4);if(version<=4)db.exec(migration5);if(version<=5)db.exec(migration6);if(version<=6)db.exec(migration7)})()
+      if(version<SCHEMA_VERSION)db.transaction(()=>{if(version===0)db.exec(schema);if(version<=1)db.exec(migration2);if(version<=2)db.exec(migration3);if(version<=3)db.exec(migration4);if(version<=4)db.exec(migration5);if(version<=5)db.exec(migration6);if(version<=6)db.exec(migration7);if(version<=7)db.exec(migration8)})()
       if(path!==':memory:')db.pragma('journal_mode = WAL')
       db.pragma('synchronous = FULL')
+      sanitizeRequests(db)
     }catch(e){try{db.close()}finally{writerLock?.close()}throw e}
   return {db,writerLock}
 }

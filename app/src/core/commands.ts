@@ -1,3 +1,4 @@
+import type {LayoutChange,ReflowMeasurement} from './arrangement'
 import {randomUUID} from 'node:crypto'
 import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
 import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type PortableDocument,type PortableScope,type LayoutMode,type ImportInterpretation} from './portable'
@@ -36,16 +37,17 @@ export type Command =
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
-  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number}
+  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
+  | {type:'applyLayout';changes:LayoutChange[];heights?:Record<string,number>}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
-  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null}
+  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean}
   | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
   | {type:'updateSection';id:string;patch:SectionPatch}
   | {type:'deleteSection';id:string;deleteContents?:boolean}
   | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
-  | {type:'duplicateSelection';ids:string[]}
+  | {type:'duplicateSelection';ids:string[];exact?:boolean}
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
   | {type:'navigation'}
@@ -56,7 +58,7 @@ export type Command =
   | {type:'pinWorkspace';id:string}
   | {type:'arrange';id:string;geometry:Partial<Geometry>}
   | {type:'undo'|'redo';workspaceId:string}
-  | {type:'pull';sourceId:string;destination:string;geometry:Geometry;expectedRevisionId:string}
+  | {type:'pull';wholeGroup?:boolean;sourceId:string;destination:string;geometry:Geometry;expectedRevisionId:string}
   | {type:'push';sourceIds:string[];destinations:string[];options?:PushOptions}
   | {type:'proposals';workspaceId:string;direction?:'incoming'|'outgoing'|'all'}
   | {type:'review';id:string}
@@ -64,7 +66,8 @@ export type Command =
   | {type:'reject';id:string;token:string}
   | {type:'search';query:string}
   | {type:'flags';ids:string[];patch:{locked?:boolean;converted?:boolean;groupId?:string|null}}
-  | {type:'group'|'tidy'|'breakSharing';ids:string[]}
+  | {type:'group'|'breakSharing';ids:string[]}
+  | {type:'tidy';ids:string[];measured?:Record<string,number>;exact?:boolean}
   | {type:'connect';fromId:string;toId:string;explanation?:string}
   | {type:'removeConnection';id:string}
   | {type:'removedConnections';id:string}
@@ -74,8 +77,8 @@ export type Command =
   | {type:'readCommit';id:string}
   | {type:'pullFromCommit';commitId:string;placementId:string;destination:string;geometry:Geometry}
   | {type:'fork';id:string;name:string;commitId?:string}
-  | {type:'updatePush';ids:string[]}
-  | {type:'withdraw';id:string}
+  | {type:'updatePush';ids:string[];versions:Record<string,number>}
+  | {type:'withdraw';id:string;version:number}
   | {type:'addReference';workspaceId:string;geometry:Geometry;url:string;kind:'image'|'link'}
   | {type:'importImage';workspaceId:string;geometry:Geometry;bytes:Uint8Array;mime:string}
   | {type:'repairOriginal';id:string;bytes:Uint8Array;mime:string;session:string}
@@ -116,13 +119,14 @@ export type CommandResult<C extends Command> =
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'}?Navigation:
-  C extends {type:'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
+  C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
-  C extends {type:'add'|'addAutoText'|'setTextStyle'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
+  C extends {type:'edit'}?ReturnType<Library['edit']>:
+  C extends {type:'add'|'addAutoText'|'setTextStyle'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
@@ -171,16 +175,17 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
-    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth);break
+    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
+    case 'applyLayout':value=l.applyLayout(command.changes,command.heights);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
-    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId);break
+    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing);break
     case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break
     case 'updateSection':value=l.updateSection(command.id,command.patch);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
-    case 'duplicateSelection':value=l.duplicateSelection(command.ids);break
+    case 'duplicateSelection':value=l.duplicateSelection(command.ids,command.exact);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
     case 'setCamera':{
       if(command.session!==l.sessionId)throw new Error('Library changed')
@@ -200,7 +205,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'arrange': value=l.arrange(command.id,command.geometry);break
     case 'undo': value=l.undo(command.workspaceId);break
     case 'redo': value=l.redo(command.workspaceId);break
-    case 'pull': value=l.pull(command.sourceId,command.destination,command.geometry,command.expectedRevisionId);break
+    case 'pull': value=l.pull(command.sourceId,command.destination,command.geometry,command.expectedRevisionId,command.wholeGroup);break
     case 'push': value=l.push(command.sourceIds,command.destinations,command.options);break
     case 'proposals': value=l.listProposals(command.workspaceId,command.direction);break
     case 'review': value=l.review(command.id);break
@@ -209,7 +214,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'search': value=l.search(command.query);break
     case 'flags': value=l.flags(command.ids,command.patch);break
     case 'group': value=l.group(command.ids);break
-    case 'tidy': value=l.tidy(command.ids);break
+    case 'tidy': value=l.tidy(command.ids,command.measured,command.exact);break
     case 'breakSharing': value=l.breakSharing(command.ids);break
     case 'connect': value=l.connect(command.fromId,command.toId,command.explanation);break
     case 'removedConnections': value=l.removedConnections(command.id);break
@@ -223,8 +228,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'readCommit': value=l.readCommit(command.id);break
     case 'pullFromCommit': value=l.pullFromCommit(command.commitId,command.placementId,command.destination,command.geometry);break
     case 'fork': value=l.forkWorkspace(command.id,command.name,command.commitId);break
-    case 'updatePush': value=l.updatePush(command.ids);break
-    case 'withdraw': value=l.withdraw(command.id);break
+    case 'updatePush': value=l.updatePush(command.ids,command.versions);break
+    case 'withdraw': value=l.withdraw(command.id,command.version);break
     case 'addReference': value=l.addReference(command.workspaceId,command.geometry,command.url,command.kind);break
     case 'importImage': value=l.importImage(command.workspaceId,command.geometry,Buffer.from(command.bytes),command.mime);break
     case 'repairOriginal':value=l.repairOriginal(command.id,Buffer.from(command.bytes),command.mime,command.session);break

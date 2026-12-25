@@ -1,5 +1,6 @@
 import React from 'react'
 import {createRoot} from 'react-dom/client'
+import './Developer'
 import {Shell} from './Shell'
 import {RecoveryBoundary} from './RecoveryBoundary'
 import './t3/upstream.css'

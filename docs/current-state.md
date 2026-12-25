@@ -1,5 +1,17 @@
 # Current implementation and verification status
 
+## 2026-12-25 · Installed v1.1.0 — #10 resolved
+
+The owner explicitly authorized local installation after #10. Implementation commit 5d5bdca on `upgrade/v1.1`. Canonical `/Users/llenn/Documents/ll3nn/ll3nn.app` is now v1.1.0 with unchanged bundle ID and strict signature verified. The v1.0.0 rollback is retained under `app/out/.retired-bundles.noindex` as `installed-ll3nn-v1.0.0-before-v1.1-5d5bdca-20261225-140501.backup`. Both installed Canvas and Universe fixtures passed; 185 tests/57 suites, typecheck, candidate native regression, migration and injected rollback passed. All test profiles were deleted; the personal library was not opened or modified. See [#10 evidence](v1.1-spacing-resolution.md). #8 remains open for independent upstream T3 parity sign-off. Earlier candidate checkpoints below are historical.
+
+## 2026-12-25 · v1.1.0 release candidate
+
+The pushed `upgrade/v1.1` branch implements the candidate with schema 8. See [acceptance evidence](v1.1-acceptance.md) and [Wayfinder](https://github.com/llenn-collab/ll3nn.app/issues/6). Six of eight child issues are closed (#7, #9, #11, #12, #13, #14). #10 and #8 remain open; do not install or declare release-ready until resolved. Original checkout and personal library remain untouched. The versioned development bundle is in `app/out/ll3nn-darwin-arm64/ll3nn v1.1.0.app`. Earlier checkpoints below are historical.
+
+## v1.1 candidate · Wayfinder #13 · 25 December 2026
+
+New tables start with ordinary cells and support separate row and column headers, rectangular merges, keyboard editing, spreadsheet paste, automatic or manual widths and handle reordering. Legacy widths and headers remain readable. Native portable, undo/redo and reopen tests passed. Fixture verification passed 134 of 135 tests with one sandbox socket failure. See [build notes](../app/docs/build-notes.md#2026-12-25--wayfinder-13--editable-tables) for implementation choices and outstanding Electron checks.
+
 ## Installed v1.0.0 · 24 December 2026
 
 Based on 7faa7f6, the source for the v0.5.4 installation. The release keeps schema 7 and local.ll3nn.memory. The title bar reserves physical space for macOS window controls and shortens status actions at compact widths. Backup and sync cues open their own settings. A visible project filter can be cleared directly. Thread search scrolls with keyboard selection and ignores composition keystrokes. Text tools show active marks and account for interface zoom.
@@ -88,3 +100,42 @@ The v0.5.0 baseline was restored from ecaa3d9 (tree identical to 0e31000). v0.5.
 - The [earlier interview sketch](experience.md) is preserved as history, not current requirements. The original supplied source and archive preserve earlier wording.
 - Exact upstream T3 specimens and source are not rewritten to fit ll3nn. They govern design review.
 - Update this document and [handoff](../HANDOFF.md) when implementation status changes, and record evidence in the execution ledger. Keep owner-approved decisions distinct from implementation choices and untested assumptions.
+
+## v1.1 · development checkpoint, not installed
+
+Requests/Reviews unified in an isolated source worktree, with per-batch draft retention, ordinary capture partial approval, pending batch progression and rejected-addition redaction. Typecheck and 122 tests/46 files passed. See [checkpoint and open acceptance gates](v1.1-requests-checkpoint.md). Installed version remains v1.0.0, schema 7 unchanged.
+## Design review · 25 December 2026
+
+The [v1.1 interview](v1.1-interview.md) records owner-reported issues with the installed experience. Previous checks do not establish usability or T3 parity. No runtime changes.
+
+Q227–230 set the v1.1 target. The installed app still uses separate Requests and Reviews dialogs and per-item decisions for captures.
+
+Q231–234 define the intended unified review flow. Current direct multi-item capture uses diagonal offsets while accepted agent additions use proposed positions. See the [placement investigation](v1.1-interview.md#round-4--owner-decisions).
+
+The owner reports excessive scale at 100%. [Shell styles](../app/src/ui/theme.css#L1) and [canvas camera scaling](../app/src/ui/Workspace.tsx#L234) need separate measurement. The perceived ratio is unverified.
+
+[Thread Details inventory](v1.1-interview.md#thread-details--full-owner-list-from-the-board) compares the requested actions with the existing panel. Rejected entries currently remain in saved requests, contrary to the Q241 target.
+
+Q246 requires persistent Groups. The current single group ID per placement cannot preserve inner groups when regrouping. Nested behaviour is proposed in Q247.
+
+Tidy Selection is reported to have no visible effect. The current implementation positions individual placements with a fixed row step. The cause of the reported no-op is unverified. See [Round 7](v1.1-interview.md#round-7--group-behaviour--owner-decisions).
+
+Q251–254 define the intended Tidy and Group behaviours. The current fixed grid does not infer rows or columns. [Round 8](v1.1-interview.md#round-8--owner-decisions) includes proposed verification cases.
+
+The owner reports repeated dragging and manual Section enlargement before membership takes effect. The current drag target follows selection centre. Causation remains unverified.
+
+Q266 delegates command ordering. The existing [command list](../app/src/ui/Shell.tsx#L215) interleaves creation, Settings, history and transfer actions. The [v1.1 order](interface-map.md#command-order) remains a design decision pending implementation.
+
+Q274 source review found no matching T3 appearanceContrast or glassOpacity hooks in app/src. [Upstream findings](interface-map.md#contrast-and-glass-opacity) are reference evidence only. Visual parity is unverified.
+
+Q280 calls for workspace justification in tables. Existing paragraph styles apply at 320px container width when enabled. Cells currently use left alignment. Q283 visual review is deferred.
+
+Q285 supersedes the current empty-selection fallback in Workspace. Section creation requires selected material. See [Round 13](v1.1-interview.md#round-13--owner-decisions).
+
+The [upgrade board coverage](v1.1-interview.md#upgrade-board-coverage) tracks interview decisions separately from verification. The current Requests form still offers feedback, superseded by Q296.
+
+Q298 distinguishes swapping from insertion. [Round 16](v1.1-interview.md#round-16--owner-decisions--interview-closed-at-q307) records the approved gestures. No implementation is implied.
+
+## Planning handoff · 25 December 2026
+
+The [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) tracks planning after Q307. All eight prerequisite tickets start open. Q283 remains a parity investigation after functional decisions. Installation, schema and runtime evidence are unchanged.

@@ -1,6 +1,8 @@
+import {groupLocked} from '../core/groups'
+import {nearestFibonacci} from '../core/arrangement'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
-import type {Point} from './camera'
+import {toWorld,type Point,type Camera} from './camera'
 export type Rect=Point&{width:number;height:number}
 export type Direction='ArrowLeft'|'ArrowRight'|'ArrowUp'|'ArrowDown'
 export const rectCenter=(r:Rect):Point=>({x:r.x+r.width/2,y:r.y+r.height/2})
@@ -20,7 +22,7 @@ export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction
  }return best
 }
 export type Guide={axis:'x'|'y';at:number}
-export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,bypass:boolean):{delta:Point;guides:Guide[]}{
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,bypass:boolean,fibonacci=false):{delta:Point;guides:Guide[]}{
  if(bypass)return {delta:raw,guides:[]}
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
@@ -39,6 +41,11 @@ export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,m
   let before=-Infinity,after=Infinity
   for(const r of nearby){if(r[other]>crossStart+moving[cross]+threshold*3||r[other]+r[cross]<crossStart-threshold*3)continue;const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
   if(Number.isFinite(before)&&Number.isFinite(after)&&after-before>=span)candidate(start,(before+after-span)/2)
+  if(fibonacci){
+   // Nearby non-overlapping edge gaps use world-unit Fibonacci values.
+   if(Number.isFinite(before)&&start>=before&&start-before<=89)candidate(start,before+nearestFibonacci(start-before))
+   if(Number.isFinite(after)&&after>=start+span&&after-start-span<=89)candidate(start+span,after-nearestFibonacci(after-start-span))
+  }
   if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
  }
  return {delta,guides}
@@ -68,7 +75,11 @@ export function sectionProjection(sections:Section[],id:string|null|undefined):S
 export function sectionTarget(sections:Section[],p:Point):Section|undefined{
  const byId=new Map(sections.map(s=>[s.id,s]))
  const depth=(s:Section)=>{let n=0,id=s.parentId;const seen=new Set([s.id]);while(id&&!seen.has(id)){seen.add(id);n++;id=byId.get(id)?.parentId??null}return n}
- return sections.filter(s=>!sectionProjection(sections,s.id)&&p.x>s.x&&p.x<s.x+s.width&&p.y>s.y+32&&p.y<s.y+s.height).sort((a,b)=>depth(b)-depth(a)||a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+ return sections.filter(s=>!sectionProjection(sections,s.id)&&!sectionLocked(sections,s.id)&&p.x>s.x&&p.x<s.x+s.width&&p.y>s.y+32&&p.y<s.y+s.height).sort((a,b)=>depth(b)-depth(a)||a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+}
+
+export function sectionDropTarget(sections:Section[],screen:Point,viewport:{left:number;top:number},camera:Camera):Section|undefined{
+ return sectionTarget(sections,toWorld(screen,viewport,camera))
 }
 
 export function sectionLocked(sections:Section[],id:string|null|undefined):boolean{
@@ -83,7 +94,7 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
  let changed=true;while(changed){changed=false;for(const s of all)if(s.parentId&&descendants.has(s.parentId)&&!descendants.has(s.id)){descendants.add(s.id);changed=true}}
  const items=view.placements.filter(p=>p.sectionId&&descendants.has(p.sectionId))
  const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
- if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
+ if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||groupLocked(p)||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
  const dx=screenDelta.x/scale,dy=screenDelta.y/scale
  const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
  const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()

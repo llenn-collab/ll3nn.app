@@ -31,7 +31,7 @@ test.each(['Canvas','Universe'] as const)('%s nesting, moves, collapse, lock, un
  const l=openLibrary(':memory:')
  try{
   const w=l.createWorkspace(kind,'Sections'),p=l.add(w.id,box,textDocument('child'))
-  const a=l.createSection(w.id,'Outer',outer,[]),b=l.createSection(w.id,'Inner',inner,[p.id],a.id)
+  const a=l.createSection(w.id,'Outer',outer,[p.id]),b=l.createSection(w.id,'Inner',inner,[p.id],a.id)
   expect(l.placement(p.id).sectionId).toBe(b.id)
   expect(()=>l.updateSection(a.id,{parentId:b.id})).toThrow(/cycle/i)
   l.updateSection(a.id,{x:50,y:20});expect(l.placement(p.id)).toMatchObject({x:150,y:120,sectionId:b.id})
@@ -65,7 +65,7 @@ test('connection presentation is persisted and undoable independently of locked 
 test('section and connection commands cannot change record identity or bypass ancestor lock',()=>{
  const l=openLibrary(':memory:')
  try{
-  const w=l.createWorkspace('Canvas','One'),other=l.createWorkspace('Canvas','Two'),p=l.add(w.id,box,textDocument('inside')),q=l.add(w.id,{...box,x:400}),s=l.createSection(w.id,'Locked',outer,[p.id]),outside=l.createSection(other.id,'Outside',outer)
+  const w=l.createWorkspace('Canvas','One'),other=l.createWorkspace('Canvas','Two'),p=l.add(w.id,box,textDocument('inside')),q=l.add(w.id,{...box,x:400}),s=l.createSection(w.id,'Locked',outer,[p.id]),outside=l.createSection(other.id,'Outside',outer,[l.add(other.id,box).id])
   expect(()=>l.updateSection(s.id,{workspaceId:other.id} as never)).toThrow(/invalid/i)
   expect(()=>l.updateSection(s.id,{parentId:outside.id})).toThrow(/another workspace/i)
   const e=l.connect(p.id,q.id)

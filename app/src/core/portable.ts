@@ -1,3 +1,4 @@
+import {pathOf} from './groups'
 import {createHash,randomUUID} from 'node:crypto'
 import {textDocument,documentText,defaultConnectionStyle,type WorkspaceView,type Document,type JsonNode,type Placement,type Connection,type Geometry,type Section,type WorkspaceKind} from './types'
 import {readStructured,structuredDocument,parseCSV,writeCSV} from './structured'
@@ -58,11 +59,19 @@ export function validatePortable(input:unknown):PortableDocument{
   placements+=w.placements.length;if(placements>50000)fail(path,'too many placements')
   for(const [j,s] of w.sections!.entries()){const pp=path+'.sections['+j+']';if(!isObj(s)||s.workspaceId!==w.id||!text(s.title,300)||!s.title.trim()||!num(s.height,60,100000)||!['neutral','blue','green','amber','red','purple'].includes(s.color)||!bool(s.collapsed)||!bool(s.locked)||!nullableId(s.parentId))fail(pp,'invalid section');checkGeometry(s,pp);unique(recordIds,s.id,pp+'.id');sectionIds.set(s.id,s)}
   for(const s of sectionIds.values()){const seen=new Set([s.id]);let parent=s.parentId;while(parent){const p=sectionIds.get(parent);if(!p||seen.has(parent))fail(path+'.sections','invalid parent or cycle');seen.add(parent);parent=p!.parentId}}
+  const parents=new Map<string,string>()
   for(const [j,r] of w.placements.entries()){
    const pp=path+'.placements['+j+']'
    if(!isObj(r)||r.workspaceId!==w.id||!id(r.itemId)||!id(r.revisionId)||!id(r.sharedRevisionId)||!['text','image','link'].includes(r.kind)||!bool(r.locked)||!bool(r.converted)||r.deleted!==false||!nullableId(r.groupId)||!nullableId(r.sectionId)||!nullableId(r.originId)||!nullableId(r.originWorkspaceId))fail(pp,'invalid placement')
    unique(recordIds,r.id,pp+'.id');local.add(r.id);allPlacements.add(r.id);checkGeometry(r,pp)
    if(r.sectionId&&!sectionIds.has(r.sectionId))fail(pp,'missing section')
+   if(r.contentScale!==undefined&&(!Number.isFinite(r.contentScale)||r.contentScale<=0))fail(pp,'invalid scale')
+   let parent:string|null=null
+   for(const group of pathOf(r)){
+    const key=JSON.stringify([parent,group.locked])
+    if(!id(group.id)||parents.has(group.id)&&parents.get(group.id)!==key)fail(pp,'invalid group ancestry')
+    parents.set(group.id,key);parent=group.id
+   }
    if(r.textSize!=null&&![12,14,16,18,20,24,28,32].includes(r.textSize))fail(pp,'invalid text size')
    if(r.widthMode!==undefined&&!['auto','manual'].includes(r.widthMode))fail(pp,'invalid width mode')
    if(r.mediaHash!=null&&(!assets.has(r.mediaHash)||r.kind!=='image'))fail(pp,'missing or invalid asset')
@@ -127,7 +136,7 @@ export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId
   placed.push(rect);result[n.id]={x:rect.x,y:rect.y}
  }return result
 }
-export function estimatePortableHeight(p:Placement){const v=readStructured(p.content);if(v?.kind==='table')return 80+v.rows.length*36;if(v?.kind==='checklist')return 70+v.items.length*32;if(v?.kind==='code')return 60+v.source.split('\n').length*22;if(p.kind==='image')return Math.max(160,p.width*.75);return Math.max(100,Math.ceil(documentText(p.content).length/Math.max(12,p.width/9))*24+40)}
+export function estimatePortableHeight(p:Pick<Placement,'content'|'kind'|'width'>){const v=readStructured(p.content);if(v?.kind==='table')return 80+v.rows.length*36;if(v?.kind==='checklist')return 70+v.items.length*32;if(v?.kind==='code')return 60+v.source.split('\n').length*22;if(p.kind==='image')return Math.max(160,p.width*.75);return Math.max(100,Math.ceil(documentText(p.content).length/Math.max(12,p.width/9))*24+40)}
 export function planPortableWorkspace(w:WorkspaceView,occupied:Placement[],offset:{x:number;y:number},mode:LayoutMode,anchors?:string[]){
  const explicit=anchors?new Set(anchors):null
  const existing=occupied.map(p=>({id:p.id,x:p.x,y:p.y,width:p.width,height:estimatePortableHeight(p)}))
@@ -165,7 +174,7 @@ export function interpretPaste(source:string):ImportInterpretation{
   const fallback=make();fallback.add(textDocument(source));return {document:fallback.document,warnings:['Unsupported or ambiguous Mermaid syntax; retained verbatim without invented relationships.'],layout:'grid'}
  }
  const lines=source.replace(/\r\n/g,'\n').split('\n')
- if(lines.length>=2&&!lines.some(l=>/^\s*(?:#|[-*] |\|)/.test(l))&&(lines[0].includes(',')||lines[0].includes('\t'))){try{const rows=lines[0].includes('\t')?lines.filter((l,i)=>l||i<lines.length-1).map(l=>l.split('\t')):parseCSV(source);if(rows[0].length>=2&&rows.every(r=>r.length===rows[0].length)){add(structuredDocument({kind:'table',rows,header:true,widths:rows[0].map(()=>128)}));return {document,warnings,layout:'grid'}}}catch{warnings.push('Unrecognised delimited table; retained as prose.')}}
+ if(lines.length>=2&&!lines.some(l=>/^\s*(?:#|[-*] |\|)/.test(l))&&(lines[0].includes(',')||lines[0].includes('\t'))){try{const rows=lines[0].includes('\t')?lines.filter((l,i)=>l||i<lines.length-1).map(l=>l.split('\t')):parseCSV(source);if(rows[0].length>=2&&rows.every(r=>r.length===rows[0].length)){add(structuredDocument({kind:'table',rows,header:false,auto:rows[0].map(()=>true),widths:rows[0].map(()=>128)}));return {document,warnings,layout:'grid'}}}catch{warnings.push('Unrecognised delimited table; retained as prose.')}}
  const stack:{level:number;id:string}[]=[],prose:string[]=[]
  const append=(doc:Document)=>{const p=add(doc);p.sectionId=stack.at(-1)?.id??null;return p}
  const flush=()=>{if(prose.join('\n').trim())append(textDocument(prose.join('\n')));prose.length=0}
@@ -184,6 +193,7 @@ export function interpretPaste(source:string):ImportInterpretation{
 export function portableText(p:PortableDocument,format:'markdown'|'csv'|'mermaid'):{text:string;losses:string[]}{
  const losses=['Placement geometry, IDs, locks, drafts and local media are not fully represented. Use .ll3nn for a lossless portable copy.']
  const elements=p.workspaces.flatMap(w=>w.placements)
+ if(format!=='mermaid'&&elements.some(e=>readStructured(e.content)?.kind==='table'))losses.push('Table formatting, sizes and merged regions require a native copy. Delimited text omits header settings and Markdown treats row one as a header.')
  if(format==='csv'){const tables=elements.map(e=>readStructured(e.content)).filter(v=>v?.kind==='table');if(tables.length!==1||elements.length!==1)throw new Error('CSV requires one selected table');return {text:writeCSV(tables[0].rows),losses}}
  if(format==='mermaid'){const labels=new Map(elements.map((e,i)=>[e.id,'n'+i]));const escape=(s:string)=>s.replace(/["\r\n\[\]<>]/g,' ').slice(0,200);return {text:['flowchart TD',...elements.map(e=>'  '+labels.get(e.id)+'["'+escape(documentText(e.content))+'"]'),...p.workspaces.flatMap(w=>w.connections.map(c=>'  '+labels.get(c.fromId)+' --> '+labels.get(c.toId)))].join('\n'),losses:[...losses,'Connection presentation is simplified.']}}
  const render=(d:Document)=>{const s=readStructured(d);if(s?.kind==='code')return '```'+s.language+'\n'+s.source+'\n```';if(s?.kind==='table'){const cell=(v:string)=>v.replace(/\|/g,'\\|').replace(/\n/g,' '),row=(r:string[])=>'| '+r.map(cell).join(' | ')+' |';return [row(s.rows[0]),row(s.rows[0].map(()=> '---')),...s.rows.slice(1).map(row)].join('\n')}return documentText(d)}

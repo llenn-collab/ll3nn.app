@@ -13,3 +13,11 @@ export function ContextMenuItem({children,destructive=false,...props}:ComponentP
  return <Primitive.Item data-slot="context-menu-item" {...props} className={cn("flex min-h-7 w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-left text-sm leading-5 text-foreground outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-64 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",destructive&&"text-destructive-foreground data-highlighted:bg-destructive/10 data-highlighted:text-destructive-foreground [&>svg]:text-current",props.className as string)}>{children}</Primitive.Item>
 }
 export function ContextMenuSeparator(){return <Primitive.Separator className="mx-2 my-1 h-px bg-border"/>}
+
+export const ContextMenuSub=Primitive.SubmenuRoot
+export function ContextMenuSubTrigger({children,...props}:ComponentProps<typeof Primitive.SubmenuTrigger>){
+ return <Primitive.SubmenuTrigger {...props} className="flex min-h-7 items-center justify-between gap-2 rounded-sm px-2 py-1 text-sm outline-none data-highlighted:bg-accent data-popup-open:bg-accent">{children}<span aria-hidden>›</span></Primitive.SubmenuTrigger>
+}
+export function ContextMenuSubPopup({children,...props}:ComponentProps<typeof Primitive.Popup>){
+ return <Primitive.Portal container={usePortalContainer()}><Primitive.Positioner side="right" align="start" sideOffset={4} className="z-[131]"><Primitive.Popup {...props} className="dropdown-glass min-w-32 max-w-80 overflow-auto rounded-lg p-1 text-popover-foreground outline-none">{children}</Primitive.Popup></Primitive.Positioner></Primitive.Portal>
+}

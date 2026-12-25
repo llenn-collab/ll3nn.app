@@ -2,8 +2,8 @@ import {useState,useRef,useEffect} from 'react'
 import type {Geometry,Placement} from '../core/types'
 import {Icon} from './Icon'
 import {captureFiles} from './drop'
-export function Capture({workspaceId,geometry,onClose,onCaptured}:{workspaceId:string;geometry:Geometry;onClose:()=>void;onCaptured:(p:Placement)=>void}){
- const [url,setUrl]=useState(''),[image,setImage]=useState(false),[error,setError]=useState('')
+export function Capture({workspaceId,geometry,kind,onClose,onCaptured}:{workspaceId:string;geometry:Geometry;kind?:'image'|'link';onClose:()=>void;onCaptured:(p:Placement)=>void}){
+ const [url,setUrl]=useState(''),[image,setImage]=useState(kind==='image'),[error,setError]=useState('')
  const [busy,setBusy]=useState(false),[retry,setRetry]=useState<(()=>Promise<Placement[]>)|null>(null)
  const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
  const run=async(job:()=>Promise<Placement[]>)=>{setBusy(true);setError('');setRetry(()=>job);try{const ps=await job();if(mounted.current){setRetry(null);onCaptured(ps[0])}}catch(e){if(mounted.current)setError(String(e))}finally{if(mounted.current)setBusy(false)}}

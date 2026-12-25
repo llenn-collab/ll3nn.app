@@ -60,7 +60,7 @@ export function Sidebar(p:Props){
  </SidebarGroup>
  </SidebarContent>
  {!searching&&p.settled!==undefined&&<div className="px-2 pb-1"><CollapsibleSectionHeader expanded={settledOpen} accessory={<span className="tabular-nums font-normal">{settledRows.length}</span>} onClick={()=>setSettledOpen(v=>!v)}>Settled</CollapsibleSectionHeader>{settledOpen&&<ul aria-label="Settled" className="max-h-[35vh] overflow-y-auto flex flex-col gap-px">{settledRows.map(w=>renderRow(w))}</ul>}</div>}
- <SidebarFooter className="@container"><SidebarMenu className="flex-row items-center">{utility('Settings',<SettingsIcon/>,p.onSettings)}{utility('Reviews',<GitPullRequestArrowIcon/>,p.onReviews)}{utility('Requests',<><InboxIcon/>{!!p.requestCount&&<span className="absolute right-0 top-0 size-2 rounded-full bg-primary ring-2 ring-sidebar" aria-hidden/>}</>,p.onRequests)}{utility('Trash',<Trash2Icon/>,p.onOpenTrash)}</SidebarMenu></SidebarFooter>
+ <SidebarFooter className="@container"><SidebarMenu className="flex-row items-center">{utility('Settings',<SettingsIcon/>,p.onSettings)}{utility('Requests',<><InboxIcon/>{!!p.requestCount&&<span className="notification-count" aria-hidden>{p.requestCount}</span>}</>,p.onRequests)}{utility('Trash',<Trash2Icon/>,p.onOpenTrash)}</SidebarMenu></SidebarFooter>
  <div className="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" onPointerDown={p.onResize}/>
  </aside></TooltipProvider>
 }

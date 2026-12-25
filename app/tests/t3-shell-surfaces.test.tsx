@@ -24,7 +24,7 @@ test('sidebar shows T3 thread search, new thread and icon-only settings and remo
 test('details uses floating Thread Details card without a legacy portal mount',()=>{
  const r=render(<DetailsPanel view={{...w,placements:[],connections:[]}} selected={[]} width={280} onResize={noop} onClose={noop} onCommand={noop} onActions={noop} onRecovery={noop} onSection={noop} onFocus={noop} onReviews={noop}/>)
  expect(r.container.querySelector('[data-thread-details-card]')).not.toBeNull()
- expect(r.getByRole('region',{name:'Workspace'})).toBeTruthy()
+ expect(r.queryByRole('region',{name:'Workspace'})).toBeNull()
  expect(r.queryByRole('heading')).toBeNull()
  expect(r.queryByText('Thread details')).toBeNull()
  expect(r.container.querySelector('[data-canvas-controls-mount]')).toBeNull()
@@ -47,8 +47,9 @@ test('the sole canvas tool set follows the details panel and keyboard zoom remai
  const renderDetails=(tools:React.ReactNode)=><DetailsPanel view={view} tools={tools} selected={[]} width={280} onResize={noop} onClose={noop} onCommand={noop} onActions={noop} onRecovery={noop} onSection={noop} onFocus={noop} onReviews={noop}/>
  const r=render(<Workspace {...props} renderDetails={renderDetails}/>)
  expect(r.getAllByRole('button',{name:'Fit all'})).toHaveLength(1)
- expect(r.getAllByRole('button',{name:'Zoom out'})).toHaveLength(1)
- fireEvent.click(r.getByRole('button',{name:'Zoom in'}))
+ expect(r.queryByRole('button',{name:'Zoom out'})).toBeNull()
+ expect([...r.container.querySelectorAll('[data-slot=thread-details-control]')].map(el=>el.textContent?.trim())).toEqual(['Fit canvas','Add','Group','Section','Ownership','Branch','Push','Lock','Delete'])
+ fireEvent.keyDown(r.getByLabelText('Infinite canvas'),{key:'+'})
  expect(onCamera.mock.lastCall?.[0].scale).toBeCloseTo(1.2)
  r.rerender(<Workspace {...props}/>)
  expect(r.queryByRole('group',{name:'Canvas tools'})).toBeNull()
@@ -66,4 +67,31 @@ test('pinned workspaces occur once and search history only records completed sea
  fireEvent.keyDown(field,{key:'Enter'})
  expect(onOpen).toHaveBeenCalledWith('b')
  expect(r.getByRole('button',{name:'Recent searches'})).toBeTruthy()
+})
+
+import {textDocument,type Placement} from '../src/core/types'
+test('group selection, member scope, resize handle and wrapping require an explicit selection',()=>{
+ const onCamera=vi.fn(),onSelect=vi.fn(),onSection=vi.fn()
+ const placements:Placement[]=['first','second'].map((id,i)=>({id,workspaceId:w.id,itemId:id,revisionId:id,sharedRevisionId:id,originId:null,originWorkspaceId:null,kind:'text',x:i*300,y:30,width:200,locked:false,converted:false,deleted:false,groupId:'group',content:textDocument(id),url:null,mediaHash:null,crop:null}))
+ const view={...w,placements,connections:[]}
+ const props={editTarget:null,onDiscard:noop,ui:defaultUISettings,view,workspaces:[w],camera:{x:0,y:0,scale:1},onCamera,onAdd:()=>undefined,onEdit:noop,onTransform:noop,onSection:noop,onSectionActions:noop,onConnect:noop,onPreview:noop,onMention:noop,onSelect:noop,selected:[],onPull:noop,onPush:noop,onActions:noop,onCapture:noop,onDropMaterial:noop,onRefresh:noop}
+ function Canvas(){
+  const [selected,setSelected]=React.useState<string[]>([])
+  return <Workspace {...props} selected={selected} onSelect={ids=>{setSelected(ids);onSelect(ids)}} onSection={onSection} renderDetails={tools=>tools}/>
+ }
+ const r=render(<Canvas/>)
+ const wrap=r.getByTitle('Create section') as HTMLButtonElement
+ expect(wrap.disabled).toBe(true)
+ const first=r.container.querySelector('[data-box-id="first"]')!
+ first.setPointerCapture=vi.fn()
+ fireEvent.pointerDown(first,{button:0,pointerId:1})
+ expect(onSelect).toHaveBeenLastCalledWith(['first','second'])
+ expect(wrap.disabled).toBe(false)
+ expect(r.getByRole('button',{name:'Resize group'})).toBeTruthy()
+ fireEvent.doubleClick(first)
+ expect(onSelect).toHaveBeenLastCalledWith(['first'])
+ fireEvent.keyDown(first,{key:'Escape'})
+ expect(onSelect).toHaveBeenLastCalledWith(['first','second'])
+ fireEvent.pointerDown(first,{button:0,metaKey:true,pointerId:2})
+ expect(onSelect).toHaveBeenLastCalledWith(['first'])
 })

@@ -167,3 +167,61 @@ Original T3 ThreadDetailsBlocks.tsx uses showHeading=false; removed ll3nn-only t
 The installed source line was v0.5.4 (7faa7f6). Discarded the main-based prototype for release purposes. Compared individual files from pingdotgg/t3code at 4b537877100a96c40f85176ce66e8be59a4631dd without cloning. The engineering checkpoints are 2f605ca (settings), 46bf0f5 (sidebar), 306a3a0 (formatting) and 1a17402 (window controls and packaged interaction coverage).
 
 The fixture launcher ran phase0-verify with schema 7, subprocess isolation and exact row restoration. The local installer passed typecheck, all 116 tests including migration rollback, versioned packaging, ad hoc signing and smoke-canvas. The smoke waits for asynchronous backup status and dismisses the project menu before typing. Verified the canonical bundle display name ll3nn v1.0.0, version 1.0.0, identifier local.ll3nn.memory and strict deep signature. No generated app remained in the package directory. No working library access or personal sync. This evidence covers targeted interactions, with full visual parity still unverified.
+
+## 2026-12-25 · v1.1 Requests development checkpoint
+
+Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See [Requests decision matrix and evidence](../../docs/v1.1-requests-checkpoint.md). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.
+
+## 2026-12-25 · visible bounds checkpoint
+
+See [native geometry evidence](../../docs/v1.1-visible-bounds.md): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.
+## 25 December 2026 · v1.1 interview opened
+
+Recorded the [upgrade board and Requests review](../../docs/v1.1-interview.md). Documentation only. No build, migration or fixture run.
+
+Recorded Q226–230 and checked the existing Reviews navigation and Requests handoff in source. Documentation only.
+
+Recorded Q231–234 and traced direct capture and accepted agent additions in source. No runtime changes or fixture runs.
+
+Recorded Q235–238 and the full-app parity requirement. Reviewed local scale and rejection paths and upstream T3 styles. No visual measurement or runtime change.
+
+Recorded Q239–242 and compared the full Thread Details list with the current panel and upstream T3 controls. Documentation only.
+
+Recorded Q243–246 and checked group membership writes, Ungroup and immediate Pull origin in source. Documentation only.
+
+Recorded Q247–250 and traced Tidy from Material Actions through Shell to the layout routine. Source inspection only. No runtime fix or fixture run.
+
+Recorded Q251–254 and added proposed Tidy verification cases. No runtime changes or fixture runs.
+
+Recorded Q255–262 and inspected Section targeting and resize scope. Documentation only. No fixture run.
+
+Recorded Q263–269 and mapped the delegated palette order against the current commands. Documentation only. No runtime or fixture changes.
+
+Recorded Q270–276 and reviewed upstream T3 Contrast and Glass opacity dependencies. Interview and documentation only. No implementation or runtime tests.
+
+Recorded Q277–283 and checked workspace and table text alignment rules. Interview only. No implementation or runtime tests.
+
+Recorded Q284–290 and checked prior Section and connection decisions against the creation path. Documentation only.
+
+Recorded Q291–297 and mapped all 11 board notes and the Thread Details proposal to interview decisions. Documentation only.
+
+Recorded Q298–303 and separated the proposed drop gestures from confirmed right-click behaviour. Documentation only.
+
+Closed the interview at Q307 and published the [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) and interview record in private GitHub Issues. Planning only. No implementation, packaging, migration or runtime tests.
+
+## 2026-12-25 · Wayfinder #13 · editable tables
+
+Owner scope follows v1.1 interview Q259, Q269, Q272, Q280, Q288, Q294, Q302 and Q307. This is source work only. No schema or package version change.
+
+Implementation choices
+
+- The trial picker offers 1–8 rows and columns. Grow larger tables with the toolbar, final Tab or paste. New tables have ordinary cells. The existing header flag still controls row one. Optional columnHeader, auto and merges attributes travel in the existing structured revision. Missing auto keeps legacy widths fixed.
+- Shift-click selects a rectangle. Escape enables arrow navigation, Shift-arrows extend selection and F2 resumes editing. Spans retain original strings and styles. Untouched splits restore them. Editing a combined value stores the replacement in the anchor and clears covered strings. Split first for overlapping merges or range paste across a merge.
+- Drag a handle to the middle for swap or outer quarter for insertion. Sorting and moving reject permutations that separate or reverse a span. Shrinking through a span is rejected. Auto widths estimate 9 px per character plus padding, constrained to 96–360 px. Explicit alignment takes precedence over workspace justification at 320 px of cell content width.
+- Native portable documents retain the complete table. CSV and Markdown are text exports with reported losses. Plain clipboard grids use tabs and line breaks. Explicit CSV clipboard data uses comma parsing.
+
+Verification
+
+- The first four tests failed against the baseline. The final 11 table tests passed, including legacy widths, defaults, span validation and ordering, safe moves, paste cancellation and growth, keyboard focus, swap preview, undo/redo, SQLite reopen and native export/import.
+- Fixture typecheck passed. Migration and recovery tests passed. The fixture phase0 verifier passed subprocess isolation and exact-row backup restore. Full npm test passed 134/135 across 50 files. The concurrent-client test in phase6-agents.test.ts hit listen EPERM on its disposable Unix socket. Escalation was unavailable. Checked cleanup of the logged synthetic roots.
+- Remaining manual checks in Electron include picker-to-canvas focus, drag insertion at zoom, actual font wrapping, tallest-row sizing, Shift-Return and per-cell justification. No installed app was changed.

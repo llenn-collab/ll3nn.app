@@ -11,7 +11,7 @@ test('shortcut reassignment is persistent and rejects collisions and native edit
   expect(()=>updateShortcuts(p.shortcuts,{search:'Mod+Z'})).toThrow(/conflict/i)
   expect(()=>updateShortcuts(p.shortcuts,{search:'Mod+C'})).toThrow(/reserved/i)
   expect(()=>updateShortcuts(p.shortcuts,{search:'K'})).toThrow(/modifier/i)
-  const s=execute(l,{type:'setUISettings',patch:{detailsOpen:true,detailsWidth:380,shortcuts:{...p.shortcuts,search:'Mod+Shift+K'}}})
+  const s=execute(l,{type:'setUISettings',patch:{canvasPanel:'details',detailsWidth:380,shortcuts:{...p.shortcuts,search:'Mod+Shift+K'}}})
   expect(s.detailsWidth).toBe(380);expect(s.detailsOpen).toBe(true)
   expect(execute(l,{type:'uiSettings'}).shortcuts.search).toBe('Mod+Shift+K')
   expect(matchShortcut({key:'k',metaKey:true,ctrlKey:false,altKey:false,shiftKey:true},s.shortcuts.search)).toBe(true)

@@ -1,4 +1,9 @@
 # ll3nn Mac v1 execution ledger
+
+## 2026-12-25 · Wayfinder #24 candidate — panel visibility
+
+Implemented the single per-library canvas panel choice (sidebar, details, neither), keyboard switch and pointer toggle, temporary Requests/empty-library fallback, legacy preference migration and configurable shortcuts. Verified on an isolated macOS arm64 worktree with typecheck, 203/203 tests in 60 suites, a signed versioned package and synthetic native panel regression in dark/light themes including restart and workspace navigation. Release v1.3.0 and other Wayfinder gates remain open; no production data or installation touched. See [panel acceptance evidence](../../docs/v1.3-panel-acceptance.md).
+
 Source: bundle/execution-plan.md, product.md, design.md, architecture.md.
 Worktree: implement/mac-v1, base cc4c01f57905a246b82e2b651732ba47641afc1d.
 Original checkout was dirty; copied the untracked current bundle into the isolated worktree, without modifying the original. Design kit read from the original checkout's T3 Code/T3-Code-Design-Kit. Scoped selected semantic tokens and adapted components; license retained. The kit is not bundled.

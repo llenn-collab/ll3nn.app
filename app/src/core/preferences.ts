@@ -6,13 +6,23 @@ export const codeSizes=[12,13,14,15,16] as const
 export const appZooms=[75,80,90,100,110,125,150] as const
 export const gridSpacings=[12,16,24,32,48,64] as const
 export type SnapMode='off'|'subtle'|'standard'|'strong'
+export type CanvasPanel='sidebar'|'details'|'neither'
+export type PanelOrigin='keyboard'|'pointer'
+export const effectiveCanvasPanel=(saved:CanvasPanel,available:boolean):CanvasPanel=>available?saved:'sidebar'
+export function activateCanvasPanel(saved:CanvasPanel,target:Exclude<CanvasPanel,'neither'>,origin:PanelOrigin,available:boolean):CanvasPanel{
+ if(!available)return saved
+ return saved!==target?target:origin==='pointer'?'neither':target==='sidebar'?'details':'sidebar'
+}
+export const clickPanelOrigin=(detail:number):PanelOrigin=>detail>0?'pointer':'keyboard'
+const validCanvasPanel=(value:unknown):value is CanvasPanel=>value==='sidebar'||value==='details'||value==='neither'
 export type UISettings={
+ canvasPanel:CanvasPanel;
  sizingBaseline?:number;detailsOpen:boolean;detailsWidth:number;shortcuts:Shortcuts;sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
  canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
  justify:boolean;reducedMotion:boolean;autoTextWidth:boolean;developerEnabled:boolean;appearanceContrast:number;glassOpacity:number;fibonacciSpacing:boolean;optionSpacingBypass:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
 }
 export const defaultUISettings:UISettings={
- sizingBaseline:2,detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
+ sizingBaseline:2,canvasPanel:'sidebar',detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
  canvasFontSize:14,codeFontSize:13,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,autoTextWidth:true,developerEnabled:false,appearanceContrast:100,glassOpacity:80,
  fibonacciSpacing:true,optionSpacingBypass:false,snapMode:'subtle',gridSnap:false,initialTextWidth:520,syncReminders:false
 }
@@ -21,11 +31,12 @@ const choice=(v:unknown,fallback:number,choices:readonly number[])=>typeof v==='
 const bool=(v:unknown,fallback:boolean)=>typeof v==='boolean'?v:fallback
 const nearest=(n:number,values:readonly number[])=>values.reduce((a,b)=>Math.abs(n-b)<Math.abs(n-a)?b:a)
 export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISettings{
- const detailsOpen=p.detailsOpen===true?true:p.collapsed===false?false:bool(p.detailsOpen,old.detailsOpen)
+ const canvasPanel=validCanvasPanel(p.canvasPanel)?p.canvasPanel:old.canvasPanel
+ const detailsOpen=canvasPanel==='details'
  return {
-  sizingBaseline:2,detailsOpen,detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
+  sizingBaseline:2,canvasPanel,detailsOpen,detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
   sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),
-  collapsed:detailsOpen||bool(p.collapsed,old.collapsed),folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
+  collapsed:canvasPanel!=='sidebar',folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
   grid:clamp(p.grid,old.grid,0,1),fontSize:choice(p.fontSize,old.fontSize,interfaceSizes),
   canvasFontSize:choice(p.canvasFontSize,old.canvasFontSize,canvasSizes),codeFontSize:choice(p.codeFontSize,old.codeFontSize,codeSizes),
   appZoom:choice(p.appZoom,old.appZoom,appZooms),gridVisible:bool(p.gridVisible,old.gridVisible),gridSpacing:choice(p.gridSpacing,old.gridSpacing,gridSpacings),
@@ -39,7 +50,7 @@ export function readUISettings(stored:Partial<UISettings>|null):UISettings{
  if(!stored||typeof stored!=='object')return defaultUISettings
  const legacy=typeof stored.fontSize==='number'&&Number.isFinite(stored.fontSize)?stored.fontSize:null
  // v0.3 used one preference for both surfaces. Retain the closest allowed size.
- const safe={...stored};if(safe.shortcuts&&!Object.hasOwn(safe.shortcuts,'details')&&Object.values(safe.shortcuts).includes(defaultShortcuts.details))safe.shortcuts={...safe.shortcuts,details:''};if(safe.sizingBaseline===1){Object.assign(safe,{fontSize:16,canvasFontSize:14,codeFontSize:13,appZoom:100,sidebarWidth:256,detailsWidth:280})}if(!safe.sizingBaseline){if(safe.canvasFontSize===16)safe.canvasFontSize=14;if(safe.codeFontSize===14)safe.codeFontSize=13;}try{if(safe.shortcuts)updateShortcuts({...defaultShortcuts},safe.shortcuts)}catch{delete safe.shortcuts}
+ const safe={...stored};if(!validCanvasPanel(safe.canvasPanel))safe.canvasPanel=stored.detailsOpen===true?'details':stored.collapsed===true?'neither':'sidebar';if(safe.shortcuts){for(const key of ['sidebar','details'] as const){if(!Object.hasOwn(safe.shortcuts,key)&&Object.values(safe.shortcuts).includes(defaultShortcuts[key]))safe.shortcuts={...safe.shortcuts,[key]:''}}}if(safe.sizingBaseline===1){Object.assign(safe,{fontSize:16,canvasFontSize:14,codeFontSize:13,appZoom:100,sidebarWidth:256,detailsWidth:280})}if(!safe.sizingBaseline){if(safe.canvasFontSize===16)safe.canvasFontSize=14;if(safe.codeFontSize===14)safe.codeFontSize=13;}try{if(safe.shortcuts)updateShortcuts({...defaultShortcuts},safe.shortcuts)}catch{delete safe.shortcuts}
  const result=updateUISettings({...defaultUISettings,fontSize:legacy===null?16:nearest(legacy,interfaceSizes),canvasFontSize:legacy===null?14:nearest(legacy,canvasSizes)},safe)
- return result.detailsOpen&&!result.collapsed?{...result,collapsed:true}:result
+ return result
 }

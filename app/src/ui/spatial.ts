@@ -1,6 +1,6 @@
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
-import type {Point} from './camera'
+import {toWorld,type Point,type Camera} from './camera'
 export type Rect=Point&{width:number;height:number}
 export type Direction='ArrowLeft'|'ArrowRight'|'ArrowUp'|'ArrowDown'
 export const rectCenter=(r:Rect):Point=>({x:r.x+r.width/2,y:r.y+r.height/2})
@@ -68,7 +68,11 @@ export function sectionProjection(sections:Section[],id:string|null|undefined):S
 export function sectionTarget(sections:Section[],p:Point):Section|undefined{
  const byId=new Map(sections.map(s=>[s.id,s]))
  const depth=(s:Section)=>{let n=0,id=s.parentId;const seen=new Set([s.id]);while(id&&!seen.has(id)){seen.add(id);n++;id=byId.get(id)?.parentId??null}return n}
- return sections.filter(s=>!sectionProjection(sections,s.id)&&p.x>s.x&&p.x<s.x+s.width&&p.y>s.y+32&&p.y<s.y+s.height).sort((a,b)=>depth(b)-depth(a)||a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+ return sections.filter(s=>!sectionProjection(sections,s.id)&&!sectionLocked(sections,s.id)&&p.x>s.x&&p.x<s.x+s.width&&p.y>s.y+32&&p.y<s.y+s.height).sort((a,b)=>depth(b)-depth(a)||a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+}
+
+export function sectionDropTarget(sections:Section[],screen:Point,viewport:{left:number;top:number},camera:Camera):Section|undefined{
+ return sectionTarget(sections,toWorld(screen,viewport,camera))
 }
 
 export function sectionLocked(sections:Section[],id:string|null|undefined):boolean{

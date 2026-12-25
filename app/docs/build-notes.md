@@ -171,3 +171,7 @@ The fixture launcher ran phase0-verify with schema 7, subprocess isolation and e
 ## 2026-12-25 · v1.1 Requests development checkpoint
 
 Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See [Requests decision matrix and evidence](../../docs/v1.1-requests-checkpoint.md). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.
+
+## 2026-12-25 · visible bounds checkpoint
+
+See [native geometry evidence](../../docs/v1.1-visible-bounds.md): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.

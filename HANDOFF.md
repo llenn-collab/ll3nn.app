@@ -11,3 +11,5 @@ Density revision installed (still 0.5.4): see docs/current-state.md and app/out/
 ## 2026-12-25 · v1.1 work in progress
 
 The isolated `upgrade/v1.1` worktree starts from main 8c70d58. See [Requests checkpoint](docs/v1.1-requests-checkpoint.md) for the partial implementation and executable evidence for Wayfinder #11. Typecheck and 122 tests passed. The canonical installation is still v1.0.0; this checkpoint is not a completed upgrade. Keep all unverified Wayfinder issues open. Production data and the original dirty checkout were preserved.
+
+Visible-bounds planning and targeted fixes are recorded in [Wayfinder #14 evidence](docs/v1.1-visible-bounds.md). Candidate typecheck, 123 tests, packaged native multi-zoom geometry and canvas smoke passed. No installation.

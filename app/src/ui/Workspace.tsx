@@ -9,14 +9,22 @@ import {textDocument,type Document,type Geometry,type Placement,type Reference,t
 import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
-import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,sectionTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
+import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,sectionDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
 type Props={renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onCamera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
  const canvas=useRef<HTMLDivElement>(null),gesture=useRef<Gesture|null>(null)
- const heights=useRef(new Map<string,{width:number;height:number}>()),[boundsEpoch,setBoundsEpoch]=useState(0),[marquee,setMarquee]=useState<{x:number;y:number;width:number;height:number}|null>(null)
- const height=(p:Placement)=>{const m=heights.current.get(p.id);return m&&m.width===p.width?m.height:p.kind==='image'?Math.max(200,p.width*2):Math.max(80,JSON.stringify(p.content).length*2)}
+ const heights=useRef(new Map<string,{width:number;height:number;key:string}>()),[boundsEpoch,setBoundsEpoch]=useState(0),[marquee,setMarquee]=useState<{x:number;y:number;width:number;height:number}|null>(null)
+ const layoutKey=(p:Placement)=>JSON.stringify([p.revisionId,p.textSize,p.crop,p.mediaHash,p.kind,props.ui.canvasFontSize,props.ui.codeFontSize,props.ui.justify])
+ const measured=(p:Placement)=>{const m=heights.current.get(p.id);return m&&m.key===layoutKey(p)&&Math.abs(m.width-p.width)<.75?m:undefined}
+ const height=(p:Placement)=>measured(p)?.height??(p.kind==='image'?Math.max(200,p.width*2):Math.max(80,JSON.stringify(p.content).length*2))
+ const measureNode=(node:HTMLElement,scale:number)=>{const id=node.dataset.boxId,key=node.dataset.layoutKey;if(!id||!key)return false;const r=node.getBoundingClientRect(),width=r.width/scale,h=r.height/scale;if(!Number.isFinite(width)||!Number.isFinite(h)||width<=0||h<=0)return false;const old=heights.current.get(id);if(old&&old.key===key&&Math.abs(old.width-width)<.01&&Math.abs(old.height-h)<.01)return false;heights.current.set(id,{width,height:h,key});return true}
+ const measureMounted=(scale:number)=>{for(const node of canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[])measureNode(node,scale)}
+ const fitTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const cancelFit=()=>{if(fitTimer.current!==null){clearTimeout(fitTimer.current);fitTimer.current=null}}
+ useEffect(()=>cancelFit,[])
+
  const [active,setActive]=useState<string|null>(null),[preview,setPreview]=useState<Map<string,Partial<Geometry>>|null>(null),[size,setSize]=useState({w:1200,h:800}),[editor,setEditor]=useState<Editor|null>(null)
  const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<string|null>(null),[textMode,setTextMode]=useState(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
@@ -42,9 +50,11 @@ export function Workspace(props:Props){
  },[])
  useEffect(()=>{
   const el=canvas.current!;let frame=0
-  const observer=new ResizeObserver(entries=>{let changed=false;for(const entry of entries){const node=entry.target as HTMLElement,id=node.dataset.boxId;if(!id)continue;const width=node.offsetWidth,h=node.offsetHeight,old=heights.current.get(id);if(!old||old.width!==width||old.height!==h){heights.current.set(id,{width,height:h});changed=true}}if(changed){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setBoundsEpoch(v=>v+1))}})
-  const scan=()=>{observer.disconnect();el.querySelectorAll('[data-box-id]').forEach(n=>observer.observe(n))}
-  scan();const mo=new MutationObserver(scan);mo.observe(el.querySelector('.world')!,{childList:true});return()=>{mo.disconnect();observer.disconnect();cancelAnimationFrame(frame)}
+  const update=(nodes:HTMLElement[])=>{let changed=false;for(const node of nodes)changed=measureNode(node,cameraRef.current.scale)||changed;if(changed){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setBoundsEpoch(v=>v+1))}}
+  const observer=new ResizeObserver(entries=>update(entries.map(e=>e.target as HTMLElement)))
+  const scan=()=>{observer.disconnect();const nodes=[...el.querySelectorAll<HTMLElement>('[data-box-id]')];nodes.forEach(n=>observer.observe(n));update(nodes)}
+  const world=el.querySelector('.world')!
+  scan();const mo=new MutationObserver(records=>{if(records.some(r=>r.type==='childList'&&r.target===world))scan();else update(records.filter(r=>r.type==='attributes').map(r=>r.target as HTMLElement))});mo.observe(world,{childList:true,subtree:true,attributes:true,attributeFilter:['data-layout-key']});return()=>{mo.disconnect();observer.disconnect();cancelAnimationFrame(frame)}
  },[])
  useEffect(()=>{
   if(!active)return
@@ -86,7 +96,7 @@ export function Workspace(props:Props){
  }
  const start=(e:PointerEvent,kind:Gesture['kind'],box?:Placement)=>{
    if(e.button!==0&&e.button!==1)return
-   e.preventDefault();canvas.current?.focus({preventScroll:true})
+   e.preventDefault();cancelFit();measureMounted(camera.scale);canvas.current?.focus({preventScroll:true})
    const ids=box?(selected.includes(box.id)?selected:[box.id]):selected
    const members=box&&(kind==='move'||kind==='resize')?collective(ids):undefined
    if(kind==='marquee'||kind==='pan')setActive(null)
@@ -129,7 +139,7 @@ export function Workspace(props:Props){
    }else if(g.kind==='marquee'){const b=canvas.current!.getBoundingClientRect();setMarquee({x:Math.min(g.start.x,e.clientX)-b.left,y:Math.min(g.start.y,e.clientY)-b.top,width:Math.abs(dx),height:Math.abs(dy)})}
    else if(g.kind==='pan')onCamera({...g.camera,x:g.camera.x+dx,y:g.camera.y+dy})
    else if(g.kind==='connect'&&g.box)setWire(connectionPreview(g.box,e))
-   else if(g.members&&g.rect&&Math.hypot(dx,dy)>3){const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionTarget(sections,{x:r.x+r.width/2+t.delta.x,y:r.y+r.height/2+t.delta.y})?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))}
+   else if(g.members&&g.rect&&Math.hypot(dx,dy)>3){const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))}
  }
  const end=(e:PointerEvent,cancel=false)=>{
    if(moveSection(e,true,cancel))return
@@ -146,7 +156,7 @@ export function Workspace(props:Props){
     if(target&&target!==g.box.id&&view.placements.some(p=>p.id===target)){onConnect(g.box.id,target);onSelect([g.box.id,target])}
     else if(!moved)setArmed(g.box.id)
    }
-   if(!cancel&&moved&&g.rect&&g.members){const t=transform(g,e);const r=g.rect,target=g.kind==='move'?sectionTarget(sections,{x:r.x+r.width/2+t.delta.x,y:r.y+r.height/2+t.delta.y}):undefined;onTransform(g.ids,{x:r.x,y:r.y},t.delta,t.scale,g.kind==='move'?target?.id??null:undefined)}
+   if(!cancel&&moved&&g.rect&&g.members){const t=transform(g,e);const r=g.rect,target=g.kind==='move'?sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera):undefined;onTransform(g.ids,{x:r.x,y:r.y},t.delta,t.scale,g.kind==='move'?target?.id??null:undefined)}
    setMarquee(null);setPreview(null);setGuides([]);setWire(null);setMembership(null)
  }
  const addAt=(point:Point)=>{
@@ -158,7 +168,7 @@ export function Workspace(props:Props){
  const center=()=>{const point=toolCenter();return {x:(point.x-camera.x)/camera.scale-130,y:(point.y-camera.y)/camera.scale-25,width:260}}
  const addCenter=()=>addAt(center())
  const selectBox=(p:Placement,multi:boolean)=>{
-  canvas.current?.focus({preventScroll:true})
+  cancelFit();canvas.current?.focus({preventScroll:true})
   if(active!==p.id)setActive(null)
   if(armed&&armed!==p.id){onConnect(armed,p.id);onSelect([armed,p.id]);setArmed(null);return}
   onSelect(multi?(selected.includes(p.id)?selected.filter(id=>id!==p.id):[...selected,p.id]):[p.id])
@@ -233,9 +243,22 @@ export function Workspace(props:Props){
  const zoom=(factor:number)=>onCamera(zoomAt(camera,toolCenter(),camera.scale*factor))
  const byId=new Map(view.placements.map(p=>[p.id,position(p)]))
  const fit=(selection=false)=>{
-  const placements=view.placements.filter(p=>selection?selected.includes(p.id):!hidden(p)).map(projected)
+  cancelFit();measureMounted(camera.scale)
+  const items=view.placements.filter(p=>selection?selected.includes(p.id):!hidden(p))
   const frames=selection?[]:visibleSections.map(s=>({...s,height:s.collapsed?44:s.height}))
-  onCamera(fitCamera([...placements,...frames],toolSize()))
+  const calculate=()=>fitCamera([...items.map(projected),...frames],toolSize())
+  const first=calculate(),needsMeasure=items.some(p=>!hidden(p)&&!measured(p))
+  onCamera(first)
+  // Fit can bring virtualized elements into view. Replace estimates with their
+  // rendered bounds once, unless a later camera gesture or workspace edit intervenes.
+  if(needsMeasure)fitTimer.current=setTimeout(()=>{
+   fitTimer.current=null
+   const current=cameraRef.current
+   if(latest.current.view!==view||Math.abs(current.x-first.x)>.01||Math.abs(current.y-first.y)>.01||Math.abs(current.scale-first.scale)>.00001)return
+   measureMounted(current.scale)
+   latest.current.onCamera(calculate())
+  },120)
+
  }
  const projected=(p:Placement)=>{const s=hidden(p);return s?{...s,...sectionPreview?.get(s.id),height:Math.min(s.height,44)}:rect(p)}
  const createSection=()=>{const members=collective(selected),r=members.length?bounds(members.map(rect)):{...center(),height:240};props.onSection({type:'createSection',workspaceId:view.id,title:'Section',geometry:{x:r.x-24,y:r.y-44,width:Math.max(260,r.width+48),height:Math.max(160,r.height+68)},ids:members.map(p=>p.id)});onSelect([])}
@@ -249,7 +272,7 @@ export function Workspace(props:Props){
     {visibleSections.map(base=>{const s={...base,...sectionPreview?.get(base.id)},locked=sectionLocked(sections,s.id);return <div key={s.id} className={'canvas-section section-'+s.color+(membership===s.id?' section-target':'')} style={{left:s.x,top:s.y,width:s.width,height:s.collapsed?44:s.height}}><header className="canvas-section-header"><button aria-label={s.collapsed?'Expand '+s.title:'Collapse '+s.title} onClick={()=>{props.onSection({type:'updateSection',id:s.id,patch:{collapsed:!s.collapsed}});onSelect([]);setActive(null)}}>{s.collapsed?'▸':'▾'}</button><span className="section-title-handle" onPointerDown={e=>startSection(e,base,'move')} title={locked?"Locked section":"Drag to move section"}>{s.title}{locked?' · Locked':''}</span><button aria-label={'Actions for section '+s.title} onClick={()=>props.onSectionActions(s.id)}>···</button></header>{!s.collapsed&&!locked&&<button className="section-resize" aria-label={'Resize section '+s.title} title="Resize section" onPointerDown={e=>startSection(e,base,'resize')}/>}</div>})}
     <svg className="connections" aria-hidden="true"><defs><marker id="connection-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M 0 0 L 7 3.5 L 0 7 Z" className="connection-arrow"/></marker></defs>{view.connections.map(c=>{const a=byId.get(c.fromId),b=byId.get(c.toId);if(!a||!b)return null;const pa=projected(a),pb=projected(b);if(pa.id===pb.id)return null;const start=anchorPoint(pa,rectCenter(pb),hidden(a)?'auto':c.fromAnchor),end=anchorPoint(pb,rectCenter(pa),hidden(b)?'auto':c.toAnchor);return visibleEdge(start,end)?<g key={c.id}><path d={connectionPath(start,end,c.route)} markerEnd={c.direction&&c.direction!=='none'?'url(#connection-arrow)':undefined} markerStart={c.direction==='both'?'url(#connection-arrow)':undefined}><title>{c.label||c.explanation||"Connection"}</title></path>{c.label&&<text className="edge-label" x={(start.x+end.x)/2} y={(start.y+end.y)/2-6} textAnchor="middle">{c.label}</text>}</g>:null})}{wire&&<path className="connection-preview" d={connectionPath(wire.from,wire.to)}/>}</svg>
     {groupBounds.map(g=><div key={g.id} className="group-outline" style={{left:g.x-6,top:g.y-6,width:g.width+12,height:g.height+12}}/>)}
-    {visible.map(base=>{const p=position(base);return <TextBox connectionTarget={wire?.target===p.id} draggableBody={!armed} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContextSelect={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id])}} contextIds={selected.includes(p.id)?selected:[p.id]} contextLocked={selected.includes(p.id)?view.placements.filter(x=>selected.includes(x.id)).every(x=>x.locked):p.locked} onContextCommand={props.onSection} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onSelect={multi=>selectBox(p,multi)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(p.id);canvas.current?.focus()}} onEdit={onEdit} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
+    {visible.map(base=>{const p=position(base);return <TextBox layoutKey={layoutKey(p)} connectionTarget={wire?.target===p.id} draggableBody={!armed} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContextSelect={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id])}} contextIds={selected.includes(p.id)?selected:[p.id]} contextLocked={selected.includes(p.id)?view.placements.filter(x=>selected.includes(x.id)).every(x=>x.locked):p.locked} onContextCommand={props.onSection} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onSelect={multi=>selectBox(p,multi)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(p.id);canvas.current?.focus()}} onEdit={onEdit} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
    </div>
    {guides.map(g=><div key={g.axis} className={'snap-guide '+g.axis} style={g.axis==='x'?{left:g.at*camera.scale+camera.x}:{top:g.at*camera.scale+camera.y}}/>)}
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}

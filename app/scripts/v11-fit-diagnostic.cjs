@@ -1,0 +1,56 @@
+// Synthetic fixture only. Run through with-test-library.cjs.
+const {spawn,execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const {connect,delay}=require('./cdp.cjs')
+const root=process.env.LL3NN_TEST_ROOT
+assert(root&&fs.readFileSync(path.join(root,'.ll3nn-test-root'),'utf8').trim()==='ll3nn-disposable-v1')
+assert.equal(process.env.LL3NN_TEST_LIBRARY,path.join(root,'library.sqlite'))
+assert(!fs.existsSync(process.env.LL3NN_TEST_LIBRARY))
+const bundle=process.argv[2],width=Number(process.argv[3]||1200),height=Number(process.argv[4]||800),scale=Number(process.argv[5]||1),strict=process.argv.includes('--assert')
+assert(bundle&&[width,height,scale].every(Number.isFinite))
+const ids=JSON.parse(execFileSync(process.execPath,['--import','tsx','-e',`
+ const {openLibrary}=require('./src/core/library.ts'),{textDocument}=require('./src/core/types.ts')
+ const l=openLibrary(process.env.LL3NN_TEST_LIBRARY),w=l.createWorkspace('Canvas','Fit fixture')
+ const first=l.add(w.id,{x:30,y:30,width:200},textDocument('First'))
+ const tall=l.add(w.id,{x:30,y:1800,width:430.5},textDocument(Array.from({length:10},(_,i)=>'Visible line '+(i+1)+' with words to wrap across a wide text box.').join('\\n')))
+ const crop=l.importImage(w.id,{x:520,y:100,width:140},Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aU2sAAAAASUVORK5CYII=','base64'),'image/png')
+ l.crop(crop.id,{x:0,y:0,w:.5,h:1})
+ const collapsed=l.createSection(w.id,'Collapsed',{x:40,y:280,width:220,height:7000})
+ const hidden=l.add(w.id,{x:80,y:6000,width:130},textDocument('Hidden'))
+ l.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(collapsed.id,hidden.id)
+ l.updateSection(collapsed.id,{collapsed:true})
+ l.setSetting('activeWorkspace',w.id)
+ l.setSetting('cameras',{[w.id]:{x:(1200-${width})/2,y:(800-${height})/2,scale:${scale}}})
+ console.log(JSON.stringify({w:w.id,first:first.id,tall:tall.id,crop:crop.id,hidden:hidden.id,collapsed:collapsed.id}))
+ l.close()
+`],{encoding:'utf8'}).trim())
+const log=path.join(root,'electron.log'),fd=fs.openSync(log,'w')
+delete process.env.ELECTRON_RUN_AS_NODE
+const app=spawn(path.join(bundle,'Contents/MacOS/ll3nn'),['--remote-debugging-port=0'],{stdio:['ignore',fd,fd]})
+async function run(){
+ const c=await connect(log)
+ try{
+  await c.wait('!!document.querySelector(".canvas-viewport")')
+  await c.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await delay(400)
+  const q=id=>'[data-box-id="'+id+'"]'
+  const stored=()=>c.evaluate(`window.ll3nn.execute({type:'read',id:${JSON.stringify(ids.w)}}).placements.map(p=>[p.id,p.x,p.y,p.width,p.sectionId])`)
+  const before=await stored()
+  const mountedBefore=await c.evaluate(`!!document.querySelector(${JSON.stringify(q(ids.tall))})`)
+  await c.evaluate('document.querySelector(".canvas-viewport").focus()')
+  await c.key('f','KeyF')
+  await c.wait(`!!document.querySelector(${JSON.stringify(q(ids.tall))})`)
+  await delay(350)
+  const result=await c.evaluate(`(()=>{const v=document.querySelector('.canvas-viewport').getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(document.querySelector('.world')).transform),rect=e=>{const r=e.getBoundingClientRect();return {x:(r.x-v.x-m.e)/m.a,y:(r.y-v.y-m.f)/m.a,w:r.width/m.a,h:r.height/m.a}},rs=[...document.querySelectorAll('.text-box,.canvas-section')].map(rect),x=Math.min(...rs.map(r=>r.x)),y=Math.min(...rs.map(r=>r.y)),right=Math.max(...rs.map(r=>r.x+r.w)),bottom=Math.max(...rs.map(r=>r.y+r.h)),expected=Math.max(.1,Math.min(4,(v.width-100)/(right-x),(v.height-100)/(bottom-y)));return {cameraScale:m.a,expectedScale:expected,marginBottom:v.height-(bottom*m.a+m.f),marginTop:y*m.a+m.f,actualRects:rs,hidden:!!document.querySelector(${JSON.stringify(q(ids.hidden))}),crop:rect(document.querySelector(${JSON.stringify(q(ids.crop))})),imageLoaded:!!document.querySelector('.image-crop img')?.naturalWidth}})()`)
+  await c.click(await c.point(q(ids.tall)))
+  if(!await c.evaluate('!!document.querySelector("[data-thread-details-card]")'))await c.evaluate("document.querySelector('[aria-label=\"Show details\"]').click()")
+  await c.wait('!![...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Fit selection")')
+  await c.evaluate('[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Fit selection").click()')
+  await delay(200)
+  const selection=await c.evaluate(`(()=>{const v=document.querySelector('.canvas-viewport').getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(document.querySelector('.world')).transform),r=document.querySelector(${JSON.stringify(q(ids.tall))}).getBoundingClientRect(),card=document.querySelector('[data-thread-details-card]').getBoundingClientRect(),available=Math.min(v.width,Math.max(0,card.left-v.left-12)),w=available>=180?available:v.width,expected=Math.max(.1,Math.min(4,(w-100)/(r.width/m.a),(v.height-100)/(r.height/m.a)));return {cameraScale:m.a,expectedScale:expected,rect:{x:r.x,y:r.y,w:r.width,h:r.height},available:w}})()`)
+  const unchanged=JSON.stringify(before)===JSON.stringify(await stored())
+  const evidence={width,height,scale,mountedBefore,...result,selection,unchanged};console.log(JSON.stringify(evidence))
+  fs.writeFileSync(path.join(root,'fit.json'),JSON.stringify(evidence,null,2));await c.screenshot(path.join(root,'fit.png'))
+  assert.deepEqual(c.errors,[])
+  if(strict){assert.equal(mountedBefore,false);assert.equal(result.hidden,false);assert(result.imageLoaded);assert(unchanged);assert(Math.abs(selection.cameraScale-selection.expectedScale)<.015,'Fit selection must use measured bounds');assert(Math.abs(result.cameraScale-result.expectedScale)<.015,'Fit scale must use measured visible bounds')}
+ }finally{c.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(app.exitCode===null&&app.signalCode===null){const exited=require('node:events').once(app,'exit');app.kill();await exited}})

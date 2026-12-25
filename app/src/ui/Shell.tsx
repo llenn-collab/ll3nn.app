@@ -266,7 +266,7 @@ export function Shell(){
   {(modal?.type==='import'||modal?.type==='export')&&<PortableDialog mode={modal.type} source={modal.type==='import'?modal.source:undefined} view={view} selected={selected} onClose={close} onImported={(id,ids)=>{refresh(id);setSelections(old=>({...old,[id]:ids}));api().execute({type:'activeWorkspace',id})}}/>}
   {modal?.type==='workspaceTrash'&&<WorkspaceTrash active={workspaces} onClose={close} onRestore={restoreWorkspace} onRefresh={()=>refresh()}/>}
   {modal?.type==='confirmWorkspaceTrash'&&<ConfirmWorkspaceTrash impact={modal.impact} onCancel={close} onConfirm={confirmTrash}/>}
-  {saveError&&<div role="alert" className="error-toast save-error"><span>Unsaved text: {saveError}</span><button onClick={savePending}>Retry save</button></div>}
+  {saveError&&<div role="alert" className="error-toast save-error"><span>Unsaved text: {saveError}. Save or retry unsaved edits before arranging, leaving the canvas or resolving requests.</span><button onClick={savePending}>Retry save</button></div>}
   {error&&<div role="alert" className="error-toast"><span>{error.unsaved?'Save failed: ':''}{error.message}</span><button onClick={error.retry}>Retry</button>{!error.unsaved&&<button className="icon-button" aria-label="Dismiss error" onClick={()=>setError(null)}><Icon name="x"/></button>}</div>}
   {modal?.type==='pull'&&activeId&&<PullDialog workspaces={workspaces} destination={activeId} geometry={modal.geometry} initialSource={modal.initialSource} onConfirm={pull} onClose={close}/>}
   {modal?.type==='push'&&view&&<PushDialog workspaces={workspaces} view={view} selected={selected} onConfirm={push} onClose={close}/>}

@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## v1.1 candidate · Wayfinder #13 · 25 December 2026
+
+New tables start with ordinary cells and support separate row and column headers, rectangular merges, keyboard editing, spreadsheet paste, automatic or manual widths and handle reordering. Legacy widths and headers remain readable. Native portable, undo/redo and reopen tests passed. Fixture verification passed 134 of 135 tests with one sandbox socket failure. See [build notes](../app/docs/build-notes.md#2026-12-25--wayfinder-13--editable-tables) for implementation choices and outstanding Electron checks.
+
 ## Installed v1.0.0 · 24 December 2026
 
 Based on 7faa7f6, the source for the v0.5.4 installation. The release keeps schema 7 and local.ll3nn.memory. The title bar reserves physical space for macOS window controls and shortens status actions at compact widths. Backup and sync cues open their own settings. A visible project filter can be cleared directly. Thread search scrolls with keyboard selection and ignores composition keystrokes. Text tools show active marks and account for interface zoom.

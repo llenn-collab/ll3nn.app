@@ -174,7 +174,7 @@ export function interpretPaste(source:string):ImportInterpretation{
   const fallback=make();fallback.add(textDocument(source));return {document:fallback.document,warnings:['Unsupported or ambiguous Mermaid syntax; retained verbatim without invented relationships.'],layout:'grid'}
  }
  const lines=source.replace(/\r\n/g,'\n').split('\n')
- if(lines.length>=2&&!lines.some(l=>/^\s*(?:#|[-*] |\|)/.test(l))&&(lines[0].includes(',')||lines[0].includes('\t'))){try{const rows=lines[0].includes('\t')?lines.filter((l,i)=>l||i<lines.length-1).map(l=>l.split('\t')):parseCSV(source);if(rows[0].length>=2&&rows.every(r=>r.length===rows[0].length)){add(structuredDocument({kind:'table',rows,header:true,widths:rows[0].map(()=>128)}));return {document,warnings,layout:'grid'}}}catch{warnings.push('Unrecognised delimited table; retained as prose.')}}
+ if(lines.length>=2&&!lines.some(l=>/^\s*(?:#|[-*] |\|)/.test(l))&&(lines[0].includes(',')||lines[0].includes('\t'))){try{const rows=lines[0].includes('\t')?lines.filter((l,i)=>l||i<lines.length-1).map(l=>l.split('\t')):parseCSV(source);if(rows[0].length>=2&&rows.every(r=>r.length===rows[0].length)){add(structuredDocument({kind:'table',rows,header:false,auto:rows[0].map(()=>true),widths:rows[0].map(()=>128)}));return {document,warnings,layout:'grid'}}}catch{warnings.push('Unrecognised delimited table; retained as prose.')}}
  const stack:{level:number;id:string}[]=[],prose:string[]=[]
  const append=(doc:Document)=>{const p=add(doc);p.sectionId=stack.at(-1)?.id??null;return p}
  const flush=()=>{if(prose.join('\n').trim())append(textDocument(prose.join('\n')));prose.length=0}
@@ -193,6 +193,7 @@ export function interpretPaste(source:string):ImportInterpretation{
 export function portableText(p:PortableDocument,format:'markdown'|'csv'|'mermaid'):{text:string;losses:string[]}{
  const losses=['Placement geometry, IDs, locks, drafts and local media are not fully represented. Use .ll3nn for a lossless portable copy.']
  const elements=p.workspaces.flatMap(w=>w.placements)
+ if(format!=='mermaid'&&elements.some(e=>readStructured(e.content)?.kind==='table'))losses.push('Table formatting, sizes and merged regions require a native copy. Delimited text omits header settings and Markdown treats row one as a header.')
  if(format==='csv'){const tables=elements.map(e=>readStructured(e.content)).filter(v=>v?.kind==='table');if(tables.length!==1||elements.length!==1)throw new Error('CSV requires one selected table');return {text:writeCSV(tables[0].rows),losses}}
  if(format==='mermaid'){const labels=new Map(elements.map((e,i)=>[e.id,'n'+i]));const escape=(s:string)=>s.replace(/["\r\n\[\]<>]/g,' ').slice(0,200);return {text:['flowchart TD',...elements.map(e=>'  '+labels.get(e.id)+'["'+escape(documentText(e.content))+'"]'),...p.workspaces.flatMap(w=>w.connections.map(c=>'  '+labels.get(c.fromId)+' --> '+labels.get(c.toId)))].join('\n'),losses:[...losses,'Connection presentation is simplified.']}}
  const render=(d:Document)=>{const s=readStructured(d);if(s?.kind==='code')return '```'+s.language+'\n'+s.source+'\n```';if(s?.kind==='table'){const cell=(v:string)=>v.replace(/\|/g,'\\|').replace(/\n/g,' '),row=(r:string[])=>'| '+r.map(cell).join(' | ')+' |';return [row(s.rows[0]),row(s.rows[0].map(()=> '---')),...s.rows.slice(1).map(row)].join('\n')}return documentText(d)}

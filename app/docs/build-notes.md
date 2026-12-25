@@ -208,3 +208,20 @@ Recorded Q291–297 and mapped all 11 board notes and the Thread Details proposa
 Recorded Q298–303 and separated the proposed drop gestures from confirmed right-click behaviour. Documentation only.
 
 Closed the interview at Q307 and published the [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) and interview record in private GitHub Issues. Planning only. No implementation, packaging, migration or runtime tests.
+
+## 2026-12-25 · Wayfinder #13 · editable tables
+
+Owner scope follows v1.1 interview Q259, Q269, Q272, Q280, Q288, Q294, Q302 and Q307. This is source work only. No schema or package version change.
+
+Implementation choices
+
+- The trial picker offers 1–8 rows and columns. Grow larger tables with the toolbar, final Tab or paste. New tables have ordinary cells. The existing header flag still controls row one. Optional columnHeader, auto and merges attributes travel in the existing structured revision. Missing auto keeps legacy widths fixed.
+- Shift-click selects a rectangle. Escape enables arrow navigation, Shift-arrows extend selection and F2 resumes editing. Spans retain original strings and styles. Untouched splits restore them. Editing a combined value stores the replacement in the anchor and clears covered strings. Split first for overlapping merges or range paste across a merge.
+- Drag a handle to the middle for swap or outer quarter for insertion. Sorting and moving reject permutations that separate or reverse a span. Shrinking through a span is rejected. Auto widths estimate 9 px per character plus padding, constrained to 96–360 px. Explicit alignment takes precedence over workspace justification at 320 px of cell content width.
+- Native portable documents retain the complete table. CSV and Markdown are text exports with reported losses. Plain clipboard grids use tabs and line breaks. Explicit CSV clipboard data uses comma parsing.
+
+Verification
+
+- The first four tests failed against the baseline. The final 11 table tests passed, including legacy widths, defaults, span validation and ordering, safe moves, paste cancellation and growth, keyboard focus, swap preview, undo/redo, SQLite reopen and native export/import.
+- Fixture typecheck passed. Migration and recovery tests passed. The fixture phase0 verifier passed subprocess isolation and exact-row backup restore. Full npm test passed 134/135 across 50 files. The concurrent-client test in phase6-agents.test.ts hit listen EPERM on its disposable Unix socket. Escalation was unavailable. Checked cleanup of the logged synthetic roots.
+- Remaining manual checks in Electron include picker-to-canvas focus, drag insertion at zoom, actual font wrapping, tallest-row sizing, Shift-Return and per-cell justification. No installed app was changed.

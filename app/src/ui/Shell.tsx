@@ -30,7 +30,7 @@ import {SearchPreview} from './SearchPreview'
 import {Capture} from './Capture'
 import {prepareDrop} from './drop'
 import {ConfirmWorkspaceTrash,WorkspaceTrash,type TrashImpact} from './WorkspaceTrash'
-type Modal={type:'import';source?:string}|{type:'export'}|{type:'section';id:string}|{type:'reviews';workspaceId?:string;proposalId?:string}|{type:'settings';tab?:import('./Settings').Category}|{type:'palette'|'create'|'push'|'recovery'|'actions'|'workspaceTrash'|'agentRequests'|'createProject'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
+type Modal={type:'tableSize'}|{type:'import';source?:string}|{type:'export'}|{type:'section';id:string}|{type:'reviews';workspaceId?:string;proposalId?:string}|{type:'settings';tab?:import('./Settings').Category}|{type:'palette'|'create'|'push'|'recovery'|'actions'|'workspaceTrash'|'agentRequests'|'createProject'}|{type:'confirmWorkspaceTrash';impact:TrashImpact}|{type:'searchPreview';result:SearchResult}|{type:'capture';geometry:Geometry}|{type:'pull';geometry:Geometry;initialSource?:Placement}|{type:'rename';workspace:W}|{type:'reference';insert:(w:W|null)=>void}|{type:'preview';reference:Reference}
 const defaultCamera:Camera={x:0,y:0,scale:1}
 const api=()=>window.ll3nn
 export function Shell(){
@@ -143,7 +143,7 @@ export function Shell(){
   }}catch{} // Never discard on ambiguous state or a failed save.
  }
  const savePending=()=>{
-  try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:true,expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth});edits.current.delete(id);patchPlacement(p)}setSaveError(null)}
+  try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:readStructured(e.content)?.kind!=='table',expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth});edits.current.delete(id);patchPlacement(p)}setSaveError(null)}
   catch(e){setSaveError(String(e))}
  }
  const edit=(id:string,content:Document,measuredWidth?:number)=>{
@@ -168,11 +168,12 @@ export function Shell(){
  const navigate=(p:Placement)=>{if(edits.current.size)return;switchWorkspace(p.workspaceId);const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect();changeCamera(p.workspaceId,{x:(el?.width??800)/2-p.x-p.width/2,y:(el?.height??600)/2-p.y-50,scale:1});setSelections(old=>({...old,[p.workspaceId]:[p.id]}))}
  const searchItems=(query:string):PaletteItem[]=>api().execute({type:'search',query}).map(r=>({id:r.id,label:documentText(r.content).replace(/\s+/g,' ').slice(0,100)||r.locations[0].url||'Image',detail:r.kind==='draft'?'Draft · '+workspaces.find(w=>w.id===r.locations[0].workspaceId)?.name:r.locations.length+' location(s)',icon:'search',category:r.kind==='draft'?'Drafts':'Shared material',workspaceIds:r.locations.map(p=>p.workspaceId),action:()=>open({type:'searchPreview',result:r})}))
  const updateTheme=(value:Theme)=>{attempt(()=>{api().execute({type:'theme',value});setTheme(value)})}
- const createMaterial=(kind:'text'|'table'|'checklist'|'code')=>{
+ const createMaterial=(kind:'text'|'table'|'checklist'|'code',size?:[number,number])=>{
+   if(kind==='table'&&!size){open({type:'tableSize'});return}
    if(!activeId)return
    const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect(),width=kind==='text'?80:kind==='table'?440:360
-   const p=add({x:((el?.width??800)/2-camera.x)/camera.scale-width/2,y:((el?.height??600)/2-camera.y)/camera.scale-24,width},kind==='text'?{type:'doc',content:[{type:'paragraph'}]}:initialStructured(kind),kind==='text')
-   if(p){setSelections(old=>({...old,[p.workspaceId]:[p.id]}));setEditTarget(p.id);close()}
+   const p=add({x:((el?.width??800)/2-camera.x)/camera.scale-width/2,y:((el?.height??600)/2-camera.y)/camera.scale-24,width},kind==='text'?{type:'doc',content:[{type:'paragraph'}]}:initialStructured(kind,size),kind==='text')
+   if(p){if(size)previousFocus.current=null;setSelections(old=>({...old,[p.workspaceId]:[p.id]}));setEditTarget(p.id);close()}
  }
  const selectValid=()=>view?.placements.filter(p=>selected.includes(p.id))??[]
  const shortcutAction:Record<ShortcutId,()=>void>={
@@ -194,7 +195,7 @@ export function Shell(){
    if(!id)return
    const target=e.target as HTMLElement,plain=target.closest('input,textarea,select'),rich=target.closest('[contenteditable=true]')
    if(modal&&id!=='search'&&id!=='settings')return
-   if((plain||rich)&&id!=='search'&&id!=='settings'&&!(rich&&!modal&&(id==='undo'||id==='redo')))return
+   if((plain||rich)&&!((id==='undo'||id==='redo')&&target.closest('.table-scroll textarea'))&&id!=='search'&&id!=='settings'&&!(rich&&!modal&&(id==='undo'||id==='redo')))return
    e.preventDefault();e.stopPropagation();shortcutAction[id]()
  }
  useEffect(()=>{const listener=(e:KeyboardEvent)=>keyboard.current(e);window.addEventListener('keydown',listener,true);return ()=>window.removeEventListener('keydown',listener,true)},[])
@@ -278,9 +279,22 @@ export function Shell(){
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}
   {modal?.type==='settings'&&<Settings initialTab={modal.tab} theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setDetailsWidth(nextUI.detailsWidth);setCollapsed(nextUI.collapsed);cameraWrites.current.clear();current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
+  {modal?.type==='tableSize'&&<TableSize close={close} choose={(r,c)=>createMaterial('table',[r,c])}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close} searchItems={searchItems} workspaces={workspaces}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}
   {(modal?.type==='create'||modal?.type==='rename'||modal?.type==='createProject')&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><form className="small-dialog" role="dialog" aria-modal="true" aria-label={modal.type==='rename'?'Rename workspace':modal.type==='createProject'?'New project':'New workspace'} onSubmit={e=>{e.preventDefault();create()}}><header className="modal-header"><strong>{modal.type==='rename'?'Rename workspace':modal.type==='createProject'?'New project':'New workspace'}</strong><button className="icon-button" type="button" aria-label="Close" onClick={close}><Icon name="x"/></button></header><div className="dialog-content">{modal.type==='create'&&<div className="segmented">{(['Universe','Canvas'] as const).map(k=><button type="button" key={k} className={kind===k?'active':''} onClick={()=>setKind(k)}><Icon name={k.toLowerCase()}/>{k}</button>)}</div>}{modal.type==="create"&&<label>Project<select value={projectId??""} onChange={e=>setProjectId(e.target.value||null)}><option value="">No project</option>{nav.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}<label>Name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={modal.type==='createProject'?'e.g. Research':kind==='Universe'?'e.g. Philosophy':'e.g. Video research'}/></label></div><footer className="dialog-footer"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" disabled={!name.trim()} className="primary-button">{modal.type==='rename'?'Save':'Create'}</button></footer></form></div>}
   {modal?.type==='preview'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="small-dialog" role="dialog" aria-modal="true" aria-label="Workspace preview"><header className="modal-header"><strong>{target?.name??trashTarget?.name??modal.reference.fallback}</strong><button className="icon-button" autoFocus aria-label="Close preview" onClick={close}><Icon name="x"/></button></header><div className="dialog-content preview-content">{targetView?<><small>{targetView.kind} · {targetView.placements.length} elements</small>{targetView.placements.slice(0,6).map(p=><div className="preview-card" key={p.id}><DocumentView content={p.content} workspaces={workspaces} onPreview={r=>open({type:'preview',reference:r})}/></div>)}</>:<p>{trashTarget? "This workspace is in Trash. Restore it to open it again.":"This workspace is unavailable. The saved reference is retained."}</p>}</div><footer className="dialog-footer"><button className="secondary-button" onClick={close}>Close</button>{trashTarget&&<button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button>}{target&&<button className="primary-button" onClick={()=>switchWorkspace(target.id)}>Open workspace</button>}</footer></section></div>}
  </div>
+}
+
+function TableSize({choose,close}:{choose:(rows:number,columns:number)=>void;close:()=>void}){
+ const [[rows,columns],setSize]=useState([2,2])
+ return <div className="overlay"><section className="small-dialog" role="dialog" aria-modal="true" aria-label="Add table" style={{width:320}}>
+  <header className="modal-header"><strong>{rows} rows × {columns} columns</strong><button onClick={close}>Cancel</button></header>
+  <div className="table-picker">{Array.from({length:64},(_,i)=>{
+   const r=Math.floor(i/8)+1,c=i%8+1
+   return <button key={i} autoFocus={i===9} aria-label={r+' rows by '+c+' columns'} data-selected={r<=rows&&c<=columns}
+    onFocus={()=>setSize([r,c])} onMouseEnter={()=>setSize([r,c])} onClick={()=>choose(r,c)}/>
+  })}</div>
+ </section></div>
 }

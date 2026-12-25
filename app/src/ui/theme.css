@@ -478,3 +478,19 @@ body{font-size:.875rem;line-height:1.25rem}
 .embedded-review,.embedded-review-inner{width:100%;min-width:0}
 .embedded-review .reuse-main{padding:0;overflow:visible}
 .embedded-review .reuse-body{display:block}
+
+.table-picker{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:16px}
+.table-picker button{aspect-ratio:1;border:1px solid var(--stroke);border-radius:4px}
+.table-picker [data-selected=true],.table-scroll [data-selected=true],.line-handle[data-preview=swap]{background:color-mix(in srgb,currentColor 15%,transparent)}
+.table-scroll .column-options{flex-wrap:wrap}
+.table-scroll .column-options input{max-width:100%}
+.table-scroll .line-handle{width:100%;cursor:grab;padding:4px 0}
+.table-scroll .line-handle.row{min-height:36px}
+.line-handle[data-preview=blocked]{cursor:no-drop;outline:2px solid tomato}
+.line-handle.row[data-preview=before]{box-shadow:inset 0 3px currentColor}
+.line-handle.row[data-preview=after]{box-shadow:inset 0 -3px currentColor}
+.line-handle.column[data-preview=before]{box-shadow:inset 3px 0 currentColor}
+.line-handle.column[data-preview=after]{box-shadow:inset -3px 0 currentColor}
+.cell-content{container-type:inline-size}
+.table-scroll .cell-content textarea{display:block;field-sizing:content;min-width:0;resize:none;text-align:inherit;text-align-last:inherit;hyphens:inherit}
+@container (min-width:320px){html[data-justify=true] .cell-content>.cell-copy{text-align:justify;text-align-last:start;hyphens:auto}}

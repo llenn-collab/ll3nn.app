@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-25 · Installed v1.1.0 — #10 resolved
+
+The owner explicitly authorized local installation after #10. Implementation commit 5d5bdca on `upgrade/v1.1`. Canonical `/Users/llenn/Documents/ll3nn/ll3nn.app` is now v1.1.0 with unchanged bundle ID and strict signature verified. The v1.0.0 rollback is retained under `app/out/.retired-bundles.noindex` as `installed-ll3nn-v1.0.0-before-v1.1-5d5bdca-20261225-140501.backup`. Both installed Canvas and Universe fixtures passed; 185 tests/57 suites, typecheck, candidate native regression, migration and injected rollback passed. All test profiles were deleted; the personal library was not opened or modified. See [#10 evidence](v1.1-spacing-resolution.md). #8 remains open for independent upstream T3 parity sign-off. Earlier candidate checkpoints below are historical.
+
 ## 2026-12-25 · v1.1.0 release candidate
 
 The pushed `upgrade/v1.1` branch implements the candidate with schema 8. See [acceptance evidence](v1.1-acceptance.md) and [Wayfinder](https://github.com/llenn-collab/ll3nn.app/issues/6). Six of eight child issues are closed (#7, #9, #11, #12, #13, #14). #10 and #8 remain open; do not install or declare release-ready until resolved. Original checkout and personal library remain untouched. The versioned development bundle is in `app/out/ll3nn-darwin-arm64/ll3nn v1.1.0.app`. Earlier checkpoints below are historical.

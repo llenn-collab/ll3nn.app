@@ -3,12 +3,12 @@ export const defaultShortcuts={
  newWorkspace:'Mod+Shift+N',newText:'Mod+Shift+T',newTable:'Mod+Shift+J',
  newChecklist:'Mod+Shift+L',newCode:'Mod+Shift+E',group:'Mod+G',ungroup:'Mod+Shift+G',
  duplicate:'Mod+D',connect:'Mod+Shift+C',lock:'Mod+Shift+X',
- details:'Mod+Shift+B',review:'Mod+Shift+R',pull:'Mod+Shift+P',push:'Mod+Shift+U',focus:'Mod+Shift+F',
+ sidebar:'Mod+B',details:'Mod+Shift+B',review:'Mod+Shift+R',pull:'Mod+Shift+P',push:'Mod+Shift+U',focus:'Mod+Shift+F',
  trash:'Mod+Shift+Backspace',recovery:'Mod+Shift+H'
 } as const
 export type ShortcutId=keyof typeof defaultShortcuts
 export type Shortcuts=Record<ShortcutId,string>
-export const shortcutLabels:Record<ShortcutId,string>={search:'Search commands',settings:'Settings',undo:'Undo',redo:'Redo',newWorkspace:'New workspace',newText:'Add text',newTable:'Add table',newChecklist:'Add checklist',newCode:'Add code',group:'Group selected',ungroup:'Ungroup selected',duplicate:'Duplicate selected',connect:'Connect selected',lock:'Toggle selected locks',details:'Toggle thread details',review:'Requests',pull:'Pull material',push:'Push material',focus:'Focus selected',trash:'Move selected to Trash',recovery:'Commits and forks'}
+export const shortcutLabels:Record<ShortcutId,string>={search:'Search commands',settings:'Settings',undo:'Undo',redo:'Redo',newWorkspace:'New workspace',newText:'Add text',newTable:'Add table',newChecklist:'Add checklist',newCode:'Add code',group:'Group selected',ungroup:'Ungroup selected',duplicate:'Duplicate selected',connect:'Connect selected',lock:'Toggle selected locks',sidebar:'Toggle sidebar',details:'Toggle thread details',review:'Requests',pull:'Pull material',push:'Push material',focus:'Focus selected',trash:'Move selected to Trash',recovery:'Commits and forks'}
 const reserved=new Set(['Mod+A','Mod+C','Mod+V','Mod+X','Mod+Q','Mod+W','Mod+H','Mod+M','Mod+Tab','Mod+Shift+Tab','Mod+Space','Mod+Alt+Escape','Mod+Shift+D'])
 export function normalizeShortcut(value:string){
  if(typeof value!=='string')throw new Error('Invalid shortcut')

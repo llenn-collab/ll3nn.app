@@ -1,5 +1,10 @@
 # ll3nn · Current development handoff
 
+
+## 2026-12-25 · Wayfinder #24 candidate — panel visibility
+
+Implemented the single per-library canvas panel choice (sidebar, details, neither), keyboard switch and pointer toggle, temporary Requests/empty-library fallback, legacy preference migration and configurable shortcuts. Verified on an isolated macOS arm64 worktree with typecheck, 203/203 tests in 60 suites, a signed versioned package and synthetic native panel regression in dark/light themes including restart and workspace navigation. Release v1.3.0 and other Wayfinder gates remain open; no production data or installation touched. See [panel acceptance evidence](docs/v1.3-panel-acceptance.md).
+
 ## 2026-12-25 · Proposed v1.3.0 — planning only
 
 All 63 owner interview decisions confirmed; see [decision record](docs/v1.3-interview.md) and [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/16). Installed v1.2.0 remains unchanged. Resolve the open child decision tickets before implementation. Latest owner corrections supersede historical decisions: strict hierarchical Fibonacci spacing; project monogram identity, not thread color; keyboard switches panels while mouse may close both. No code, installation or production library changes.

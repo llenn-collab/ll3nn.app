@@ -20,8 +20,8 @@ import {workspaceStatus} from '../src/ui/workspaceStatus'
 import {defaultUISettings,readUISettings,updateUISettings} from '../src/core/preferences'
 import {validateRendererCommand} from '../src/core/commandBoundary'
 test('mutual exclusion is enforced in stored preferences and existing bindings are preserved',()=>{
- const left=updateUISettings(defaultUISettings,{detailsOpen:true});expect(left).toMatchObject({detailsOpen:true,collapsed:true})
- expect(updateUISettings(left,{collapsed:false})).toMatchObject({detailsOpen:false,collapsed:false})
+ const left=updateUISettings(defaultUISettings,{canvasPanel:'details'});expect(left).toMatchObject({detailsOpen:true,collapsed:true})
+ expect(updateUISettings(left,{canvasPanel:'sidebar'})).toMatchObject({detailsOpen:false,collapsed:false})
  const {details,...old}=defaultShortcuts;expect(readUISettings({shortcuts:{...old,focus:'Mod+Shift+B'} as typeof defaultUISettings.shortcuts}).shortcuts).toMatchObject({details:'',focus:'Mod+Shift+B'})
 })
 test('status semantics distinguish pending work, settled and actual wake time',()=>{const {l,w}=setup();try{

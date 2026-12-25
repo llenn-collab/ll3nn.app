@@ -150,6 +150,20 @@ export function arrangementAxis(items:LayoutRect[]):Axis|'grid'{
  if(banded(items,'y',tolerance).length===1)return 'y'
  return 'grid'
 }
+// Direct hits win. Only a bounded corridor between neighbouring visible units
+// is an insertion zone; distant or off-row empty space remains free placement.
+export function dropTarget<T extends LayoutRect>(items:T[],movingId:string,point:{x:number;y:number}):{target:T;mode:DropMode;axis:Axis}|null{
+ const arrangement=arrangementAxis(items),axis=arrangement==='grid'?'x':arrangement,cross=other(axis),dim=length(axis),cd=length(cross)
+ const peers=items.filter(p=>p.id!==movingId)
+ const direct=peers.filter(p=>dropMode(p,point,axis)!==null).sort((a,b)=>a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+ if(direct)return {target:direct,mode:dropMode(direct,point,axis)!,axis}
+ const aligned=peers.filter(p=>point[cross]>=p[cross]&&point[cross]<=p[cross]+p[cd]).sort(compare(axis))
+ for(let i=1;i<aligned.length;i++){
+  const left=aligned[i-1],right=aligned[i],end=left[axis]+left[dim],gap=right[axis]-end
+  if(gap>0&&gap<=89&&point[axis]>=end&&point[axis]<=right[axis])return {target:right,mode:'before',axis}
+ }
+ return null
+}
 export function planDrop<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:DropMode,gap=13):T[]{
  const axis=arrangementAxis(items)
  if(axis!=='grid')return planReorder(items,movingId,targetId,mode,axis,gap)

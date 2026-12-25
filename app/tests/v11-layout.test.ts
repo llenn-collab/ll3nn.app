@@ -77,7 +77,7 @@ test('Fibonacci spacing defaults enabled and Option bypass is explicitly opt-in'
  expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,optionSpacingBypass:true})).toMatchObject({fibonacciSpacing:false,optionSpacingBypass:true})
 })
 
-import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop} from '../src/core/arrangement'
+import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,dropTarget} from '../src/core/arrangement'
 test('Option measurements use visible world edges for each direction and selection union',()=>{
  const center=unit('a',100,100),top=unit('top',100,7),bottom=unit('bottom',100,193),right=unit('right',213,100),left=unit('left',-13,100)
  expect(measureGaps(center,[top,bottom,right,left]).map(m=>m.distance)).toEqual([13,13,13,13])
@@ -131,4 +131,14 @@ test('content edit keeps measured 13-unit gaps in one undoable transaction and n
   l.edit(a.id,textDocument('grown near lock'),false,l.placement(a.id).revisionId,undefined,measured)
   expect(l.placement(b.id).y).toBe(93);expect(l.placement(c.id).y).toBe(186)
  }finally{l.close()}
+})
+
+
+test('insertion targets the bounded gap between neighbouring units, not empty canvas',()=>{
+ const items=[unit('a',0,0),unit('b',113,0),unit('c',226,0)]
+ expect(dropTarget(items,'c',{x:106,y:40})).toMatchObject({target:{id:'b'},mode:'before',axis:'x'})
+ expect(dropTarget(items,'c',{x:106,y:100})).toBeNull()
+ expect(dropTarget([items[0],unit('b',300,0),unit('c',500,0)],'c',{x:200,y:40})).toBeNull()
+ const column=[unit('a',0,0),unit('b',0,93),unit('c',0,186)]
+ expect(dropTarget(column,'c',{x:40,y:86})).toMatchObject({target:{id:'b'},mode:'before',axis:'y'})
 })

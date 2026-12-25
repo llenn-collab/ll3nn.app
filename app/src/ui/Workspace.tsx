@@ -1,5 +1,5 @@
 import {frame,groupLocked,pathOf,selectionUnit} from '../core/groups'
-import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,arrangementAxis,reflowAround,type LayoutRect,type LayoutChange,type DropMode,type ReflowMeasurement} from '../core/arrangement'
+import {measureGaps,sharedColumn,resizeColumn,dropTarget,planDrop,reflowAround,type LayoutRect,type LayoutChange,type DropMode,type ReflowMeasurement} from '../core/arrangement'
 import {readStructured} from '../core/structured'
 import {ScanIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ArrowUpRightIcon,GroupIcon,GitBranchIcon,LockIcon,LockOpenIcon,Trash2Icon,PlusIcon,ChevronDownIcon} from 'lucide-react'
 import {Menu,MenuTrigger,MenuPopup,MenuItem} from './t3/menu'
@@ -210,10 +210,9 @@ export function Workspace(props:Props){
    const units=[...buckets].map(([id,ps])=>({id,...bounds(ps.map(rect)),locked:ps.some(protectedItem)}))
    const moving=units.find(p=>buckets.get(p.id)!.some(q=>g.ids.includes(q.id)))
    if(!moving)return null
-   const target=units.filter(p=>p.id!==moving.id&&point.x>=p.x&&point.x<=p.x+p.width&&point.y>=p.y&&point.y<=p.y+p.height).sort((a,b)=>a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
-   if(!target)return null
-   const axis=arrangementAxis(units),direction=axis==='grid'?'x':axis,mode=dropMode(target,point,direction)
-   if(!mode)return null
+   const hit=dropTarget(units,moving.id,point)
+   if(!hit)return null
+   const {target,mode,axis:direction}=hit
    try{
     const plan=planDrop(units,moving.id,target.id,mode),positions=new Map<string,Partial<Geometry>>()
     for(const p of plan){const old=units.find(q=>q.id===p.id)!;for(const q of buckets.get(p.id)!)positions.set(q.id,{x:q.x+p.x-old.x,y:q.y+p.y-old.y,width:q.width})}

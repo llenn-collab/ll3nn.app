@@ -39,3 +39,7 @@ T3 source kit 02-nightly-sidebar/original-source/components/SidebarStageBackdrop
 
 ## v1.2 feedback source pin
 Upstream revision 5c1c0bc5c98a3e5cfb22036c931c4ca5ef316e17, read directly from GitHub: apps/web/src/components/sidebar/SidebarThreadRow.tsx (three-line layout/status slot and state vocabulary), apps/web/src/components/panels/PanelLayoutControls.tsx (SquareMenu control), and upstream IssuesPage/IssueRow (list-first search, menus, rows, metadata). Local adapters: Shell, SidebarThreadRow, workspaceStatus, AgentPanel and theme.css. See ../../docs/v1.2-feedback-acceptance.md for domain mappings. No upstream service or fabricated runtime data is used.
+
+## v1.3 Wayfinder source catalogue (#23)
+
+The new [pinned catalogue](t3-catalogue-v13.md) records source file hashes, fixture metadata and pure resolver evidence at 5c1c0bc5c98a3e5cfb22036c931c4ca5ef316e17. Developer Mode exposes the metadata inspector; no unsupported T3 action is live. Native and rendered comparisons remain separate #25/#27 acceptance gates.

@@ -230,3 +230,7 @@ Verification
 ## 2026-12-25 — v1.2 feedback release
 
 Typecheck and 191/191 tests across 58 suites passed. Native dark/light 1118×702 feedback fixture: sidebar toggle x=78, 28px target; Add right edge aligned exactly at x=1097; Requests list width 814px expanded / 1070px collapsed. Native v1.1 release regression passed (29 accepted, geometry preserved, table and context formatting, developer draft). Updated historical smoke selectors to actual v1.1 context/keyboard controls; packaged and installed smoke passed. ASAR checked for absence of private data, reference and worktree roots. Fixture screenshots: app/out/v12-feedback-evidence. Installed canonical bundle signature verified; prior version retained. Independent whole-app pixel parity remains open.
+
+### v1.3 Wayfinder #23 — pinned T3 catalogue and verification infrastructure
+
+Introduced the synthetic fixture manifest, Developer Mode read-only inspector and native matched-capture metadata/file verifier described in [t3-catalogue-v13.md](t3-catalogue-v13.md). No production library, private screenshot or T3 service access. #25/#27 own actual native and rendered acceptance.

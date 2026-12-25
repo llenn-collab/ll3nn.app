@@ -92,3 +92,38 @@ The v0.5.0 baseline was restored from ecaa3d9 (tree identical to 0e31000). v0.5.
 ## v1.1 · development checkpoint, not installed
 
 Requests/Reviews unified in an isolated source worktree, with per-batch draft retention, ordinary capture partial approval, pending batch progression and rejected-addition redaction. Typecheck and 122 tests/46 files passed. See [checkpoint and open acceptance gates](v1.1-requests-checkpoint.md). Installed version remains v1.0.0, schema 7 unchanged.
+## Design review · 25 December 2026
+
+The [v1.1 interview](v1.1-interview.md) records owner-reported issues with the installed experience. Previous checks do not establish usability or T3 parity. No runtime changes.
+
+Q227–230 set the v1.1 target. The installed app still uses separate Requests and Reviews dialogs and per-item decisions for captures.
+
+Q231–234 define the intended unified review flow. Current direct multi-item capture uses diagonal offsets while accepted agent additions use proposed positions. See the [placement investigation](v1.1-interview.md#round-4--owner-decisions).
+
+The owner reports excessive scale at 100%. [Shell styles](../app/src/ui/theme.css#L1) and [canvas camera scaling](../app/src/ui/Workspace.tsx#L234) need separate measurement. The perceived ratio is unverified.
+
+[Thread Details inventory](v1.1-interview.md#thread-details--full-owner-list-from-the-board) compares the requested actions with the existing panel. Rejected entries currently remain in saved requests, contrary to the Q241 target.
+
+Q246 requires persistent Groups. The current single group ID per placement cannot preserve inner groups when regrouping. Nested behaviour is proposed in Q247.
+
+Tidy Selection is reported to have no visible effect. The current implementation positions individual placements with a fixed row step. The cause of the reported no-op is unverified. See [Round 7](v1.1-interview.md#round-7--group-behaviour--owner-decisions).
+
+Q251–254 define the intended Tidy and Group behaviours. The current fixed grid does not infer rows or columns. [Round 8](v1.1-interview.md#round-8--owner-decisions) includes proposed verification cases.
+
+The owner reports repeated dragging and manual Section enlargement before membership takes effect. The current drag target follows selection centre. Causation remains unverified.
+
+Q266 delegates command ordering. The existing [command list](../app/src/ui/Shell.tsx#L215) interleaves creation, Settings, history and transfer actions. The [v1.1 order](interface-map.md#command-order) remains a design decision pending implementation.
+
+Q274 source review found no matching T3 appearanceContrast or glassOpacity hooks in app/src. [Upstream findings](interface-map.md#contrast-and-glass-opacity) are reference evidence only. Visual parity is unverified.
+
+Q280 calls for workspace justification in tables. Existing paragraph styles apply at 320px container width when enabled. Cells currently use left alignment. Q283 visual review is deferred.
+
+Q285 supersedes the current empty-selection fallback in Workspace. Section creation requires selected material. See [Round 13](v1.1-interview.md#round-13--owner-decisions).
+
+The [upgrade board coverage](v1.1-interview.md#upgrade-board-coverage) tracks interview decisions separately from verification. The current Requests form still offers feedback, superseded by Q296.
+
+Q298 distinguishes swapping from insertion. [Round 16](v1.1-interview.md#round-16--owner-decisions--interview-closed-at-q307) records the approved gestures. No implementation is implied.
+
+## Planning handoff · 25 December 2026
+
+The [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) tracks planning after Q307. All eight prerequisite tickets start open. Q283 remains a parity investigation after functional decisions. Installation, schema and runtime evidence are unchanged.

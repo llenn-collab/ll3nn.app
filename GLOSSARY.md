@@ -4,6 +4,15 @@ A private, hand-built map of the owner’s thinking across domains, used to deve
 
 ## Language
 
+**Fibonacci spacing**
+A spacing rule that limits gaps between elements to values in the Fibonacci sequence, such as 1, 2, 3, 5, 8, 13 and 21.
+
+**Request**
+A proposal awaiting or recording a decision at a destination. A capture batch can be reviewed item by item. A workspace Push is decided as a whole at each destination.
+
+**Capture batch**
+The items sent together in one **capture**. Two separate sends to the same destination are two batches, even if their contents look alike.
+
 **Entity**
 Something the owner treats as having its own identity across appearances. It may hold as little as a single definition or have a **canvas** of its own.
 
@@ -85,11 +94,14 @@ The owner's description of when something happened, at the precision they know. 
 **Property** (working term)
 A reusable way to give an **entity** information whose meaning the system recognises. A date can describe when a photograph was taken or received.
 
+**Group**
+A persistent set of elements that can be selected and moved as one until explicitly ungrouped. A group can contain other groups. Clearing a selection leaves the group intact.
+
 **Section**
-A group of elements on a **canvas** that can itself be the target of a **connection**.
+An area created around selected material on a **canvas**. A section can itself be the target of a **connection** and disappears when its last member leaves.
 
 **Locked section**
-A **section** whose contents keep their positions relative to each other when the layout changes. The group can move as a whole.
+A **section** whose contents keep their positions relative to each other when the layout changes. The section can move as a whole.
 
 **Relationship**
 A **connection** with a defined meaning, such as ownership or inspiration. The owner can give it a reverse reading, such as “owns” and “owned by”.

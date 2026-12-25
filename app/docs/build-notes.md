@@ -175,3 +175,36 @@ Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run type
 ## 2026-12-25 · visible bounds checkpoint
 
 See [native geometry evidence](../../docs/v1.1-visible-bounds.md): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.
+## 25 December 2026 · v1.1 interview opened
+
+Recorded the [upgrade board and Requests review](../../docs/v1.1-interview.md). Documentation only. No build, migration or fixture run.
+
+Recorded Q226–230 and checked the existing Reviews navigation and Requests handoff in source. Documentation only.
+
+Recorded Q231–234 and traced direct capture and accepted agent additions in source. No runtime changes or fixture runs.
+
+Recorded Q235–238 and the full-app parity requirement. Reviewed local scale and rejection paths and upstream T3 styles. No visual measurement or runtime change.
+
+Recorded Q239–242 and compared the full Thread Details list with the current panel and upstream T3 controls. Documentation only.
+
+Recorded Q243–246 and checked group membership writes, Ungroup and immediate Pull origin in source. Documentation only.
+
+Recorded Q247–250 and traced Tidy from Material Actions through Shell to the layout routine. Source inspection only. No runtime fix or fixture run.
+
+Recorded Q251–254 and added proposed Tidy verification cases. No runtime changes or fixture runs.
+
+Recorded Q255–262 and inspected Section targeting and resize scope. Documentation only. No fixture run.
+
+Recorded Q263–269 and mapped the delegated palette order against the current commands. Documentation only. No runtime or fixture changes.
+
+Recorded Q270–276 and reviewed upstream T3 Contrast and Glass opacity dependencies. Interview and documentation only. No implementation or runtime tests.
+
+Recorded Q277–283 and checked workspace and table text alignment rules. Interview only. No implementation or runtime tests.
+
+Recorded Q284–290 and checked prior Section and connection decisions against the creation path. Documentation only.
+
+Recorded Q291–297 and mapped all 11 board notes and the Thread Details proposal to interview decisions. Documentation only.
+
+Recorded Q298–303 and separated the proposed drop gestures from confirmed right-click behaviour. Documentation only.
+
+Closed the interview at Q307 and published the [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) and interview record in private GitHub Issues. Planning only. No implementation, packaging, migration or runtime tests.

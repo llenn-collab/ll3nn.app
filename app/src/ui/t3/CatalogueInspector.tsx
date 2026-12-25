@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {catalogue,catalogueMatches} from './catalogue'
+import {sourceMenu,SourceMenuSpecimen} from './ThreadActionMenu'
 // Metadata only, no commands, links, callbacks, product data or upstream runtime.
 export function CatalogueInspector(){
  const [family,setFamily]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState('')
@@ -15,6 +16,7 @@ export function CatalogueInspector(){
    <h4>{fixture.trigger}</h4><p>{fixture.verification==='pinned-resolver'?'Executed upstream pure resolver':'Source-directed visual/interaction recipe'} · {fixture.mode} · mapping: {fixture.mapping}</p>
    <details><summary>Source and hashes</summary>{fixture.sources.map(s=><p key={s.path+':'+s.first+':'+s.last}>{s.path}:{s.first}–{s.last}<br/>{catalogue.sources.find(file=>file.path===s.path)?.sha256}</p>)}</details>
    <details open><summary>Synthetic input</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',userSelect:'text'}}>{JSON.stringify(fixture.input,null,2)}</pre></details>
+   {fixture.family==='menu'&&sourceMenu(fixture).length>0&&<SourceMenuSpecimen items={sourceMenu(fixture)}/>}
    <details><summary>Expected result or capture instruction</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',userSelect:'text'}}>{JSON.stringify(fixture.expected,null,2)}</pre></details>
   </>}
  </section>

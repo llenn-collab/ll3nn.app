@@ -167,3 +167,7 @@ Original T3 ThreadDetailsBlocks.tsx uses showHeading=false; removed ll3nn-only t
 The installed source line was v0.5.4 (7faa7f6). Discarded the main-based prototype for release purposes. Compared individual files from pingdotgg/t3code at 4b537877100a96c40f85176ce66e8be59a4631dd without cloning. The engineering checkpoints are 2f605ca (settings), 46bf0f5 (sidebar), 306a3a0 (formatting) and 1a17402 (window controls and packaged interaction coverage).
 
 The fixture launcher ran phase0-verify with schema 7, subprocess isolation and exact row restoration. The local installer passed typecheck, all 116 tests including migration rollback, versioned packaging, ad hoc signing and smoke-canvas. The smoke waits for asynchronous backup status and dismisses the project menu before typing. Verified the canonical bundle display name ll3nn v1.0.0, version 1.0.0, identifier local.ll3nn.memory and strict deep signature. No generated app remained in the package directory. No working library access or personal sync. This evidence covers targeted interactions, with full visual parity still unverified.
+
+## 2026-12-25 · v1.1 Requests development checkpoint
+
+Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See [Requests decision matrix and evidence](../../docs/v1.1-requests-checkpoint.md). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.

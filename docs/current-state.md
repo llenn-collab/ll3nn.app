@@ -88,3 +88,7 @@ The v0.5.0 baseline was restored from ecaa3d9 (tree identical to 0e31000). v0.5.
 - The [earlier interview sketch](experience.md) is preserved as history, not current requirements. The original supplied source and archive preserve earlier wording.
 - Exact upstream T3 specimens and source are not rewritten to fit ll3nn. They govern design review.
 - Update this document and [handoff](../HANDOFF.md) when implementation status changes, and record evidence in the execution ledger. Keep owner-approved decisions distinct from implementation choices and untested assumptions.
+
+## v1.1 · development checkpoint, not installed
+
+Requests/Reviews unified in an isolated source worktree, with per-batch draft retention, ordinary capture partial approval, pending batch progression and rejected-addition redaction. Typecheck and 122 tests/46 files passed. See [checkpoint and open acceptance gates](v1.1-requests-checkpoint.md). Installed version remains v1.0.0, schema 7 unchanged.

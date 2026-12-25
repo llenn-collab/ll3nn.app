@@ -15,6 +15,12 @@ type Staged=AgentChange&{status:Status;materialBase?:string;resultId?:string;ori
 export type Submission={type:'submit'|'validate';requestId:string;title:string;summary?:string;workspaceId:string|null;newWorkspace?:{kind:WorkspaceKind;name:string};changes:AgentChange[]}
 export type AgentRequest={id:string;agentId:string;agentName:string;requestId:string;version:number;title:string;summary:string;workspaceId:string|null;newWorkspace?:{kind:WorkspaceKind;name:string};changes:Staged[];feedback:string;status:'pending'|'resolved';createdAt:number;updatedAt:number}
 export type AgentCommand={type:'list'|'capabilities'|'schema'}|{type:'element'|'neighbors';id:string}|{type:'media';hash:string}|{type:'export';workspaceIds:string[];placementIds?:string[]}|{type:'layout';workspaceId:string;source:string;offset:{x:number;y:number};layout?:LayoutMode}|{type:'read';workspaceId:string}|{type:'search';query:string}|{type:'status';id:string}|{type:'requests'}|Submission|{type:'revise';id:string;version:number;changes:AgentChange[]}
+// Keep only the decision identity needed for dependency and idempotency checks.
+function withoutRejectedCapturePayload(r:AgentRequest):AgentRequest{
+ return {...r,changes:r.changes.map(c=>c.status==='rejected'&&c.operation==='add'
+  ?{id:c.id,operation:c.operation,dependencies:c.dependencies,status:c.status}:c)}
+}
+const readRequest=(body:string)=>withoutRejectedCapturePayload(JSON.parse(body) as AgentRequest)
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const validId=(v:unknown):v is string=>typeof v==='string'&&/^[\w.:-]{1,200}$/.test(v)
 const validString=(v:unknown,max=300):v is string=>typeof v==='string'&&v.length<=max
@@ -36,8 +42,8 @@ export class AgentService{
  private auth(token:string){if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw new Error('Invalid capability');const g=this.l.db.prepare('SELECT * FROM agent_grants WHERE tokenHash=?').get(digest(token)) as GrantRow|undefined;if(!g||g.revoked)throw new Error('Permission denied');return grantView(g)}
  private scope(g:Grant,id:string){if(!g.workspaceIds.includes(id))throw new Error('Workspace outside permission scope');return this.l.workspace(id)}
  pendingCount(){return (this.l.db.prepare("SELECT count(*) n FROM agent_requests WHERE json_extract(body,'$.status')='pending'").get() as {n:number}).n}
- requests(){return (this.l.db.prepare('SELECT body FROM agent_requests ORDER BY updatedAt DESC,id').all() as {body:string}[]).map(r=>JSON.parse(r.body) as AgentRequest)}
- request(id:string){const row=this.l.db.prepare('SELECT body FROM agent_requests WHERE id=?').get(id) as {body:string}|undefined;if(!row)throw new Error('Request not found');return JSON.parse(row.body) as AgentRequest}
+ requests(){return (this.l.db.prepare('SELECT body FROM agent_requests ORDER BY updatedAt DESC,id').all() as {body:string}[]).map(r=>readRequest(r.body))}
+ request(id:string){const row=this.l.db.prepare('SELECT body FROM agent_requests WHERE id=?').get(id) as {body:string}|undefined;if(!row)throw new Error('Request not found');return readRequest(row.body)}
  private own(g:Grant,id:string){const r=this.request(id);if(r.agentId!==g.id)throw new Error('Request outside permission scope');return r}
  private change(g:Grant,workspaceId:string|null,c:AgentChange,ids:Set<string>):Staged{
   if(!c||!validId(c.id)||!Array.isArray(c.dependencies)||c.dependencies.some(id=>!ids.has(id)||id===c.id)||new Set(c.dependencies).size!==c.dependencies.length)throw new Error('Invalid change ID or dependency')
@@ -69,7 +75,7 @@ export class AgentService{
   const visit=(id:string)=>{if(visiting.has(id))throw new Error('Dependency cycle');if(visited.has(id))return;visiting.add(id);for(const d of graph.get(id)??[])visit(d);visiting.delete(id);visited.add(id)};for(const id of ids)visit(id)
   return changes
  }
- private save(r:AgentRequest){this.l.db.prepare('UPDATE agent_requests SET version=?,body=?,updatedAt=? WHERE id=?').run(r.version,JSON.stringify(r),r.updatedAt,r.id);return r}
+ private save(r:AgentRequest){r=withoutRejectedCapturePayload(r);this.l.db.prepare('UPDATE agent_requests SET version=?,body=?,updatedAt=? WHERE id=?').run(r.version,JSON.stringify(r),r.updatedAt,r.id);return r}
  dispatch(token:string,c:AgentCommand):unknown{
   const g=this.auth(token);if(!c||typeof c.type!=='string')throw new Error('Invalid agent command')
   switch(c.type){
@@ -109,7 +115,7 @@ export class AgentService{
    case 'validate':return {valid:true,changes:this.stage(g,c).length}
    case 'submit':return this.l.db.transaction(()=>{
      const fingerprint=digest(c),existing=this.l.db.prepare('SELECT body,digest FROM agent_requests WHERE agentId=? AND requestId=?').get(g.id,c.requestId) as {body:string;digest:string}|undefined
-     if(existing){if(existing.digest!==fingerprint)throw new Error('Request ID reused with different content');return JSON.parse(existing.body)}
+     if(existing){if(existing.digest!==fingerprint)throw new Error('Request ID reused with different content');return readRequest(existing.body)}
      const changes=this.stage(g,c),now=Date.now(),r:AgentRequest={id:randomUUID(),agentId:g.id,agentName:g.name,requestId:c.requestId,version:1,title:c.title,summary:c.summary??'',workspaceId:c.workspaceId,newWorkspace:c.newWorkspace,changes,feedback:'',status:'pending',createdAt:now,updatedAt:now}
      this.l.db.prepare('INSERT INTO agent_requests VALUES(?,?,?,?,?,?,?,?)').run(r.id,g.id,g.name,c.requestId,fingerprint,r.version,JSON.stringify(r),now);return r
    })()

@@ -7,3 +7,7 @@ Read KNOWLEDGE.md, [current status](docs/current-state.md), [product decisions](
 Checkpoints and verification are in [build notes](app/docs/build-notes.md). Keep one canonical installation and a versioned display name. Quit ll3nn before packaging because Forge replaces its output directory. Run the installer from app/ for local replacement. No publishing or personal sync was performed. Prior release reports are historical. Remaining checks include physical clipboard shortcuts, broader GUI and performance coverage and independent review.
 
 Density revision installed (still 0.5.4): see docs/current-state.md and app/out/v054-density. Hidden rollback installed-ll3nn-v0.5.4-before-density.backup.
+
+## 2026-12-25 · v1.1 work in progress
+
+The isolated `upgrade/v1.1` worktree starts from main 8c70d58. See [Requests checkpoint](docs/v1.1-requests-checkpoint.md) for the partial implementation and executable evidence for Wayfinder #11. Typecheck and 122 tests passed. The canonical installation is still v1.0.0; this checkpoint is not a completed upgrade. Keep all unverified Wayfinder issues open. Production data and the original dirty checkout were preserved.

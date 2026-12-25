@@ -5,7 +5,8 @@ import {Button} from './t3/button'
 import {Input} from './t3/input'
 import {Switch} from './t3/switch'
 import {SettingSelect} from './t3/SettingSelect'
-import {useEffect,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {ReviewDialog,type PushReviewDraft} from './Review'
 import type {Level,AgentRequest} from '../core/agents'
 import {documentText,textDocument} from '../core/types'
 import {Icon} from './Icon'
@@ -40,21 +41,84 @@ function RequestPreview({request,view}:{request:AgentRequest;view:WorkspaceView|
 }
 const loadPushes=(ws:Workspace[])=>Array.from(new Map(ws.flatMap(w=>{try{return api().execute({type:'proposals',workspaceId:w.id,direction:'all'})}catch{return []}}).map(p=>[p.id,p])).values())
 const materialSummary=(c:NonNullable<AgentRequest['changes'][number]['command']>)=>JSON.stringify(c,(k,v)=>k==='bytes'?'[offline asset bytes]':v,2)
-export function AgentRequests({onClose,onResolved,onExisting,canResolve}:{canResolve:()=>boolean;onClose:()=>void;onResolved:()=>void;onExisting:(workspaceId:string,proposalId:string)=>void}){
- const [requests,setRequests]=useState(()=>api().execute({type:'agentRequests'})),[id,setId]=useState(''),[filter,setFilter]=useState(''),[workspace,setWorkspace]=useState(''),[decisions,setDecisions]=useState<Record<string,'accept'|'reject'|'pending'>>({}),[feedback,setFeedback]=useState(''),[edits,setEdits]=useState<Record<string,string>>({}),[rebased,setRebased]=useState<Record<string,string>>({}),[error,setError]=useState(''),[create,setCreate]=useState(false)
- const ws=api().execute({type:'list'}),[pushes,setPushes]=useState<Proposal[]>(()=>loadPushes(ws))
- const r=requests.find(x=>x.id===id),visible=requests.filter(r=>(!filter||filter==='agent'||filter==='agent:'+r.agentName)&&(!workspace||r.workspaceId===workspace))
- let currentView:WorkspaceView|null=null;try{if(r?.workspaceId)currentView=api().execute({type:'read',id:r.workspaceId})}catch{}
- const name=(id:string)=>ws.find(w=>w.id===id)?.name??'Unavailable workspace'
- const choose=(r:AgentRequest)=>{setId(r.id);setDecisions({});setFeedback(r.feedback);setEdits({});setRebased({});setCreate(false);setError('')}
- const submit=()=>{if(!r)return;try{if(!canResolve())throw new Error('Save or retry unsaved edits before resolving requests');const result=api().execute({type:'agentResolve',id:r.id,version:r.version,accept:Object.keys(decisions).filter(k=>decisions[k]==='accept'),reject:Object.keys(decisions).filter(k=>decisions[k]==='reject'),feedback,create,edits:Object.fromEntries(Object.entries(edits).map(([id,t])=>[id,textDocument(t)])),rebased});setRequests(api().execute({type:'agentRequests'}));choose(result);onResolved()}catch(e){setError(String(e))}}
- const filteredPushes=pushes.filter(p=>(!filter||filter==='push'||filter==='push:'+p.fromWorkspaceId)&&(!workspace||p.toWorkspaceId===workspace))
- return <div className="overlay"><section className="small-dialog" style={{width:900,maxWidth:'94vw'}} role="dialog" aria-modal="true" aria-label="Requests"><header className="modal-header"><strong>Requests</strong><button className="icon-button" aria-label="Close requests" onClick={onClose}><Icon name="x"/></button></header><div className="dialog-content" style={{maxHeight:'74vh',overflow:'auto'}}><button onClick={()=>{setRequests(api().execute({type:'agentRequests'}));setPushes(loadPushes(ws));setId('');setError('')}}>Refresh requests</button><label>Source<select value={filter} onChange={e=>{setFilter(e.target.value);setId('')}}><option value="">All sources</option><option value="push">Workspace Push</option><option value="agent">All agents</option>{[...new Set(requests.map(r=>r.agentName))].map(n=><option value={'agent:'+n} key={n}>{n}</option>)}{[...new Set(pushes.map(p=>p.fromWorkspaceId))].map(id=><option value={'push:'+id} key={id}>{name(id)} (Push)</option>)}</select></label><label>Workspace<select value={workspace} onChange={e=>{setWorkspace(e.target.value);setId('')}}><option value="">All destinations</option>{ws.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>{filteredPushes.map(p=><button key={p.id} onClick={()=>onExisting(p.toWorkspaceId,p.id)}>{name(p.fromWorkspaceId)} → {name(p.toWorkspaceId)} · {p.changes.length} changes · {p.status}</button>)}{visible.map(x=><button key={x.id} aria-pressed={id===x.id} onClick={()=>choose(x)}>{x.title} · {x.agentName} · {x.changes.filter(c=>c.status==='pending').length} pending</button>)}{!visible.length&&!filteredPushes.length&&<p>No requests.</p>}
- {r&&<><h3>{r.title}</h3><p>{r.summary}</p><p>{ws.find(w=>w.id===r.workspaceId)?.name??r.newWorkspace?.name??'Unavailable destination'} · version {r.version}</p>{r.workspaceId===null&&<label><input type="checkbox" checked={create} onChange={e=>setCreate(e.target.checked)}/>Approve proposed new workspace</label>}
- <RequestPreview request={r} view={currentView}/>
- {r.changes.map(c=>{const current=c.placementId?currentView?.placements.find(p=>p.id===c.placementId):undefined,stale=!!current&&c.baseRevisionId!==current.revisionId;return <article className="preview-card" key={c.id} style={{borderLeft:'3px solid '+(c.operation==='add'?'#2f9e62':c.operation==='trash'?'#d04d4d':'#bd8d34')}}><strong>{c.command?.type??c.operation} · {c.id} · {c.status}</strong>{c.dependencies.length>0&&<p>Requires {c.dependencies.join(', ')}</p>}{c.command&&<details><summary>Proposed material operation</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{materialSummary(c.command)}</pre></details>}
- {(c.original||c.content)&&<div className="review-comparison">{c.original&&<div className="review-card"><small>Original</small><DocumentView content={c.original} workspaces={ws} onPreview={()=>{}}/></div>}{c.original&&<div className="review-card current"><small>Current</small>{current?<DocumentView content={current.content} workspaces={ws} onPreview={()=>{}}/>:<p>Unavailable</p>}</div>}{c.content&&<div className="review-card submitted"><small>Proposed</small><DocumentView content={c.content} workspaces={ws} onPreview={()=>{}}/></div>}</div>}
- {current&&c.content&&<WordDiff before={documentText(current.content)} after={documentText(c.content)}/>}
- {c.geometry&&<p>Position: {c.geometry.x}, {c.geometry.y} · width {c.geometry.width}</p>}{c.originalGeometry&&<p>Original position: {c.originalGeometry.x}, {c.originalGeometry.y}</p>}
- {c.status==='pending'&&<>{stale&&<div role="alert" className="warning">The destination changed. {c.operation==='edit'?<label><input type="checkbox" checked={rebased[c.id]===current!.revisionId} onChange={e=>setRebased(v=>({...v,[c.id]:e.target.checked?current!.revisionId:''}))}/>I reviewed this exact current revision.</label>:'Request a revised proposal before accepting.'}</div>}<label>Decision for {c.id}<select value={decisions[c.id]??'pending'} onChange={e=>setDecisions(d=>({...d,[c.id]:e.target.value as 'accept'|'reject'|'pending'}))}><option value="pending">Leave pending</option><option value="accept" disabled={stale&&(c.operation!=='edit'||rebased[c.id]!==current?.revisionId)}>Accept</option><option value="reject">Reject / keep current</option></select></label>{c.content&&<label>Optional owner wording<textarea value={edits[c.id]??documentText(c.content)} onChange={e=>setEdits(v=>({...v,[c.id]:e.target.value}))}/></label>}</>}</article>})}<label>Feedback<textarea value={feedback} onChange={e=>setFeedback(e.target.value)}/></label><button className="primary-button" disabled={r.status==='resolved'} onClick={submit}>Apply decisions / return feedback</button></>}{error&&<p role="alert">{error}</p>}</div><footer className="dialog-footer"><button onClick={onClose}>Close</button></footer></section></div>
+type Decision='accept'|'reject'|'pending'
+type Draft={version:number;decisions:Record<string,Decision>;edits:Record<string,string>;rebased:Record<string,string>;create:boolean}
+type Tab='incoming'|'outgoing'|'history'
+const pendingChanges=(r:AgentRequest)=>r.changes.filter(c=>c.status==='pending')
+const ordinary=(r:AgentRequest)=>r.workspaceId!==null&&pendingChanges(r).length>0&&pendingChanges(r).every(c=>c.operation==='add'&&!c.dependencies.length)
+const initialDraft=(r:AgentRequest):Draft=>({version:r.version,decisions:ordinary(r)?Object.fromEntries(pendingChanges(r).map(c=>[c.id,'accept' as const])):{},edits:{},rebased:{},create:false})
+const ordered=(rs:AgentRequest[])=>[...rs].sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id))
+const snapshot=()=>{const ws=api().execute({type:'list'});return {ws,requests:ordered(api().execute({type:'agentRequests'})),pushes:loadPushes(ws)}}
+type Row={key:string;time:number;request?:AgentRequest;proposal?:Proposal}
+function rows(data:ReturnType<typeof snapshot>,tab:Tab,scope?:string):Row[]{
+ const agents=tab==='outgoing'?[]:data.requests.filter(r=>(!scope||r.workspaceId===scope)&&(tab==='history'?r.status==='resolved':r.status==='pending')).map(r=>({key:'agent:'+r.id,time:r.createdAt,request:r}))
+ const pushes=data.pushes.filter(p=>(!scope||(tab==='outgoing'?p.fromWorkspaceId===scope:tab==='history'?p.fromWorkspaceId===scope||p.toWorkspaceId===scope:p.toWorkspaceId===scope))&&(tab==='history'?p.status!=='pending':p.status==='pending')).map(p=>({key:'push:'+p.id,time:p.createdAt,proposal:p}))
+ return [...agents,...pushes].sort((a,b)=>b.time-a.time||a.key.localeCompare(b.key))
+}
+export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,initialProposalId}:{canResolve:()=>boolean;onClose:()=>void;onResolved:()=>void;onExisting?:(workspaceId:string,proposalId:string)=>void;onJump?:(workspaceId:string,ids:string[])=>void;workspaceId?:string;initialProposalId?:string}){
+ const [data,setData]=useState(snapshot)
+ const [tab,setTab]=useState<Tab>(()=>initialProposalId&&data.pushes.some(p=>p.id===initialProposalId&&p.status!=='pending')?'history':'incoming')
+ const [key,setKey]=useState(()=>initialProposalId?'push:'+initialProposalId:rows(data,tab,workspaceId)[0]?.key??'')
+ const [drafts,setDrafts]=useState<Record<string,Draft>>({})
+ const [error,setError]=useState('')
+ const [jump,setJump]=useState<{workspaceId:string;ids:string[]}|null>(null)
+ const pushDrafts=useRef(new Map<string,PushReviewDraft>())
+ const skipped=useRef(new Set<string>()),scrolls=useRef(new Map<string,number>()),detail=useRef<HTMLDivElement>(null)
+ const visible=rows(data,tab,workspaceId),active=visible.find(row=>row.key===key)
+ const r=active?.request,p=active?.proposal
+ const draft=r?(drafts[r.id]??initialDraft(r)):null
+ const stale=!!r&&!!draft&&r.version!==draft.version
+ const update=(patch:Partial<Draft>)=>{if(r&&draft)setDrafts(old=>({...old,[r.id]:{...draft,...patch}}))}
+ const choose=(row:Row|undefined)=>{setKey(row?.key??'');setError('');if(row?.request)setDrafts(old=>old[row.request!.id]?old:{...old,[row.request!.id]:initialDraft(row.request!)})}
+ useEffect(()=>{const timer=setInterval(()=>{try{setData(snapshot())}catch(e){setError(String(e))}},2500);return()=>clearInterval(timer)},[])
+ useEffect(()=>{if(r)setDrafts(old=>old[r.id]?old:{...old,[r.id]:initialDraft(r)})},[r?.id])
+ useLayoutEffect(()=>{if(detail.current)detail.current.scrollTop=scrolls.current.get(key)??0},[key,tab])
+ const changeTab=(next:Tab)=>{setTab(next);choose(rows(data,next,workspaceId)[0])}
+ const advance=(updated:ReturnType<typeof snapshot>,completed:string)=>{skipped.current.add(completed);choose(rows(updated,'incoming',workspaceId).find(row=>!skipped.current.has(row.key)))}
+ const name=(id:string)=>data.ws.find(w=>w.id===id)?.name??'Unavailable workspace'
+ let currentView:WorkspaceView|null=null
+ try{if(r?.workspaceId)currentView=api().execute({type:'read',id:r.workspaceId})}catch{}
+ const selected=r&&draft?pendingChanges(r).filter(c=>draft.decisions[c.id]==='accept').map(c=>c.id):[]
+ const submit=(mode:'apply'|'reject-selected')=>{
+  if(!r||!draft||stale)return
+  try{
+   if(!canResolve())throw new Error('Save or retry unsaved edits before resolving requests')
+   const accept=mode==='apply'?selected:[],reject=mode==='reject-selected'?selected:pendingChanges(r).filter(c=>draft.decisions[c.id]==='reject').map(c=>c.id)
+   const result=api().execute({type:'agentResolve',id:r.id,version:draft.version,accept,reject,feedback:'',create:draft.create,edits:Object.fromEntries(Object.entries(draft.edits).filter(([id])=>accept.includes(id)).map(([id,t])=>[id,textDocument(t)])),rebased:draft.rebased})
+   const ids=result.changes.filter(c=>accept.includes(c.id)&&c.status==='accepted'&&c.resultId).map(c=>c.resultId!)
+   if(result.workspaceId&&ids.length)setJump({workspaceId:result.workspaceId,ids})
+   setDrafts(old=>({...old,[r.id]:initialDraft(result)}))
+   const updated=snapshot();setData(updated);onResolved();advance(updated,'agent:'+r.id)
+  }catch(e){setError(String(e))}
+ }
+ return <section className="requests-view" aria-label="Requests">
+  <header className="modal-header"><strong>Requests</strong><Button variant="ghost" onClick={onClose}>Return to canvas</Button></header>
+  <div className="reuse-body">
+   <nav className="reuse-nav review-nav" aria-label="Request batches">
+    <div className="requests-tabs">{(['incoming','outgoing','history'] as const).map(t=><Button key={t} variant={tab===t?'secondary':'ghost'} size="sm" aria-pressed={tab===t} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}{t==='incoming'?' ('+rows(data,t,workspaceId).filter(row=>!row.proposal?.paused).length+')':''}</Button>)}</div>
+    {visible.map(row=>{const a=row.request,b=row.proposal,title=a?a.title:name(b!.fromWorkspaceId)+' → '+name(b!.toWorkspaceId),count=a?(a.status==='pending'?pendingChanges(a).length+' pending':a.changes.filter(c=>c.status==='accepted').length+' accepted · '+a.changes.filter(c=>c.status==='rejected').length+' rejected'):b!.changes.length+' changes · '+(b!.paused?'paused':b!.status);return <button key={row.key} className={'review-request'+(key===row.key?' active':'')} aria-pressed={key===row.key} onClick={()=>choose(row)}><span>{title}</span><small>{a?(a.workspaceId?name(a.workspaceId):a.newWorkspace?.name??'New workspace')+' · '+a.agentName:'Workspace Push'}</small><small>{count}</small><small>{new Date(row.time).toLocaleString()}</small>{a&&pendingChanges(a)[0]?.content&&<small className="truncate max-w-full">{documentText(pendingChanges(a)[0].content!).slice(0,80)}</small>}</button>})}
+    {!visible.length&&<p className="muted">No {tab} requests.</p>}
+   </nav>
+   <div ref={detail} onScroll={e=>scrolls.current.set(key,e.currentTarget.scrollTop)} className="reuse-main review-main requests-detail">
+    {p?<ReviewDialog key={tab+':'+p.id} embedded canResolve={canResolve} initialDraft={pushDrafts.current.get(tab+':'+p.id)} onDraftChange={draft=>pushDrafts.current.set(tab+':'+p.id,draft)} initialDirection={tab==='outgoing'?'outgoing':'incoming'} workspaceId={tab==='outgoing'?p.fromWorkspaceId:p.toWorkspaceId} initialProposalId={p.id} workspaces={data.ws} onClose={onClose} onResolved={()=>{const updated=snapshot();setData(updated);onResolved();if(tab==='incoming'&&!updated.pushes.some(x=>x.id===p.id&&x.status==='pending'))advance(updated,'push:'+p.id)}} onError={setError}/>:r&&draft?<><div className="review-heading"><div><h2>{r.title}</h2><small>{r.workspaceId?name(r.workspaceId):r.newWorkspace?.name??'Unavailable destination'} · {r.agentName} · version {r.version}</small></div></div><p>{r.summary}</p>
+    {stale&&<div role="alert" className="warning">This batch changed. Review the new revision before accepting.<Button onClick={()=>setDrafts(old=>({...old,[r.id]:initialDraft(r)}))}>Review new revision</Button></div>}
+    {r.workspaceId===null&&r.status==='pending'&&<label className="check-row"><input type="checkbox" checked={draft.create} onChange={e=>update({create:e.target.checked})}/>Approve proposed new workspace</label>}
+    <RequestPreview request={r} view={currentView}/>
+    {r.changes.some(c=>c.status==='rejected')&&<p className="muted">{r.changes.filter(c=>c.status==='rejected').length} rejected</p>}
+    {r.changes.filter(c=>!(c.status==='rejected'&&c.operation==='add')).map(c=>{const current=c.placementId?currentView?.placements.find(p=>p.id===c.placementId):undefined,changed=!!current&&c.baseRevisionId!==current.revisionId;return <article className="preview-card" key={c.id}>
+      {ordinary(r)&&c.status==='pending'?<label className="check-row"><input type="checkbox" aria-label={'Select capture '+c.id} checked={draft.decisions[c.id]==='accept'} onChange={e=>update({decisions:{...draft.decisions,[c.id]:e.target.checked?'accept':'pending'}})}/><strong>Capture</strong></label>:<strong>{c.command?.type??c.operation} · {c.status}</strong>}
+      {c.dependencies.length>0&&<p>Requires {c.dependencies.join(', ')}</p>}
+      {c.command&&<details><summary>Proposed material operation</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{materialSummary(c.command)}</pre></details>}
+      {(c.original||c.content)&&<div className="review-comparison">{c.original&&<div className="review-card"><small>Original</small><DocumentView content={c.original} workspaces={data.ws} onPreview={()=>{}}/></div>}{c.original&&<div className="review-card current"><small>Current</small>{current?<DocumentView content={current.content} workspaces={data.ws} onPreview={()=>{}}/>:<p>Unavailable</p>}</div>}{c.content&&<div className="review-card submitted"><small>Proposed</small><DocumentView content={c.content} workspaces={data.ws} onPreview={()=>{}}/></div>}</div>}
+      {current&&c.content&&<WordDiff before={documentText(current.content)} after={documentText(c.content)}/>}
+      {c.status==='pending'&&<>{changed&&<div role="alert" className="warning">The destination changed. {c.operation==='edit'?<label><input type="checkbox" checked={draft.rebased[c.id]===current!.revisionId} onChange={e=>update({rebased:{...draft.rebased,[c.id]:e.target.checked?current!.revisionId:''}})}/>I reviewed this exact current revision.</label>:'Request a revised proposal before accepting.'}</div>}
+      {!ordinary(r)&&<label>Decision<select value={draft.decisions[c.id]??'pending'} onChange={e=>update({decisions:{...draft.decisions,[c.id]:e.target.value as Decision}})}><option value="pending">Leave pending</option><option value="accept" disabled={changed&&(c.operation!=='edit'||draft.rebased[c.id]!==current?.revisionId)}>Accept</option><option value="reject">Reject / keep current</option></select></label>}
+      {c.content&&<label>Optional owner wording<textarea value={draft.edits[c.id]??documentText(c.content)} onChange={e=>update({edits:{...draft.edits,[c.id]:e.target.value}})}/></label>}</>}
+     </article>})}
+    </>:<div className="review-empty"><Icon name="inbox" size={30}/><span>{tab==='incoming'?'No further batches to review.':'Select a request to review.'}</span>{jump&&onJump&&<Button onClick={()=>onJump(jump.workspaceId,jump.ids)}>Jump to accepted material</Button>}</div>}
+    {error&&<p role="alert" className="warning">{error}</p>}
+   </div>
+  </div>
+  {r&&draft&&r.status==='pending'&&<footer className="dialog-footer">{ordinary(r)?<><Button variant="outline" disabled={stale||!selected.length} onClick={()=>submit('reject-selected')}>Reject selected ({selected.length})</Button><Button disabled={stale||!selected.length} onClick={()=>submit('apply')}>Accept selected ({selected.length})</Button></>:<Button disabled={stale||!selected.length&&!pendingChanges(r).some(c=>draft.decisions[c.id]==='reject')&&!draft.create} onClick={()=>submit('apply')}>Apply decisions</Button>}</footer>}
+ </section>
 }

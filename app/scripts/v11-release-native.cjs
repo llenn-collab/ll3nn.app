@@ -39,7 +39,7 @@ async function run(){
  assert.deepEqual(appearance,{base:Math.min(contrast,100)+'%',boost:Math.max(contrast-100,0)+'%',border:Math.max(contrast-100,0)/4+'%',glass:glass+'%'})
  // Swap C onto A across locked B, then undo. Use actual pointer capture.
  const from=await c.point(q(ids.c)),to=await c.point(q(ids.a))
- await c.mouse('mousePressed',from);await c.mouse('mouseMoved',to);await c.wait('!!document.querySelector(".layout-drop-target")')
+ await c.mouse('mouseMoved',from,{buttons:0});await delay(100);await c.mouse('mousePressed',from);await delay(80);await c.mouse('mouseMoved',{x:(from.x+to.x)/2,y:from.y});await delay(80);await c.mouse('mouseMoved',to);await delay(150);await c.wait('!!document.querySelector(".layout-drop-target")')
  await c.mouse('mouseReleased',to);await delay(180)
  const swapped=await read(),pos=(arr,id)=>arr.find(p=>p[0]===id)
  assert.equal(pos(swapped,ids.c)[1],pos(before,ids.a)[1])
@@ -87,6 +87,11 @@ async function run(){
  await button('Back');await button('Exit');await c.wait('!document.querySelector(".developer")')
  if(await c.evaluate('!!document.querySelector("[role=menu]")'))await c.key('Escape','Escape')
  await button('Add');await button('Text','[role=menuitem]');await c.wait('document.body.innerText.includes("Click to place text")');await c.key('Escape','Escape');await c.wait('!document.querySelector(".canvas-mode")')
+ // Selected text retains its formatting target after a context-menu focus transition.
+ await c.doubleClick(q(ids.a));await c.wait('!!document.querySelector(".text-box.editing .text-editor")')
+ await c.key('a','KeyA',4);assert.equal(await c.evaluate('window.getSelection().toString()'),'A')
+ await right(await c.point(q(ids.a)));await button('Bold','[role=menuitem]')
+ await c.wait('!!document.querySelector(".text-box.editing .text-editor strong")')
  console.log(JSON.stringify({theme,contrast,glass,appearance,tableMetrics,requestMetrics,detailMetrics,menuMetrics,geometryPreserved:true,accepted:29,nativeDraft:true}))
  assert.deepEqual(c.errors,[])
  }catch(e){await c.screenshot(path.join(root,'failure.png'));console.log(await c.evaluate('document.body.innerText.slice(0,1800)'));throw e}finally{c.close()}

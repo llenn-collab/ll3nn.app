@@ -35,6 +35,11 @@ export function Workspace(props:Props){
  const [sectionSelection,setSectionSelection]=useState<string|null>(null)
  const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<string|null>(null),[textMode,setTextMode]=useState<false|'text'|'image'|'link'>(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
+ // Menu close may restore focus to the Add trigger; Escape still cancels placement.
+ useEffect(()=>{if(!textMode)return
+  const cancel=(event:globalThis.KeyboardEvent)=>{if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('[role=menu],[role=listbox],[role=dialog],dialog[open]'))return;event.preventDefault();event.stopPropagation();setTextMode(false);canvas.current?.focus({preventScroll:true})}
+  window.addEventListener('keydown',cancel,true);return()=>window.removeEventListener('keydown',cancel,true)
+ },[textMode])
  useEffect(()=>{if(props.placementRequest){setTextMode(props.placementRequest.mode);setActive(null);canvas.current?.focus();props.onPlacementConsumed?.()}},[props.placementRequest])
  const activeRef=useRef<string|null>(null)
  useEffect(()=>{if(activeRef.current&&activeRef.current!==active)latest.current.onDiscard(activeRef.current);activeRef.current=active},[active])

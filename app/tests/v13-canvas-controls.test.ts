@@ -8,7 +8,7 @@ describe('canvas control state (#22)',()=>{
     expect(groupControl({selectedUnits:0,selectedGroups:[]})).toMatchObject({kind:'group',disabled:true})
     expect(groupControl({selectedUnits:1,selectedGroups:[]})).toMatchObject({kind:'group',disabled:true})
     expect(groupControl({selectedUnits:2,selectedGroups:[]})).toMatchObject({kind:'group',disabled:false})
-    expect(groupControl({selectedUnits:3,selectedGroups:['g'],fullySelectedGroups:['g']})).toMatchObject({kind:'ungroup',label:'Ungroup',disabled:false})
+    expect(groupControl({selectedUnits:1,selectedGroups:['g'],fullySelectedGroups:['g']})).toMatchObject({kind:'ungroup',label:'Ungroup',disabled:false})
     expect(groupControl({selectedUnits:2,selectedGroups:['g'],fullySelectedGroups:[]})).toMatchObject({kind:'group'})
     expect(groupControl({selectedUnits:2,selectedGroups:[],protectedSelection:true})).toMatchObject({disabled:true,reason:'Unlock protected material first'})
   })

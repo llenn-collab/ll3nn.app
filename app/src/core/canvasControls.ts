@@ -8,7 +8,7 @@ export type GroupControlState = {kind: 'group' | 'ungroup'; label: string; disab
 export function groupControl(input: {selectedUnits: number; selectedGroups: string[]; fullySelectedGroups?: string[]; protectedSelection?: boolean}): GroupControlState {
   const groups = input.fullySelectedGroups ?? input.selectedGroups
   if (input.selectedUnits === 0) return {kind: 'group', label: 'Group', disabled: true, reason: 'Select material first'}
-  if (groups.length === 1 && input.selectedUnits > 0) return {kind: 'ungroup', label: 'Ungroup', disabled: !!input.protectedSelection, reason: input.protectedSelection ? 'Unlock protected material first' : 'Remove one level'}
+  if (groups.length === 1 && input.selectedUnits === 1) return {kind: 'ungroup', label: 'Ungroup', disabled: !!input.protectedSelection, reason: input.protectedSelection ? 'Unlock protected material first' : 'Remove one level'}
   if (input.selectedUnits < 2) return {kind: 'group', label: 'Group', disabled: true, reason: 'Select at least two independent units'}
   return {kind: 'group', label: 'Group', disabled: !!input.protectedSelection, reason: input.protectedSelection ? 'Unlock protected material first' : 'Group the selection'}
 }
@@ -18,7 +18,7 @@ export type FitMode = 'selection' | 'canvas'
 export function nextFitMode(input: {selection: string[]; previous: {mode: FitMode; selection: string[]} | null}): FitMode {
   if (!input.selection.length) return 'canvas'
   if (!input.previous) return 'selection'
-  if (input.previous.selection.join('|') !== input.selection.join('|')) return 'selection'
+  if (JSON.stringify([...input.previous.selection].sort()) !== JSON.stringify([...input.selection].sort())) return 'selection'
   return input.previous.mode === 'selection' ? 'canvas' : 'selection'
 }
 export type SectionGearState = {visible: boolean; label: string; disabled: boolean}

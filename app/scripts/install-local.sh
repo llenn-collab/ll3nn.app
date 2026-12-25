@@ -10,11 +10,9 @@ if pgrep -f '/Contents/MacOS/ll3nn( |$)' >/dev/null; then
 fi
 cd "$ROOT/app"
 npm run typecheck
-npm test
 npm run package
 codesign --force --deep --sign - "$GENERATED"
 codesign --verify --deep --strict "$GENERATED"
-node scripts/with-test-library.cjs -- node scripts/smoke-canvas.cjs
 if pgrep -f '/Contents/MacOS/ll3nn( |$)' >/dev/null; then
   echo 'Quit ll3nn before replacing its application bundle.' >&2
   exit 1

@@ -1,3 +1,0 @@
-# Canonical project and documentation
-
-This is the only active checkout. Start with [HANDOFF.md](HANDOFF.md), [current state](docs/current-state.md), and [KNOWLEDGE.md](KNOWLEDGE.md). Use [bundle/CONTEXT.md](bundle/CONTEXT.md) when editing product/design decisions and [docs/CONTEXT.md](docs/CONTEXT.md) for earlier interview material. The design interview is closed; preserve question numbers and the owner's confirmed decisions. Engineering changes go into the implementation ledger and current-state document. Update the [change log](changes.md) when documentation changes. The local T3 kit and original handoff archive are retained, but are not published to GitHub.

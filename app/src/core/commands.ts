@@ -55,6 +55,7 @@ export type Command =
   | {type:'renameProject';id:string;name:string}
   | {type:'moveWorkspaceProject';id:string;projectId:string|null}
   | {type:'settleWorkspace';id:string;settled:boolean}
+  | {type:'snoozeWorkspace';id:string;until:number|null}
   | {type:'pinWorkspace';id:string}
   | {type:'arrange';id:string;geometry:Partial<Geometry>}
   | {type:'undo'|'redo';workspaceId:string}
@@ -93,7 +94,7 @@ export type Command =
   | {type:'activeWorkspace';id:string}
 export type CameraState=Record<string,{x:number;y:number;scale:number}>
 export type Project={id:string;name:string;createdAt:number}
-export type Navigation={recent:string[];pinned:string[];projects:Project[];membership:Record<string,string>;settled:string[]}
+export type Navigation={recent:string[];pinned:string[];projects:Project[];membership:Record<string,string>;settled:string[];visitedAt?:Record<string,number>;snoozedUntil?:Record<string,number>}
 function navigation(l:Library):Navigation{return {...{recent:[],pinned:[],projects:[],membership:{},settled:[]},...l.getSetting<Partial<Navigation>>('navigation',{})}}
 function projectName(name:string){const value=name.trim();if(!value||value.length>160)throw Error('Project name must be 1–160 characters');return value}
 function projectExists(n:Navigation,id:string|null|undefined){if(id!=null&&!n.projects.some(p=>p.id===id))throw Error('Unknown project')}
@@ -118,7 +119,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'setRetention'}?RetentionPolicy:
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
-  C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'}?Navigation:
+  C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'|'snoozeWorkspace'}?Navigation:
   C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
@@ -197,6 +198,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'createProject':{const n=navigation(l);value=l.setSetting('navigation',{...n,projects:[...n.projects,{id:randomUUID(),name:projectName(command.name),createdAt:Date.now()}]});break}
     case 'renameProject':{const n=navigation(l);projectExists(n,command.id);value=l.setSetting('navigation',{...n,projects:n.projects.map(p=>p.id===command.id?{...p,name:projectName(command.name)}:p)});break}
     case 'moveWorkspaceProject':{l.workspace(command.id);const n=navigation(l);projectExists(n,command.projectId);const membership={...n.membership};if(command.projectId===null)delete membership[command.id];else membership[command.id]=command.projectId;value=l.setSetting('navigation',{...n,membership});break}
+    case 'snoozeWorkspace':{l.workspace(command.id);const n=navigation(l),snoozedUntil={...n.snoozedUntil};if(command.until===null)delete snoozedUntil[command.id];else{if(!Number.isFinite(command.until)||command.until<=Date.now())throw Error('Choose a future wake time');snoozedUntil[command.id]=command.until}value=l.setSetting('navigation',{...n,snoozedUntil});break}
     case 'settleWorkspace':{l.workspace(command.id);const n=navigation(l);value=l.setSetting('navigation',{...n,settled:command.settled?[...new Set([...n.settled,command.id])]:n.settled.filter(id=>id!==command.id),pinned:command.settled?n.pinned.filter(id=>id!==command.id):n.pinned});break}
     case 'pinWorkspace':{
       l.workspace(command.id);const n=navigation(l)
@@ -244,7 +246,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     }
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break
-    case 'activeWorkspace': {l.workspace(command.id);const n=navigation(l);l.setSetting('navigation',{...n,recent:[command.id,...n.recent.filter(id=>id!==command.id)].slice(0,50)});value=l.setSetting('activeWorkspace',command.id);break}
+    case 'activeWorkspace': {l.workspace(command.id);const n=navigation(l),now=Date.now(),previous=l.getSetting<string|null>('activeWorkspace',null),visitedAt={...n.visitedAt,...(previous?{[previous]:now}:{}),[command.id]:now},snoozedUntil={...n.snoozedUntil};delete snoozedUntil[command.id];l.setSetting('navigation',{...n,recent:[command.id,...n.recent.filter(id=>id!==command.id)].slice(0,50),visitedAt,...(n.snoozedUntil?{snoozedUntil}:{})});value=l.setSetting('activeWorkspace',command.id);break}
     default: throw new Error('Unknown command')
   }
   return value as CommandResult<C>

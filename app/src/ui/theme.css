@@ -517,3 +517,54 @@ body{font-size:.875rem;line-height:1.25rem}
 .section-boundary.left,.section-boundary.right{top:0;bottom:0;width:5px}
 .section-boundary.left{left:-2px}.section-boundary.right{right:-2px}
 .canvas-section.section-selected{border-color:var(--ring)}
+
+/* v1.2: source-derived project breadcrumb, status metadata and issue-list surface. */
+.titlebar .breadcrumb-project{display:flex;align-items:center;gap:6px;min-width:0;max-width:45%;font-size:12px;color:var(--muted-foreground)}
+.titlebar .breadcrumb-project>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.titlebar .breadcrumb-workspace{font-size:13px;min-width:0;flex:1}
+.titlebar .save-state{display:flex;justify-content:center;align-items:center;width:28px;height:28px;padding:0;flex:none}
+.titlebar .save-state[aria-label="Not saved"]{color:var(--destructive)}
+.titlebar .save-state[aria-label="Saving locally"]{color:var(--foreground)}
+.workspace-status{display:inline-flex;align-items:center;gap:3px;margin-inline-start:auto;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.workspace-status.working,.workspace-status.woke{color:var(--info-foreground,light-dark(#2166b4,#60a5fa))}
+.workspace-status.input{color:light-dark(#5444b4,#a5b4fc)}
+.workspace-status.done{color:var(--success-foreground,light-dark(#08794b,#34d399))}
+.workspace-status.waiting,.workspace-status.idle{color:var(--secondary-label,var(--muted-foreground))}
+.workspace-request-count{font-variant-numeric:tabular-nums}
+[data-thread-item] [data-slot="thread-card"]{padding-block:7px}
+[data-thread-item] [data-slot="thread-card"]>span:first-child{padding-right:0}
+
+.requests-view{container-type:inline-size;background:var(--background);padding:14px 24px 0;gap:8px}
+.requests-header{display:flex;align-items:center;justify-content:flex-end;min-height:32px;gap:8px}
+.requests-header strong{font-size:14px;font-weight:500}
+.requests-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.requests-search{height:32px;display:flex;align-items:center;gap:8px;flex:1 1 180px;border:1px solid var(--border);border-radius:8px;padding:0 10px;color:var(--muted-foreground);background:var(--surface)}
+.requests-search input{min-width:0;flex:1;color:var(--foreground);border:0;background:transparent;padding:0;outline:none;font-size:13px}
+.requests-search:focus-within{outline:2px solid var(--ring);outline-offset:1px}
+.requests-filter{display:flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:8px;padding:0 7px;height:32px;color:var(--muted-foreground)}
+.requests-filter select{border:0;background:transparent;color:var(--foreground);font-size:12px;padding:0}
+.requests-view .requests-tabs{margin:0}
+.requests-view .requests-body{gap:12px}
+.requests-view .review-nav{width:clamp(220px,36%,360px);padding:0;border:0;gap:0}
+.requests-view .request-list-source{font-size:12px;color:var(--muted-foreground);padding:8px 10px}
+.requests-view .review-request{display:flex;flex-direction:row;align-items:center;gap:8px!important;width:100%;min-height:56px;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;padding:8px 10px}
+.requests-view .review-request:hover,.requests-view .review-request.active{background:var(--sidebar-row-hover);outline:none}
+.requests-view .review-request.active{background:var(--sidebar-row-active)}
+.request-state-icon{color:var(--success-foreground,light-dark(#08794b,#34d399));flex:none;display:flex;align-items:center}
+.request-state-icon svg{width:15px;height:15px}
+.request-row-content{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.request-row-content .request-title{color:var(--foreground);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.request-row-content small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.request-date{flex:none;font-variant-numeric:tabular-nums}
+.requests-view .requests-detail{border-left:1px solid var(--border);padding:12px}
+.requests-view .requests-detail[hidden]{display:none}
+.requests-view[data-list-only=true] .review-nav{width:100%;flex:1}
+.requests-view[data-list-only=true] .requests-detail:not([hidden]){flex:0 0 34%;min-width:180px}
+@container (max-width:620px){.requests-view .requests-body{flex-direction:column}.requests-view .review-nav{width:100%;max-height:38%;flex:none}.requests-view[data-list-only=true] .review-nav{max-height:none;flex:1}.requests-view .requests-detail{border-left:0;border-top:1px solid var(--border)}}
+/* Keep the status slot stable: hover swaps controls, never the project or title. */
+[data-sidebar-row]:hover .workspace-status,[data-sidebar-row]:has(.workspace-row-action:focus-visible) .workspace-status,[data-sidebar-row]:has(.workspace-row-action[data-popup-open]) .workspace-status{opacity:0}
+.workspace-status.snoozed{color:var(--muted-foreground)}
+
+.filter-active-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--foreground)}
+.requests-view[data-list-only=true] .review-request{min-height:56px}
+.requests-header:has(strong){justify-content:space-between}

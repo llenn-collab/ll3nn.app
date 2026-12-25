@@ -43,7 +43,6 @@ export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{in
   row('Appearance','appearanceContrast','Contrast','Adjust the contrast of colors and borders across the interface.',<SettingSlider label="Contrast" min={50} max={200} value={ui.appearanceContrast} onChange={appearanceContrast=>onUI({appearanceContrast})}/>),
   row('Appearance','glassOpacity','Glass opacity','Higher values make menus and dialogs more solid.',<SettingSlider label="Glass opacity" min={40} max={100} value={ui.glassOpacity} onChange={glassOpacity=>onUI({glassOpacity})}/>),
   row('Appearance','appZoom','App zoom','Scale the interface without changing the workspace camera.',select('appZoom','App zoom',appZooms,'%')),
-  {category:'Appearance',title:'Fullscreen',description:'Expand or restore the window without rearranging content.',control:<ChromeButton className="secondary-button" onClick={()=>{void window.ll3nn.toggleFullscreen();onClose()}}>Toggle fullscreen</ChromeButton>},
   row('Appearance','reducedMotion','Reduce motion','Reduce non-essential animation in the interface.',toggle('reducedMotion','Reduce motion')),
   row('Typography','fontSize','Interface size','SF Pro · controls, labels and navigation.',select('fontSize','Interface size',interfaceSizes,'px')),
   row('Typography','canvasFontSize','Canvas text size','SF Pro · default size of workspace writing.',select('canvasFontSize','Canvas text size',canvasSizes,'px')),

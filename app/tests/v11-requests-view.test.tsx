@@ -149,7 +149,7 @@ test('Push jump selects only new independent placements, no manual refresh',()=>
   l.push(ids,[b.id])
   vi.stubGlobal('ll3nn',{execute:(c:Command)=>execute(l,c)})
   const jump=vi.fn(),ui=render(<AgentRequests canResolve={()=>true} onClose={()=>{}} onResolved={()=>{}} onJump={jump}/>)
-  expect(ui.queryByRole('button',{name:/Refresh/})).toBeNull()
+  expect(ui.getByRole('button',{name:'Refresh requests'})).toBeTruthy()
   fireEvent.click(ui.getByRole('button',{name:'Accept reviewed revision'}))
   fireEvent.click(ui.getByRole('button',{name:'Jump to accepted material'}))
   const ps=l.readWorkspace(b.id).placements

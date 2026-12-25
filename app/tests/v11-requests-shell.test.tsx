@@ -37,6 +37,7 @@ test('shell restores selection and camera, counts batches immediately, jumps and
   fireEvent.click(ui.getByText('Return to canvas'))
   expect(canvas()).toBe(original)
   fireEvent.click(button())
+  fireEvent.click(ui.getByRole('button',{name:/Captures.*pending/}))
   fireEvent.click(ui.getByText('Accept selected (2)'))
   expect(button().querySelector('.notification-count')).toBeNull()
   fireEvent.click(ui.getByText('Jump to accepted material'))

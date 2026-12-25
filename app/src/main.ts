@@ -27,7 +27,7 @@ const getLibrary=():Library=>getManager().library
 function createWindow(){
   window=new BrowserWindow({
     title:'ll3nn',width:1200,height:800,minWidth:560,minHeight:420,show:false,
-    titleBarStyle:'hiddenInset',trafficLightPosition:{x:16,y:18},
+    fullscreenable:false,titleBarStyle:'hiddenInset',trafficLightPosition:{x:16,y:18},
     backgroundColor:nativeTheme.shouldUseDarkColors?'#000000':'#fafafa',
     webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,devTools:!app.isPackaged}
   })
@@ -114,7 +114,6 @@ else{
     handle('agent:start-host',async()=>{if(!agentHost){const p=join(fixture?.root??app.getPath('userData'),'agents.sock');agentHost=await startAgentServer(p,getLibrary);agentSocketPath=p}return {path:agentSocketPath,active:true}})
     handle('agent:stop-host',async()=>{if(agentHost){await agentHost.close();agentHost=null;agentSocketPath=null}return {path:null,active:false}})
     handle('library:choose-file',()=>null)
-    handle('view:fullscreen',()=>{if(window)window.setFullScreen(!window.isFullScreen())})
     handle('media:preview',(url:string,youtube:boolean,refresh:boolean)=>previews.data(url,youtube===true,refresh===true))
     handle('media:offline',async(id:string)=>{
       const l=getLibrary(),p=l.placement(id)
@@ -152,7 +151,7 @@ else{
     backupTimer=setInterval(maintain,60000)
     maintain()
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {role:'appMenu'}, {label:'Edit',submenu:[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}, {label:'View',submenu:[{role:'togglefullscreen'}]}, {role:'windowMenu'}
+      {role:'appMenu'}, {label:'Edit',submenu:[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}, {role:'windowMenu'}
     ]))
     createWindow()
     app.on('activate',()=>{if(!window&&!quit)createWindow()})

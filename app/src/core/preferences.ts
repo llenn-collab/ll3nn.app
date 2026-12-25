@@ -21,10 +21,11 @@ const choice=(v:unknown,fallback:number,choices:readonly number[])=>typeof v==='
 const bool=(v:unknown,fallback:boolean)=>typeof v==='boolean'?v:fallback
 const nearest=(n:number,values:readonly number[])=>values.reduce((a,b)=>Math.abs(n-b)<Math.abs(n-a)?b:a)
 export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISettings{
+ const detailsOpen=p.detailsOpen===true?true:p.collapsed===false?false:bool(p.detailsOpen,old.detailsOpen)
  return {
-  sizingBaseline:2,detailsOpen:bool(p.detailsOpen,old.detailsOpen),detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
+  sizingBaseline:2,detailsOpen,detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
   sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),
-  collapsed:bool(p.collapsed,old.collapsed),folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
+  collapsed:detailsOpen||bool(p.collapsed,old.collapsed),folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
   grid:clamp(p.grid,old.grid,0,1),fontSize:choice(p.fontSize,old.fontSize,interfaceSizes),
   canvasFontSize:choice(p.canvasFontSize,old.canvasFontSize,canvasSizes),codeFontSize:choice(p.codeFontSize,old.codeFontSize,codeSizes),
   appZoom:choice(p.appZoom,old.appZoom,appZooms),gridVisible:bool(p.gridVisible,old.gridVisible),gridSpacing:choice(p.gridSpacing,old.gridSpacing,gridSpacings),
@@ -38,6 +39,7 @@ export function readUISettings(stored:Partial<UISettings>|null):UISettings{
  if(!stored||typeof stored!=='object')return defaultUISettings
  const legacy=typeof stored.fontSize==='number'&&Number.isFinite(stored.fontSize)?stored.fontSize:null
  // v0.3 used one preference for both surfaces. Retain the closest allowed size.
- const safe={...stored};if(safe.sizingBaseline===1){Object.assign(safe,{fontSize:16,canvasFontSize:14,codeFontSize:13,appZoom:100,sidebarWidth:256,detailsWidth:280})}if(!safe.sizingBaseline){if(safe.canvasFontSize===16)safe.canvasFontSize=14;if(safe.codeFontSize===14)safe.codeFontSize=13;}try{if(safe.shortcuts)updateShortcuts({...defaultShortcuts},safe.shortcuts)}catch{delete safe.shortcuts}
- return updateUISettings({...defaultUISettings,fontSize:legacy===null?16:nearest(legacy,interfaceSizes),canvasFontSize:legacy===null?14:nearest(legacy,canvasSizes)},safe)
+ const safe={...stored};if(safe.shortcuts&&!Object.hasOwn(safe.shortcuts,'details')&&Object.values(safe.shortcuts).includes(defaultShortcuts.details))safe.shortcuts={...safe.shortcuts,details:''};if(safe.sizingBaseline===1){Object.assign(safe,{fontSize:16,canvasFontSize:14,codeFontSize:13,appZoom:100,sidebarWidth:256,detailsWidth:280})}if(!safe.sizingBaseline){if(safe.canvasFontSize===16)safe.canvasFontSize=14;if(safe.codeFontSize===14)safe.codeFontSize=13;}try{if(safe.shortcuts)updateShortcuts({...defaultShortcuts},safe.shortcuts)}catch{delete safe.shortcuts}
+ const result=updateUISettings({...defaultUISettings,fontSize:legacy===null?16:nearest(legacy,interfaceSizes),canvasFontSize:legacy===null?14:nearest(legacy,canvasSizes)},safe)
+ return result.detailsOpen&&!result.collapsed?{...result,collapsed:true}:result
 }

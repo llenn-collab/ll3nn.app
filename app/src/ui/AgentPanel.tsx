@@ -1,3 +1,6 @@
+import {SearchIcon,ArrowDownUpIcon,ListFilterIcon,RefreshCwIcon,CircleDotIcon,CheckCircle2Icon,PauseCircleIcon,ArrowLeftIcon,CircleXIcon,BookmarkIcon,ChevronDownIcon} from 'lucide-react'
+import {Menu,MenuTrigger,MenuPopup,MenuRadioGroup,MenuRadioItem,MenuRadioItemIndicator} from './t3/menu'
+import {elapsedLabel} from './workspaceStatus'
 import {Checkbox} from './t3/checkbox'
 import {SettingsSection} from './t3/SettingsSection'
 import {SettingsFields} from './t3/SettingsFields'
@@ -56,21 +59,23 @@ function rows(data:ReturnType<typeof snapshot>,tab:Tab,scope?:string):Row[]{
  const pushes=data.pushes.filter(p=>(!scope||(tab==='outgoing'?p.fromWorkspaceId===scope:tab==='history'?p.fromWorkspaceId===scope||p.toWorkspaceId===scope:p.toWorkspaceId===scope))&&(tab==='history'?p.status!=='pending':p.status==='pending')).map(p=>({key:'push:'+p.id,time:p.createdAt,proposal:p}))
  return [...agents,...pushes].sort((a,b)=>b.time-a.time||a.key.localeCompare(b.key))
 }
-export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,initialProposalId}:{canResolve:()=>boolean;onClose:()=>void;onResolved:()=>void;onExisting?:(workspaceId:string,proposalId:string)=>void;onJump?:(workspaceId:string,ids:string[])=>void;workspaceId?:string;initialProposalId?:string}){
+export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,initialProposalId,listFirst=false}:{listFirst?:boolean;canResolve:()=>boolean;onClose:()=>void;onResolved:()=>void;onExisting?:(workspaceId:string,proposalId:string)=>void;onJump?:(workspaceId:string,ids:string[])=>void;workspaceId?:string;initialProposalId?:string}){
  const [data,setData]=useState(snapshot)
  const [tab,setTab]=useState<Tab>(()=>initialProposalId&&data.pushes.some(p=>p.id===initialProposalId&&p.status!=='pending')?'history':'incoming')
  const [key,setKey]=useState(()=>initialProposalId?'push:'+initialProposalId:rows(data,tab,workspaceId).find(row=>!paused(row,data.ws))?.key??'')
+ const [query,setQuery]=useState(''),[sort,setSort]=useState<'newest'|'oldest'>('newest'),[filter,setFilter]=useState<'all'|'agent'|'push'|'paused'>('all'),[listOnly,setListOnly]=useState(listFirst&&!initialProposalId)
  const [drafts,setDrafts]=useState<Record<string,Draft>>({})
  const [error,setError]=useState('')
  const [jump,setJump]=useState<{workspaceId:string;ids:string[]}|null>(null)
  const pushDrafts=useRef(new Map<string,PushReviewDraft>())
  const skipped=useRef(new Set<string>()),scrolls=useRef(new Map<string,number>()),detail=useRef<HTMLDivElement>(null)
- const visible=rows(data,tab,workspaceId),active=visible.find(row=>row.key===key)
+ const allRows=rows(data,tab,workspaceId),active=allRows.find(row=>row.key===key)
+ const visible=allRows.filter(row=>{const a=row.request,b=row.proposal;const matchesType=filter==='all'||filter==='agent'&&!!a||filter==='push'&&!!b||filter==='paused'&&paused(row,data.ws);const terms=a?[a.title,a.summary,a.agentName,data.ws.find(w=>w.id===a.workspaceId)?.name??'']:[data.ws.find(w=>w.id===b?.fromWorkspaceId)?.name??'',data.ws.find(w=>w.id===b?.toWorkspaceId)?.name??'','Workspace Push'];return matchesType&&terms.join(' ').toLowerCase().includes(query.trim().toLowerCase())}).sort((a,b)=>sort==='oldest'?a.time-b.time||a.key.localeCompare(b.key):b.time-a.time||a.key.localeCompare(b.key))
  const r=active?.request,p=active?.proposal
  const draft=r?(drafts[r.id]??initialDraft(r)):null
  const stale=r?.status==='pending'&&!!draft&&r.version!==draft.version
  const update=(patch:Partial<Draft>)=>{if(r&&draft)setDrafts(old=>({...old,[r.id]:{...draft,...patch}}))}
- const choose=(row:Row|undefined)=>{if(tab==='incoming'&&key&&key!==row?.key)skipped.current.add(key);setKey(row?.key??'');setError('');if(row?.request)setDrafts(old=>old[row.request!.id]?old:{...old,[row.request!.id]:initialDraft(row.request!)})}
+ const choose=(row:Row|undefined)=>{if(tab==='incoming'&&key&&key!==row?.key)skipped.current.add(key);setKey(row?.key??'');setListOnly(false);setError('');if(row?.request)setDrafts(old=>old[row.request!.id]?old:{...old,[row.request!.id]:initialDraft(row.request!)})}
  useEffect(()=>{const timer=setInterval(()=>{try{setData(snapshot())}catch(e){setError(String(e))}},2500);return()=>clearInterval(timer)},[])
  useEffect(()=>{if(r)setDrafts(old=>old[r.id]?old:{...old,[r.id]:initialDraft(r)})},[r?.id])
  useLayoutEffect(()=>{if(detail.current)detail.current.scrollTop=scrolls.current.get(tab+':'+key)??0},[key,tab])
@@ -78,6 +83,7 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
   if(next===tab)return
   setTab(next)
   choose(rows(data,next,workspaceId).find(row=>next!=='incoming'||!paused(row,data.ws)&&!skipped.current.has(row.key)))
+  if(listOnly)setListOnly(true)
  }
  const advance=(updated:ReturnType<typeof snapshot>,completed:string)=>{skipped.current.add(completed);choose(rows(updated,'incoming',workspaceId).find(row=>!paused(row,updated.ws)&&!skipped.current.has(row.key)))}
  const name=(id:string)=>data.ws.find(w=>w.id===id)?.name??'Unavailable workspace'
@@ -98,15 +104,18 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
    const updated=snapshot();setData(updated);onResolved();advance(updated,'agent:'+r.id)
   }catch(e){setError(String(e))}
  }
- return <section className="requests-view" aria-label="Requests">
-  <header className="modal-header"><strong>Requests</strong><Button variant="ghost" onClick={onClose}>Return to canvas</Button></header>
-  <div className="reuse-body">
+ return <section className="requests-view" aria-label="Requests" data-list-only={listOnly||!active}>
+  <header className="requests-header">{!listFirst&&<strong>Requests</strong>}<Button variant="ghost" size="sm" onClick={onClose}><ArrowLeftIcon/>Return to canvas</Button></header>
+  <div className="requests-toolbar"><div className="requests-search"><SearchIcon className="size-4"/><input type="search" aria-label="Search requests" placeholder="Search requests" value={query} onChange={e=>setQuery(e.target.value)}/></div><Menu><MenuTrigger render={<Button variant="outline" size="sm" aria-label="Sort requests"/>}><ArrowDownUpIcon/>Sort</MenuTrigger><MenuPopup align="end"><MenuRadioGroup value={sort} onValueChange={v=>setSort(v as typeof sort)}>{([{id:"newest",label:"Newest first"},{id:"oldest",label:"Oldest first"}] as const).map(v=><MenuRadioItem key={v.id} value={v.id}>{v.label}<MenuRadioItemIndicator/></MenuRadioItem>)}</MenuRadioGroup></MenuPopup></Menu><Menu><MenuTrigger render={<Button variant="outline" size="sm" aria-label="Filter requests"/>}><ListFilterIcon/>Filters{filter!=="all"&&<span className="filter-active-dot"/>}</MenuTrigger><MenuPopup align="end"><MenuRadioGroup value={filter} onValueChange={v=>setFilter(v as typeof filter)}>{([{id:"all",label:"All requests"},{id:"agent",label:"Agent requests"},{id:"push",label:"Workspace Push"},{id:"paused",label:"Paused"}] as const).map(v=><MenuRadioItem key={v.id} value={v.id}>{v.label}<MenuRadioItemIndicator/></MenuRadioItem>)}</MenuRadioGroup></MenuPopup></Menu><Menu><MenuTrigger render={<Button variant="outline" size="sm" aria-label="Views"/>}><BookmarkIcon/>Views<ChevronDownIcon className="size-3"/></MenuTrigger><MenuPopup align="end"><MenuRadioGroup value={listOnly?"list":"review"} onValueChange={v=>setListOnly(v==="list")}><MenuRadioItem value="list">List view<MenuRadioItemIndicator/></MenuRadioItem><MenuRadioItem value="review" disabled={!active}>Review view<MenuRadioItemIndicator/></MenuRadioItem></MenuRadioGroup></MenuPopup></Menu><Button variant="outline" size="icon-sm" aria-label="Refresh requests" title="Refresh requests" onClick={()=>{try{setData(snapshot());setError("")}catch(e){setError(String(e))}}}><RefreshCwIcon/></Button></div>
+  <div className="requests-tabs">{(['incoming','outgoing','history'] as const).map(t=><Button key={t} variant={tab===t?'secondary':'ghost'} size="sm" aria-pressed={tab===t} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}{t==='incoming'?' ('+rows(data,t,workspaceId).filter(row=>!paused(row,data.ws)).length+')':''}</Button>)}</div>
+  {listOnly&&error&&<p role="alert" className="muted">{error}</p>}
+  <div className="reuse-body requests-body">
    <nav className="reuse-nav review-nav" aria-label="Request batches">
-    <div className="requests-tabs">{(['incoming','outgoing','history'] as const).map(t=><Button key={t} variant={tab===t?'secondary':'ghost'} size="sm" aria-pressed={tab===t} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}{t==='incoming'?' ('+rows(data,t,workspaceId).filter(row=>!paused(row,data.ws)).length+')':''}</Button>)}</div>
-    {visible.map(row=>{const a=row.request,b=row.proposal,title=a?a.title:name(b!.fromWorkspaceId)+' → '+name(b!.toWorkspaceId),count=a?(a.status==='pending'?pendingChanges(a).length+' pending':a.changes.filter(c=>c.status==='accepted').length+' accepted · '+a.changes.filter(c=>c.status==='rejected').length+' rejected'):(b!.rejectedCount??b!.changes.length)+' changes · '+(b!.paused?'paused':b!.status);return <button key={row.key} className={'review-request'+(key===row.key?' active':'')} aria-pressed={key===row.key} onClick={()=>choose(row)}><span>{title}</span><small>{a?(a.workspaceId?name(a.workspaceId):a.newWorkspace?.name??'New workspace')+' · '+a.agentName:'Workspace Push'}</small><small>{count}{a&&a.status==='pending'&&paused(row,data.ws)?' · paused':''}</small><small>{new Date(row.time).toLocaleString()}</small>{a&&pendingChanges(a)[0]?.content&&<small className="truncate max-w-full">{documentText(pendingChanges(a)[0].content!).slice(0,80)}</small>}</button>})}
-    {!visible.length&&<p className="muted">No {tab} requests.</p>}
+    <div className="request-list-source">Local library · {visible.length} {visible.length===1?"request":"requests"}</div>
+    {visible.map(row=>{const a=row.request,b=row.proposal,title=a?a.title:name(b!.fromWorkspaceId)+' → '+name(b!.toWorkspaceId),count=a?(a.status==='pending'?pendingChanges(a).length+' pending':a.changes.filter(c=>c.status==='accepted').length+' accepted · '+a.changes.filter(c=>c.status==='rejected').length+' rejected'):(b!.rejectedCount??b!.changes.length)+' changes · '+(b!.paused?'paused':b!.status);return <button key={row.key} className={'review-request'+(key===row.key&&!listOnly?' active':'')} aria-pressed={key===row.key&&!listOnly} onClick={()=>choose(row)}><span className="request-state-icon" aria-hidden>{paused(row,data.ws)?<PauseCircleIcon/>:tab==="history"?(b?.status==="rejected"||b?.status==="withdrawn"||a?.changes.every(c=>c.status==="rejected")?<CircleXIcon/>:<CheckCircle2Icon/>):<CircleDotIcon/>}</span><span className="request-row-content"><span className="request-title" title={a?.summary||title}>{title}</span><small>{a?(a.workspaceId?name(a.workspaceId):a.newWorkspace?.name??"New workspace")+" · "+a.agentName:"Workspace Push"} · {count}{a&&a.status==="pending"&&paused(row,data.ws)?" · paused":""}</small></span><small className="request-date" title={new Date(row.time).toLocaleString()}>{elapsedLabel(row.time)==="now"?"now":elapsedLabel(row.time)+" ago"}</small></button>})}
+    {!visible.length&&<p className="muted">{query||filter!=="all"?"No matching requests.":"No "+tab+" requests."}</p>}
    </nav>
-   <div ref={detail} onScroll={e=>scrolls.current.set(tab+':'+key,e.currentTarget.scrollTop)} className="reuse-main review-main requests-detail">
+   <div ref={detail} onScroll={e=>scrolls.current.set(tab+':'+key,e.currentTarget.scrollTop)} className="reuse-main review-main requests-detail" hidden={listOnly}>
     {p?<ReviewDialog key={tab+':'+p.id} embedded onAccepted={ids=>setJump({workspaceId:p.toWorkspaceId,ids})} canResolve={canResolve} initialDraft={pushDrafts.current.get(tab+':'+p.id)} onDraftChange={draft=>pushDrafts.current.set(tab+':'+p.id,draft)} initialDirection={tab==='outgoing'?'outgoing':'incoming'} workspaceId={tab==='outgoing'?p.fromWorkspaceId:p.toWorkspaceId} initialProposalId={p.id} workspaces={data.ws} onClose={onClose} onResolved={()=>{const updated=snapshot();setData(updated);onResolved();if(tab==='incoming'&&!updated.pushes.some(x=>x.id===p.id&&x.status==='pending'))advance(updated,'push:'+p.id)}} onError={setError}/>:r&&draft?<><div className="review-heading"><div><h2>{r.title}</h2><small>{r.workspaceId?name(r.workspaceId):r.newWorkspace?.name??'Unavailable destination'} · {r.agentName} · version {r.version}</small></div></div><p>{r.summary}</p>
     {active&&paused(active,data.ws)&&<p role="alert">Review paused. Restore the destination to continue.</p>}
     {stale&&<div role="alert" className="warning">This batch changed. Review the new revision before accepting.<Button onClick={()=>setDrafts(old=>({...old,[r.id]:initialDraft(r)}))}>Review new revision</Button></div>}
@@ -127,6 +136,6 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
     {error&&<p role="alert" className="warning">{error}</p>}
    </div>
   </div>
-  {r&&draft&&r.status==='pending'&&active&&!paused(active,data.ws)&&<footer className="dialog-footer">{ordinary(r)?<><Button variant="outline" disabled={stale||!selected.length} onClick={()=>submit('reject-selected')}>Reject selected ({selected.length})</Button><Button disabled={stale||!selected.length} onClick={()=>submit('apply')}>Accept selected ({selected.length})</Button></>:<Button disabled={stale||!selected.length&&!pendingChanges(r).some(c=>draft.decisions[c.id]==='reject')&&!draft.create} onClick={()=>submit('apply')}>Apply decisions</Button>}</footer>}
+  {!listOnly&&r&&draft&&r.status==='pending'&&active&&!paused(active,data.ws)&&<footer className="dialog-footer">{ordinary(r)?<><Button variant="outline" disabled={stale||!selected.length} onClick={()=>submit('reject-selected')}>Reject selected ({selected.length})</Button><Button disabled={stale||!selected.length} onClick={()=>submit('apply')}>Accept selected ({selected.length})</Button></>:<Button disabled={stale||!selected.length&&!pendingChanges(r).some(c=>draft.decisions[c.id]==='reject')&&!draft.create} onClick={()=>submit('apply')}>Apply decisions</Button>}</footer>}
  </section>
 }

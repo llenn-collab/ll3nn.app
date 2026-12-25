@@ -8,7 +8,7 @@ import {SettingSelect} from './t3/SettingSelect'
 import {Menu,MenuTrigger,MenuPopup,MenuItem} from './t3/menu'
 import {EllipsisIcon,SearchIcon,PlusIcon,XIcon} from 'lucide-react'
 const groups:ReadonlyArray<{title:string;ids:ShortcutId[]}>= [
- {title:'Navigation',ids:['search','settings','review','recovery','focus']},
+ {title:'Navigation',ids:['search','settings','details','review','recovery','focus']},
  {title:'Workspaces',ids:['newWorkspace','pull','push']},
  {title:'Canvas',ids:['newText','newTable','newChecklist','newCode','group','ungroup','duplicate','connect','lock','trash']},
  {title:'Editing',ids:['undo','redo']}

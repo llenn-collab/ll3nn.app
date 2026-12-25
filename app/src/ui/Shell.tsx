@@ -4,7 +4,9 @@ import {groupLocked} from '../core/groups'
 import {CameraPersistence} from './cameraPersistence'
 import {SidebarStageBackdrop} from './t3/SidebarStageBackdrop'
 import {closeOpenPopups} from './t3/open-popups'
-import {MaximizeIcon,HardDriveIcon,GitBranchIcon,PanelRightIcon} from 'lucide-react'
+import {HardDriveIcon,GitBranchIcon,SquareMenuIcon,CheckCircle2Icon,LoaderCircleIcon,AlertCircleIcon,SquareDashedIcon,ChevronRightIcon,PanelLeftIcon} from 'lucide-react'
+import {ProjectMonogram,generatedProjectColor} from './t3/ProjectMonogram'
+import {projectMonogram} from './t3/projectMonogramText'
 import {ChromeButton} from './t3/controls'
 import {AgentRequests} from './AgentPanel'
 import {PortableDialog} from './PortableDialog'
@@ -19,6 +21,7 @@ import type {Theme,Command,UISettings} from '../core/commands'
 import {matchShortcut,shortcutDisplay,type ShortcutId} from '../core/shortcuts'
 import {DetailsPanel} from './DetailsPanel'
 import {Sidebar} from './Sidebar'
+import {workspaceStatus} from './workspaceStatus'
 import {Workspace} from './Workspace'
 import {CommandPalette,type PaletteItem} from './CommandPalette'
 import {Settings} from './Settings'
@@ -51,9 +54,11 @@ export function Shell(){
  const [sidebarWidth,setSidebarWidth]=useState(ui.sidebarWidth),[collapsed,setCollapsed]=useState(ui.collapsed)
  const [modal,setModal]=useState<Modal|null>(null),[name,setName]=useState(''),[kind,setKind]=useState<WorkspaceKind>('Universe'),[projectId,setProjectId]=useState<string|null>(null)
  const [agentPending,setAgentPending]=useState(()=>api().execute({type:'agentPendingCount'}))
- useEffect(()=>{const update=()=>{try{setAgentPending(api().execute({type:'agentPendingCount'}))}catch{}};update();const t=setInterval(update,2500);return()=>clearInterval(t)},[])
+ const [requestTick,setRequestTick]=useState(0)
+ useEffect(()=>{const update=()=>{try{setAgentPending(api().execute({type:'agentPendingCount'}));setRequestTick(v=>v+1)}catch{}};update();const t=setInterval(update,2500);return()=>clearInterval(t)},[])
  const [reviewEpoch,setReviewEpoch]=useState(0)
- const [error,setError]=useState<{message:string;retry:()=>void;unsaved:boolean}|null>(null)
+ const [error,setError]=useState<{message:string;retry:()=>void;unsaved:boolean;save?:boolean}|null>(null)
+ const [saving,setSaving]=useState(false),[dropSaves,setDropSaves]=useState(0)
  const [saveError,setSaveError]=useState<string|null>(null),[layoutWarning,setLayoutWarning]=useState<string|null>(null)
  const edits=useRef(new Map<string,{content:Document;expectedRevisionId:string;measuredWidth?:number;measurement?:ReflowMeasurement}>())
  const revisions=useRef(new Map<string,string>())
@@ -73,8 +78,11 @@ export function Shell(){
  const previousFocus=useRef<HTMLElement|null>(null),resize=useRef<{start:number;width:number}|null>(null)
  const camera=activeId?cameras[activeId]??defaultCamera:defaultCamera
  const selected=activeId?selections[activeId]??[]:[]
- const pending=useMemo(()=>workspaces.reduce((n,w)=>n+api().execute({type:'proposals',workspaceId:w.id,direction:'incoming'}).filter(p=>p.status==='pending'&&!p.paused).length,0),[activeId,reviewEpoch,workspaces,trashed])
- const updateUI=(patch:Partial<UISettings>)=>{attempt(()=>{const next=api().execute({type:'setUISettings',patch});setUI(next);if(patch.sidebarWidth!==undefined)setSidebarWidth(next.sidebarWidth);if(patch.detailsWidth!==undefined)setDetailsWidth(next.detailsWidth);if(patch.collapsed!==undefined)setCollapsed(next.collapsed)})}
+ const proposals=useMemo(()=>Array.from(new Map(workspaces.flatMap(w=>api().execute({type:'proposals',workspaceId:w.id,direction:'all'})).map(p=>[p.id,p])).values()),[activeId,reviewEpoch,workspaces,trashed])
+ const agentRequests=useMemo(()=>api().execute({type:'agentRequests'}),[reviewEpoch,requestTick])
+ const pending=proposals.filter(p=>p.status==='pending'&&!p.paused).length
+ const statuses=Object.fromEntries(workspaces.map(w=>[w.id,workspaceStatus(w,activeId,nav.settled,nav.visitedAt??{},proposals,agentRequests,nav.snoozedUntil)]))
+ const updateUI=(patch:Partial<UISettings>)=>{if(patch.detailsOpen===true)patch={...patch,collapsed:true};else if(patch.collapsed===false)patch={...patch,detailsOpen:false};attempt(()=>{const next=api().execute({type:'setUISettings',patch});setUI(next);if(patch.sidebarWidth!==undefined)setSidebarWidth(next.sidebarWidth);if(patch.detailsWidth!==undefined)setDetailsWidth(next.detailsWidth);setCollapsed(next.collapsed)})}
  useEffect(()=>{const root=document.documentElement;root.style.setProperty('--interface-size',ui.fontSize+'px');root.style.setProperty('--canvas-font-size',ui.canvasFontSize+'px');root.style.setProperty('--code-font-size',ui.codeFontSize+'px');root.style.setProperty('--app-zoom',String(ui.appZoom/100));root.style.setProperty('--grid-intensity',String(ui.grid));root.dataset.justify=String(ui.justify);root.dataset.reducedMotion=String(ui.reducedMotion);root.dataset.developerEnabled=String(ui.developerEnabled);applyAppearance(root,ui.appearanceContrast,ui.glassOpacity)},[ui])
  useEffect(()=>{window.dispatchEvent(new Event('ll3nn:workspaces-changed'))},[workspaces,trashed])
  const actualTheme=theme==='system'?(systemDark?'dark':'light'):theme
@@ -145,8 +153,9 @@ export function Shell(){
   }}catch{} // Never discard on ambiguous state or a failed save.
  }
  const savePending=()=>{
+  setSaving(true)
   try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:readStructured(e.content)?.kind!=='table',expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth,measurement:e.measurement});edits.current.delete(id);if(e.measurement)refresh(p.workspaceId);else patchPlacement(p);revisions.current.set(p.id,p.revisionId);setLayoutWarning(p.layoutWarning??null)}setSaveError(null)}
-  catch(e){setSaveError(String(e))}
+  catch(e){setSaveError(String(e))}finally{setSaving(false)}
  }
  const edit=(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>{
   const expectedRevisionId=edits.current.get(id)?.expectedRevisionId??revisions.current.get(id)??view?.placements.find(p=>p.id===id)?.revisionId
@@ -159,11 +168,11 @@ export function Shell(){
  const drop=(data:DataTransfer,geometry:Geometry)=>{
   if(!activeId||edits.current.size)return
   const origin=activeId,session=current.current.session,job=prepareDrop(data,origin,geometry)
-  const run=async()=>{try{
+  const run=async()=>{setDropSaves(n=>n+1);try{
     const ps=await job();if(current.current.session!==session)return
     if(current.current.activeId===origin){for(const p of ps)patchPlacement(p);setSelections(old=>({...old,[origin]:ps.map(p=>p.id)}))}
     setError(null)
-  }catch(e){setError({message:String(e),retry:()=>void run(),unsaved:false})}}
+  }catch(e){if(current.current.session===session)setError({message:String(e),retry:()=>void run(),unsaved:false,save:true})}finally{setDropSaves(n=>Math.max(0,n-1))}}
   void run()
  }
  const command=(c:Command)=>{if(edits.current.size)return;attempt(()=>{
@@ -191,21 +200,21 @@ export function Shell(){
   newWorkspace:()=>open({type:'create'}),newText:()=>createMaterial('text'),newTable:()=>createMaterial('table'),newChecklist:()=>createMaterial('checklist'),newCode:()=>createMaterial('code'),
   ungroup:()=>{if(selected.length)command({type:'flags',ids:selected,patch:{groupId:null}})},group:()=>{if(selected.length>=2)command({type:'group',ids:selected})},duplicate:()=>{if(selected.length)command({type:'duplicateSelection',exact:true,ids:selected})},
   connect:()=>{if(selected.length===2)command({type:'connect',fromId:selected[0],toId:selected[1]})},lock:()=>{const p=selectValid();if(p.length)command({type:'flags',ids:p.map(x=>x.id),patch:{locked:!p.every(x=>x.locked||groupLocked(x))}})},
-  review:()=>open({type:'agentRequests'}),pull:()=>open({type:'pull',geometry:{x:120,y:120,width:260}}),push:()=>open({type:'push'}),focus:()=>{const p=selectValid()[0];if(p)navigate(p)},trash:()=>{if(selected.length)command({type:'trash',ids:selected})},recovery:()=>open({type:'recovery'})
+  details:()=>{if(view)updateUI({detailsOpen:!ui.detailsOpen})},review:()=>open({type:'agentRequests'}),pull:()=>open({type:'pull',geometry:{x:120,y:120,width:260}}),push:()=>open({type:'push'}),focus:()=>{const p=selectValid()[0];if(p)navigate(p)},trash:()=>{if(selected.length)command({type:'trash',ids:selected})},recovery:()=>open({type:'recovery'})
  }
  const keyboard=useRef<(e:KeyboardEvent)=>void>(()=>{})
  keyboard.current=e=>{
-   if((e.target as HTMLElement)?.closest("[data-keybinding-capture]"))return
-   if(!modal&&(e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='b'&&!(e.target as HTMLElement)?.closest('[contenteditable=true],input,textarea')){e.preventDefault();e.stopPropagation();setCollapsed(!collapsed);updateUI({collapsed:!collapsed});return}
+   if((e.target as HTMLElement)?.closest?.("[data-keybinding-capture]"))return
+   if((!modal||modal.type==='agentRequests'||modal.type==='reviews')&&(e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='b'&&!(e.target as HTMLElement)?.closest?.('[contenteditable=true],input,textarea')){e.preventDefault();e.stopPropagation();updateUI({collapsed:!collapsed});return}
    if(e.key==='Tab'&&modal&&modal.type!=='palette'&&!document.querySelector('[data-slot=dialog-popup]')){const dialog=document.querySelector('[aria-modal=true]');if(dialog){const focusable=[...dialog.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first&&last){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last&&first){e.preventDefault();first.focus()}}}
    if(e.key==='Escape'&&modal){if(modal.type==='palette'||document.querySelector('[data-slot=dialog-popup]')||document.querySelector('[data-open]:is([data-slot=select-popup],[data-slot=menu-popup],[data-slot=popover-popup])'))return;e.preventDefault();close();return}
    if(!modal&&selected.length&&['Backspace','Delete'].includes(e.key)&&(e.target as HTMLElement)?.closest('.canvas-viewport')&&!(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')){e.preventDefault();command({type:'trash',ids:selected});return}
    if(!(e.metaKey||e.ctrlKey)||e.isComposing)return
    const id=(Object.keys(ui.shortcuts) as ShortcutId[]).find(k=>matchShortcut(e,ui.shortcuts[k]))
    if(!id)return
-   const target=e.target as HTMLElement,plain=target.closest('input,textarea,select'),rich=target.closest('[contenteditable=true]')
+   const target=e.target as HTMLElement,plain=target.closest?.('input,textarea,select'),rich=target.closest?.('[contenteditable=true]')
    if(modal&&id!=='search'&&id!=='settings')return
-   if((plain||rich)&&!((id==='undo'||id==='redo')&&target.closest('.table-scroll textarea'))&&id!=='search'&&id!=='settings'&&!(rich&&!modal&&(id==='undo'||id==='redo')))return
+   if(id!=='details'&&(plain||rich)&&!((id==='undo'||id==='redo')&&target.closest('.table-scroll textarea'))&&id!=='search'&&id!=='settings'&&!(rich&&!modal&&(id==='undo'||id==='redo')))return
    e.preventDefault();e.stopPropagation();shortcutAction[id]()
  }
  useEffect(()=>{const listener=(e:KeyboardEvent)=>keyboard.current(e);window.addEventListener('keydown',listener,true);return ()=>window.removeEventListener('keydown',listener,true)},[])
@@ -240,9 +249,9 @@ export function Shell(){
   ...(activeId?[{id:'pin-current',label:nav.pinned.includes(activeId)?'Unpin current workspace':'Pin current workspace',icon:'bookmark',action:()=>{setNav(api().execute({type:'pinWorkspace',id:activeId}));close()}}]:[]),
   {id:'new-project',label:'New project',icon:'plus',action:()=>open({type:'createProject'})},
   {id:'new',label:'New workspace',detail:shortcutDisplay(ui.shortcuts.newWorkspace),icon:'plus',action:()=>shortcutAction.newWorkspace()},
-  {id:'fullscreen',label:'Enter or exit fullscreen',icon:'sidebar',action:()=>{void api().toggleFullscreen();close()}},
   {id:'settings',label:'Settings',detail:shortcutDisplay(ui.shortcuts.settings),icon:'settings',action:()=>open({type:'settings'})},
-  {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed});close()}},
+  {id:'details',label:'Toggle thread details',detail:shortcutDisplay(ui.shortcuts.details),icon:'sidebar',action:()=>{if(view)updateUI({detailsOpen:!ui.detailsOpen});close()}},
+  {id:'sidebar',label:collapsed?'Expand sidebar':'Collapse sidebar',icon:'sidebar',action:()=>{updateUI({collapsed:!collapsed});close()}},
   {id:'open-trash',label:'Open Trash',icon:'trash',action:()=>open({type:'workspaceTrash'})},
   {id:'recovery',label:'Commits, forks and recycle bin',icon:'inbox',action:()=>open({type:'recovery'})},
   ...(['text','table','checklist','code'] as const).map(kind=>({id:'new-'+kind,label:'Add '+kind,detail:shortcutDisplay(ui.shortcuts[('new'+kind[0].toUpperCase()+kind.slice(1)) as ShortcutId]),icon:'text',action:()=>createMaterial(kind)})),
@@ -264,7 +273,7 @@ export function Shell(){
   ['new','new-project','new-text','new-table','new-checklist','new-code','capture-image','capture-link','capture','import'],
   ['duplicate-selected','connect-selected','actions','delete-selected','lock-selected','undo','redo'],
   ['group-selected','ungroup-selected','tidy-selected'],
-  ['focus-selected','pin-current','sidebar','fullscreen'],
+  ['focus-selected','pin-current','sidebar'],
   ['branch','pull','push','export'],
   ['agent-requests','recovery','workspace-trash','open-trash'],
   ['settings']
@@ -272,22 +281,28 @@ export function Shell(){
  const rank=(item:PaletteItem)=>{const phase=phases.findIndex(p=>p.includes(item.id));return phase<0?item.id.startsWith('delete:')?1:3:phase}
  items.sort((a,b)=>rank(a)-rank(b))
  const referenceItems=modal?.type==='reference'?[...workspaces.map(w=>({id:w.id,label:w.name,detail:w.kind,icon:w.kind.toLowerCase(),action:()=>{const insert=modal.insert;close();insert(w)}})),{id:'literal-at',label:'Insert @ as text',icon:'text',action:()=>{const insert=modal.insert;close();insert(null)}}]:[]
+ const activeProject=activeId?nav.projects.find(p=>p.id===nav.membership[activeId]):undefined
+ const requestsOpen=modal?.type==='agentRequests'||modal?.type==='reviews'
+ const saveFailed=!!saveError||!!error?.unsaved||!!error?.save
+ const saveBusy=saving||dropSaves>0
+ const saveLabel=saveFailed?'Not saved':saveBusy?'Saving locally':'Saved locally'
+ const SaveIcon=saveFailed?AlertCircleIcon:saveBusy?LoaderCircleIcon:CheckCircle2Icon
  const target=modal?.type==='preview'?workspaces.find(w=>w.id===modal.reference.targetId&&w.kind===modal.reference.targetKind):null
  const trashTarget=modal?.type==='preview'?trashed.find(w=>w.id===modal.reference.targetId):null
  const targetView=target?api().execute({type:'read',id:target.id}):null
  return <div className="app-shell" onPointerMove={onResizeMove} onPointerUp={()=>{if(detailsResize.current)updateUI({detailsWidth});detailsResize.current=null;if(resize.current)updateUI({sidebarWidth});resize.current=null}} onPointerCancel={()=>{if(detailsResize.current)updateUI({detailsWidth});detailsResize.current=null;if(resize.current)updateUI({sidebarWidth});resize.current=null}}>
   <header className="titlebar">
-   <div data-app-sidebar className="ll3nn-sidebar-titlebar relative flex h-full shrink-0 items-center gap-1 pr-3" style={{paddingLeft:8400/ui.appZoom,width:collapsed?8400/ui.appZoom+40:sidebarWidth}}>
+   <div data-app-sidebar className="ll3nn-sidebar-titlebar relative flex h-full shrink-0 items-center gap-1" style={{paddingLeft:7800/ui.appZoom,paddingRight:collapsed?0:12,width:collapsed?7800/ui.appZoom+32:sidebarWidth}}>
    {!collapsed&&<SidebarStageBackdrop variant="nightly"/>}
-   <ChromeButton variant="ghost" size="icon-sm" className="no-drag relative z-10" title="Toggle main sidebar (⌘B)" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{setCollapsed(!collapsed);updateUI({collapsed:!collapsed})}}><Icon name="sidebar"/></ChromeButton>
+   <ChromeButton variant="ghost" size="icon-sm" className="no-drag relative z-10" title="Toggle main sidebar (⌘B)" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{updateUI({collapsed:!collapsed})}}><PanelLeftIcon className="size-4"/></ChromeButton>
    {!collapsed&&<><span className="relative z-10 min-w-0 truncate text-sm font-semibold tracking-tight text-white">ll3nn</span><div className="relative z-10 flex items-center"><ChromeButton variant="ghost" size="icon-sm" aria-label="Go back" disabled={!back.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('back')}><Icon name="back"/></ChromeButton><ChromeButton variant="ghost" size="icon-sm" aria-label="Go forward" disabled={!forward.some(id=>workspaces.some(w=>w.id===id))} onClick={()=>stepNavigation('forward')}><Icon name="forward"/></ChromeButton></div></>}
    </div>
-   <div className="breadcrumb">{view&&<><Icon name={view.kind.toLowerCase()}/><span>{view.name}</span><small>{view.kind}</small></>}</div>
-   <div className="titlebar-right"><ChromeButton className="icon-button no-drag" title="Thread details · Canvas tools" disabled={!view} aria-label={ui.detailsOpen?'Hide details':'Show details'} aria-pressed={ui.detailsOpen} onClick={()=>updateUI({detailsOpen:!ui.detailsOpen})}><PanelRightIcon className="size-4"/></ChromeButton><ChromeButton className="icon-button no-drag" aria-label="Enter or exit fullscreen" title="Enter or exit fullscreen" onClick={()=>void api().toggleFullscreen()}><MaximizeIcon className="size-4"/></ChromeButton>{collapsed&&<ChromeButton className="icon-button no-drag review-button" aria-label="Requests" title="Requests" onClick={()=>open({type:'agentRequests'})}><Icon name="inbox"/>{pending+agentPending>0&&<span className="notification-count">{pending+agentPending}</span>}</ChromeButton>}{syncPending&&<ChromeButton variant="ghost-muted" size="sm" className="backup-cue" title="Knowledge changes pending" aria-label="Knowledge changes pending" onClick={()=>open({type:'settings',tab:'GitHub synchronisation'})}><GitBranchIcon className="size-4"/><span>Knowledge changes pending</span></ChromeButton>}{backupNeeded&&<ChromeButton variant="ghost-muted" size="sm" className="backup-cue" title="Set up backup" aria-label="Set up backup" onClick={()=>open({type:'settings',tab:'Storage and recovery'})}><HardDriveIcon className="size-4"/><span>Set up backup</span></ChromeButton>}<span className="save-state" role="status" aria-label={saveError?'Not saved':'Saved locally'} title={saveError?'Not saved':'Saved locally'}><Icon name={saveError?'x':'check'} size={13}/><span>{saveError?'Not saved':'Saved locally'}</span></span></div>
+   <div className="breadcrumb">{requestsOpen?<span className="breadcrumb-workspace">Requests</span>:view&&<><span className="breadcrumb-project">{activeProject?<ProjectMonogram text={projectMonogram(activeProject.name)} color={generatedProjectColor(activeProject.name)}/>:<SquareDashedIcon className="size-4"/>}<span>{activeProject?.name??"No project"}</span></span><ChevronRightIcon className="size-3"/><span className="breadcrumb-workspace" title={view.kind+" · "+view.name}>{view.name}</span></>}</div>
+   <div className="titlebar-right"><ChromeButton className="icon-button no-drag" title={"Thread details"+(ui.shortcuts.details?" ("+shortcutDisplay(ui.shortcuts.details)+")":"")} disabled={!view||requestsOpen} aria-label={ui.detailsOpen&&!requestsOpen?'Hide details':'Show details'} aria-pressed={ui.detailsOpen&&!requestsOpen} onClick={()=>updateUI({detailsOpen:!ui.detailsOpen})}><SquareMenuIcon className="size-4"/></ChromeButton>{collapsed&&<ChromeButton className="icon-button no-drag review-button" aria-label="Requests" title="Requests" onClick={()=>open({type:'agentRequests'})}><Icon name="inbox"/>{pending+agentPending>0&&<span className="notification-count">{pending+agentPending}</span>}</ChromeButton>}{syncPending&&<ChromeButton variant="ghost-muted" size="sm" className="backup-cue" title="Knowledge changes pending" aria-label="Knowledge changes pending" onClick={()=>open({type:'settings',tab:'GitHub synchronisation'})}><GitBranchIcon className="size-4"/><span>Knowledge changes pending</span></ChromeButton>}{backupNeeded&&<ChromeButton variant="ghost-muted" size="sm" className="backup-cue" title="Set up backup" aria-label="Set up backup" onClick={()=>open({type:'settings',tab:'Storage and recovery'})}><HardDriveIcon className="size-4"/><span>Set up backup</span></ChromeButton>}<span className="save-state" role="status" aria-label={saveLabel} title={saveLabel}><SaveIcon aria-hidden className={saveBusy&&!saveFailed?"size-4 animate-spin":"size-4"}/></span></div>
   </header>
   <div className="shell-content relative">
-   <Sidebar projects={nav.projects} membership={nav.membership} settled={nav.settled} onSettle={(id,settled)=>attempt(()=>setNav(api().execute({type:"settleWorkspace",id,settled})))} onMove={(id,projectId)=>attempt(()=>setNav(api().execute({type:"moveWorkspaceProject",id,projectId})))} onNewProject={()=>open({type:"createProject"})} requestCount={pending+agentPending} newThreadShortcutLabel={shortcutDisplay(ui.shortcuts.newWorkspace)} pinned={nav.pinned} recent={nav.recent} onPin={id=>setNav(api().execute({type:'pinWorkspace',id}))} workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} folded={ui.folded} onFold={folded=>updateUI({folded})} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})} onReviews={()=>open({type:'reviews'})} onRequests={()=>open({type:'agentRequests'})}/>
-   {modal?.type==='agentRequests'||modal?.type==='reviews'?<AgentRequests canResolve={()=>!edits.current.size} workspaceId={modal.type==='reviews'?modal.workspaceId??activeId??undefined:undefined} initialProposalId={modal.type==='reviews'?modal.proposalId:undefined} onClose={close} onResolved={()=>{if(!edits.current.size){refresh();setAgentPending(api().execute({type:'agentPendingCount'}));setReviewEpoch(v=>v+1)}}} onJump={(id,ids)=>{attempt(()=>{const items=api().execute({type:'read',id}).placements.filter(p=>ids.includes(p.id));if(items.length&&!edits.current.size){navigate(items[0]);setSelections(old=>({...old,[id]:items.map(p=>p.id)}))}})}}/>:view?<Workspace renderDetails={ui.detailsOpen?tools=><DetailsPanel tools={tools} view={view} selected={selected} width={detailsWidth} onResize={onDetailsResize} onClose={()=>updateUI({detailsOpen:false})} onCommand={command} onActions={()=>open({type:'actions'})} onRecovery={()=>open({type:'recovery'})} onSection={id=>open({type:'section',id})} onFocus={navigate} onReviews={()=>open({type:'reviews'})}/>:undefined} key={view.id} placementRequest={placementRequest} onPlacementConsumed={()=>setPlacementRequest(null)} editTarget={editTarget} onDiscard={discardEmpty} ui={ui} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push',selectionOnly:true})} onActions={()=>open({type:'actions'})} onCapture={(geometry,kind)=>open({type:'capture',geometry,kind})} onBranch={()=>open({type:'recovery'})} onOwnership={(id,originId)=>{const source=workspaces.find(w=>w.id===id);if(!source)return;const p=api().execute({type:'read',id}).placements.find(p=>p.id===originId);if(p)navigate(p);else switchWorkspace(id)}} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onSection={c=>command(c)} onSectionActions={(id,deleteIntent)=>open({type:'section',id,deleteIntent})} onTransform={(ids,anchor,delta,scale,sectionId,heights,scaledHeights,bypassSpacing)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'transformSelection',exact:true,heights,scaledHeights,bypassSpacing,ids,anchor,delta,scale,sectionId});refresh()})}} onConnect={(fromId,toId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'connect',fromId,toId});refresh()})}} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
+   <Sidebar statuses={statuses} snoozedUntil={nav.snoozedUntil} onSnooze={(id,until)=>attempt(()=>setNav(api().execute({type:'snoozeWorkspace',id,until})))} projects={nav.projects} membership={nav.membership} settled={nav.settled} onSettle={(id,settled)=>attempt(()=>setNav(api().execute({type:"settleWorkspace",id,settled})))} onMove={(id,projectId)=>attempt(()=>setNav(api().execute({type:"moveWorkspaceProject",id,projectId})))} onNewProject={()=>open({type:"createProject"})} requestCount={pending+agentPending} newThreadShortcutLabel={shortcutDisplay(ui.shortcuts.newWorkspace)} pinned={nav.pinned} recent={nav.recent} onPin={id=>setNav(api().execute({type:'pinWorkspace',id}))} workspaces={workspaces} activeId={activeId} width={sidebarWidth} collapsed={collapsed} folded={ui.folded} onFold={folded=>updateUI({folded})} onOpen={switchWorkspace} onNew={()=>open({type:'create'})} onSearch={()=>open({type:'palette'})} onSettings={()=>open({type:'settings'})} onResize={onResize} onRename={w=>open({type:'rename',workspace:w})} onTrash={requestTrash} onOpenTrash={()=>open({type:'workspaceTrash'})} onReviews={()=>open({type:'reviews'})} onRequests={()=>open({type:'agentRequests'})}/>
+   {modal?.type==='agentRequests'||modal?.type==='reviews'?<AgentRequests listFirst={modal.type==="agentRequests"} canResolve={()=>!edits.current.size} workspaceId={modal.type==='reviews'?modal.workspaceId??activeId??undefined:undefined} initialProposalId={modal.type==='reviews'?modal.proposalId:undefined} onClose={close} onResolved={()=>{if(!edits.current.size){refresh();setAgentPending(api().execute({type:'agentPendingCount'}));setReviewEpoch(v=>v+1)}}} onJump={(id,ids)=>{attempt(()=>{const items=api().execute({type:'read',id}).placements.filter(p=>ids.includes(p.id));if(items.length&&!edits.current.size){navigate(items[0]);setSelections(old=>({...old,[id]:items.map(p=>p.id)}))}})}}/>:view?<Workspace renderDetails={ui.detailsOpen?tools=><DetailsPanel tools={tools} view={view} selected={selected} width={detailsWidth} onResize={onDetailsResize} onClose={()=>updateUI({detailsOpen:false})} onCommand={command} onActions={()=>open({type:'actions'})} onRecovery={()=>open({type:'recovery'})} onSection={id=>open({type:'section',id})} onFocus={navigate} onReviews={()=>open({type:'reviews'})}/>:undefined} key={view.id} placementRequest={placementRequest} onPlacementConsumed={()=>setPlacementRequest(null)} editTarget={editTarget} onDiscard={discardEmpty} ui={ui} view={view} workspaces={[...workspaces,...trashed]} camera={camera} onCamera={c=>changeCamera(view.id,c)} onAdd={add} onPull={geometry=>open({type:'pull',geometry})} onPush={()=>open({type:'push',selectionOnly:true})} onActions={()=>open({type:'actions'})} onCapture={(geometry,kind)=>open({type:'capture',geometry,kind})} onBranch={()=>open({type:'recovery'})} onOwnership={(id,originId)=>{const source=workspaces.find(w=>w.id===id);if(!source)return;const p=api().execute({type:'read',id}).placements.find(p=>p.id===originId);if(p)navigate(p);else switchWorkspace(id)}} onDropMaterial={drop} onRefresh={()=>refresh()} onEdit={edit} onSection={c=>command(c)} onSectionActions={(id,deleteIntent)=>open({type:'section',id,deleteIntent})} onTransform={(ids,anchor,delta,scale,sectionId,heights,scaledHeights,bypassSpacing)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'transformSelection',exact:true,heights,scaledHeights,bypassSpacing,ids,anchor,delta,scale,sectionId});refresh()})}} onConnect={(fromId,toId)=>{if(!edits.current.size)attempt(()=>{api().execute({type:'connect',fromId,toId});refresh()})}} onPreview={r=>open({type:'preview',reference:r})} onMention={insert=>open({type:'reference',insert})} selected={selected} onSelect={ids=>setSelections(old=>({...old,[view.id]:ids}))}/>:<main className="empty-library"><h2>Your local library</h2><button className="primary-button" onClick={()=>open({type:'create'})}>New workspace</button><button className="secondary-button" onClick={()=>open({type:'workspaceTrash'})}>Open Trash</button></main>}
 
   </div>
   {notice&&<div className="trash-toast" role="status"><span>{notice.name} moved to Trash</span><button onClick={()=>restoreWorkspace(notice.id)}>Undo</button><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(null)}><Icon name="x"/></button></div>}

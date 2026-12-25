@@ -22,7 +22,6 @@ const api={
   agentHostStatus:()=>ipcRenderer.invoke('agent:host-status'),
   startAgentHost:()=>ipcRenderer.invoke('agent:start-host'),
   stopAgentHost:()=>ipcRenderer.invoke('agent:stop-host'),
-  toggleFullscreen:()=>ipcRenderer.invoke('view:fullscreen'),
   chooseFile:()=>ipcRenderer.invoke('library:choose-file'),
   previewMedia:(url:string,youtube:boolean,refresh=false)=>ipcRenderer.invoke('media:preview',url,youtube,refresh),
   keepOffline:(id:string)=>ipcRenderer.invoke('media:offline',id),

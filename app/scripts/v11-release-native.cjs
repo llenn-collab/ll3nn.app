@@ -64,7 +64,7 @@ async function run(){
  const tableMetrics=await metrics();await c.screenshot(path.join(root,'table.png'))
  // Requests partial review and no auto-cycle. Canvas geometry must remain identical.
  await c.click('[aria-label="Requests"]')
- await c.wait('document.querySelector(".requests-view h2")?.textContent==="Newest"')
+ await c.wait('!!document.querySelector(".review-request")');await c.click(".review-request");await c.wait('document.querySelector(".requests-view h2")?.textContent==="Newest"')
  const requestMetrics=await metrics()
  await c.click('[aria-label="Select capture c0"]');await c.click('[aria-label="Select capture c1"]')
  await button('Accept selected (18)');await c.wait('document.querySelector(".requests-view h2")?.textContent==="Middle"')

@@ -4,13 +4,14 @@ import type {Workspace,WorkspaceKind} from '../core/types'
 import {SidebarThreadHeader} from './t3/SidebarThreadHeader'
 import {SidebarContent,SidebarGroup,SidebarFooter,SidebarMenu,SidebarMenuItem} from './t3/sidebar-layout'
 import {SidebarMenuButton} from './t3/sidebar-menu-button'
+import type {WorkspaceStatus} from './workspaceStatus'
 import {SidebarThreadRow} from './t3/SidebarThreadRow'
 import {TooltipProvider} from './t3/tooltip'
 import {Menu,MenuTrigger,MenuPopup,MenuItem,MenuSeparator,MenuRadioGroup,MenuRadioItem,MenuRadioItemIndicator} from './t3/menu'
 import {CollapsibleSectionHeader} from './t3/CollapsibleSectionHeader'
 import {useSearchQueryHistoryStore} from './t3/searchQueryHistoryStore'
 import {SettingsIcon,GitPullRequestArrowIcon,InboxIcon,ListFilterIcon,Trash2Icon,CheckIcon} from 'lucide-react'
-type Props={projects?:Project[];membership?:Record<string,string>;settled?:string[];onSettle?:(id:string,settled:boolean)=>void;onMove?:(id:string,projectId:string|null)=>void;onNewProject?:()=>void;newThreadShortcutLabel?:string;pinned:string[];recent:string[];onPin:(id:string)=>void;workspaces:Workspace[];activeId:string|null;width:number;collapsed:boolean;folded:Record<WorkspaceKind,boolean>;onFold:(folded:Record<WorkspaceKind,boolean>)=>void;onOpen:(id:string)=>void;onNew:()=>void;onSearch:()=>void;onSettings:()=>void;onResize:(e:PointerEvent)=>void;onRename:(w:Workspace)=>void;onTrash:(w:Workspace)=>void;onOpenTrash:()=>void;onReviews?:()=>void;onRequests?:()=>void;requestCount?:number}
+type Props={statuses?:Record<string,WorkspaceStatus>;projects?:Project[];membership?:Record<string,string>;settled?:string[];onSettle?:(id:string,settled:boolean)=>void;onSnooze?:(id:string,until:number|null)=>void;snoozedUntil?:Record<string,number>;onMove?:(id:string,projectId:string|null)=>void;onNewProject?:()=>void;newThreadShortcutLabel?:string;pinned:string[];recent:string[];onPin:(id:string)=>void;workspaces:Workspace[];activeId:string|null;width:number;collapsed:boolean;folded:Record<WorkspaceKind,boolean>;onFold:(folded:Record<WorkspaceKind,boolean>)=>void;onOpen:(id:string)=>void;onNew:()=>void;onSearch:()=>void;onSettings:()=>void;onResize:(e:PointerEvent)=>void;onRename:(w:Workspace)=>void;onTrash:(w:Workspace)=>void;onOpenTrash:()=>void;onReviews?:()=>void;onRequests?:()=>void;requestCount?:number}
 export function Sidebar(p:Props){
  const [query,setQuery]=useState(''),[scope,setScope]=useState('All projects'),[highlight,setHighlight]=useState(0),[pinnedOpen,setPinnedOpen]=useState(true),[settledOpen,setSettledOpen]=useState(false),[workingOpen,setWorkingOpen]=useState(true)
  const search=useRef<HTMLInputElement>(null),history=useSearchQueryHistoryStore(),searching=!!query.trim()
@@ -39,7 +40,7 @@ export function Sidebar(p:Props){
  }
  if(p.collapsed)return null
  const utility=(label:string,icon:ReactNode,onClick?:()=>void)=>onClick?<SidebarMenuItem className="shrink-0"><SidebarMenuButton size="icon" aria-label={label} title={label} onClick={onClick}>{icon}</SidebarMenuButton></SidebarMenuItem>:null
- const renderRow=(w:Workspace,i?:number)=><SidebarThreadRow searchIndex={i} highlighted={i!==undefined&&activeIndex===i} key={w.id} workspace={w} active={p.activeId===w.id} pinned={p.pinned.includes(w.id)} onOpen={()=>activate(w)} onRename={()=>p.onRename(w)} onPin={()=>p.onPin(w.id)} onTrash={()=>p.onTrash(w)} project={projects.find(project=>project.id===membership[w.id])} projects={projects} settled={settled.includes(w.id)} onSettle={p.onSettle?()=>p.onSettle!(w.id,!settled.includes(w.id)):undefined} onMove={p.onMove?id=>p.onMove!(w.id,id):undefined} working={!settled.includes(w.id)&&w.id===p.activeId&&w.kind==="Canvas"}/>
+ const renderRow=(w:Workspace,i?:number)=><SidebarThreadRow searchIndex={i} highlighted={i!==undefined&&activeIndex===i} key={w.id} workspace={w} status={p.statuses?.[w.id]} snoozed={!!p.snoozedUntil?.[w.id]} onSnooze={p.onSnooze?until=>p.onSnooze!(w.id,until):undefined} active={p.activeId===w.id} pinned={p.pinned.includes(w.id)} onOpen={()=>activate(w)} onRename={()=>p.onRename(w)} onPin={()=>p.onPin(w.id)} onTrash={()=>p.onTrash(w)} project={projects.find(project=>project.id===membership[w.id])} projects={projects} settled={settled.includes(w.id)} onSettle={p.onSettle?()=>p.onSettle!(w.id,!settled.includes(w.id)):undefined} onMove={p.onMove?id=>p.onMove!(w.id,id):undefined} working={!settled.includes(w.id)&&w.id===p.activeId&&w.kind==="Canvas"}/>
  const pinnedRows=rows.filter(w=>p.pinned.includes(w.id)&&!settled.includes(w.id))
  const working=rows.filter(w=>w.id===p.activeId&&w.kind==="Canvas"&&!settled.includes(w.id)&&!p.pinned.includes(w.id))
  const remaining=rows.filter(w=>!p.pinned.includes(w.id)&&!settled.includes(w.id)&&!working.some(x=>x.id===w.id))
@@ -52,13 +53,13 @@ export function Sidebar(p:Props){
  </button>}
  {searching?<ul role="listbox" aria-label="Thread search results" id="sidebar-thread-search-results" className="flex flex-col gap-px">{rows.map((w,i)=>renderRow(w,i))}</ul>:<>
  {pinnedRows.length>0&&<><CollapsibleSectionHeader expanded={pinnedOpen} accessory={<span className="tabular-nums font-normal">{pinnedRows.length}</span>} onClick={()=>setPinnedOpen(v=>!v)}>Pinned</CollapsibleSectionHeader>{pinnedOpen&&<ul aria-label="Pinned" className="flex flex-col gap-px">{pinnedRows.map(w=>renderRow(w))}</ul>}</>}
- {working.length>0&&<><CollapsibleSectionHeader expanded={workingOpen} accessory={<span className="tabular-nums font-normal">{working.length}</span>} onClick={()=>setWorkingOpen(v=>!v)}>Working</CollapsibleSectionHeader>{workingOpen&&<ul aria-label="Working" className="flex flex-col gap-px">{working.map(w=>renderRow(w))}</ul>}</>}
  {remaining.length>0&&<ul aria-label="Recent" className="flex flex-col gap-px">{remaining.map(w=>renderRow(w))}</ul>}
 
  </>}
  {rows.length===0&&<p className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">{query?'No threads found':'No threads yet'}</p>}
  </SidebarGroup>
  </SidebarContent>
+ {!searching&&working.length>0&&<div className="px-2 pb-1"><CollapsibleSectionHeader expanded={workingOpen} accessory={<span className="tabular-nums font-normal">{working.length}</span>} onClick={()=>setWorkingOpen(v=>!v)}>Working</CollapsibleSectionHeader>{workingOpen&&<ul aria-label="Working" className="flex flex-col gap-px">{working.map(w=>renderRow(w))}</ul>}</div>}
  {!searching&&p.settled!==undefined&&<div className="px-2 pb-1"><CollapsibleSectionHeader expanded={settledOpen} accessory={<span className="tabular-nums font-normal">{settledRows.length}</span>} onClick={()=>setSettledOpen(v=>!v)}>Settled</CollapsibleSectionHeader>{settledOpen&&<ul aria-label="Settled" className="max-h-[35vh] overflow-y-auto flex flex-col gap-px">{settledRows.map(w=>renderRow(w))}</ul>}</div>}
  <SidebarFooter className="@container"><SidebarMenu className="flex-row items-center">{utility('Settings',<SettingsIcon/>,p.onSettings)}{utility('Requests',<><InboxIcon/>{!!p.requestCount&&<span className="notification-count" aria-hidden>{p.requestCount}</span>}</>,p.onRequests)}{utility('Trash',<Trash2Icon/>,p.onOpenTrash)}</SidebarMenu></SidebarFooter>
  <div className="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" onPointerDown={p.onResize}/>

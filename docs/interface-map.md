@@ -60,3 +60,6 @@ Q274 requires upstream behaviour, including the components that consume these se
 ## Context menus
 
 Q299–300 place actions absent from Thread Details in the relevant right-click menu. Keep text and table formatting there. Connections is a provisional submenu. Avoid floating toolbars. Q303 permits inspecting transient canvas controls in Developer mode.
+
+## v1.2 feedback vocabulary
+See [the numbered acceptance map](v1.2-feedback-acceptance.md). Use trailing-edge aligned anchored menus; retain pointer anchoring and collision handling. The main sidebar and Thread Details are exclusive, the latter uses SquareMenu and Command-Shift-B. The project breadcrumb identifies the workspace, not its type. Workspace cards follow the three-line ThreadRow pattern and show only authentic local lifecycle metadata. Global Requests follows the Issues list-first surface in either sidebar state; select a row for review. Use semantic save glyphs rather than persistent save text.

@@ -38,7 +38,7 @@ export type Command =
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
   | {type:'fitText';id:string;width?:number}
-  | {type:'normalizeSpacing';workspaceId:string}
+  | {type:'normalizeSpacing';workspaceId:string;heights?:Record<string,number>}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
@@ -154,7 +154,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
   switch(command.type){
     case 'interpretPaste':value=interpretPaste(command.source);break
     case 'exportPortable':{const p=l.exportPortable(command.scope);value=command.format==='ll3nn'||command.format==='json'?{text:JSON.stringify(p,null,2),losses:['Portable copies exclude trash, commits, requests and earlier revisions. Use library backup for full recovery.']}:portableText(p,command.format);break}
-    case 'previewPortable':{const pkg=validatePortable(command.document);value=planPortableWorkspace(pkg.workspaces[0],command.destination?l.readWorkspace(command.destination).placements:[],command.offset,command.layout,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined);break}
+    case 'previewPortable':{const pkg=validatePortable(command.document);value=planPortableWorkspace(pkg.workspaces[0],command.destination?l.readWorkspace(command.destination).placements:[],command.offset,command.layout,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined,l.preferredPlacementGap());break}
     case 'importPortable':value=l.importPortable(command.destination,command.document,command.offset,command.layout);break
     case 'agentGrants':value=new AgentService(l).grants();break
     case 'agentGrant':value=new AgentService(l).grant(command.name,command.workspaceIds,command.level);break
@@ -180,7 +180,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
     case 'fitText':value=l.fitText(command.id,command.width);break
-    case 'normalizeSpacing':value=l.normalizeSpacing(command.workspaceId);break
+    case 'normalizeSpacing':value=l.normalizeSpacing(command.workspaceId,command.heights);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break

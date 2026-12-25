@@ -96,12 +96,12 @@ export function validatePortable(input:unknown):PortableDocument{
 }
 type Rect={x:number;y:number;width:number;height:number}
 export type LayoutNode={id:string;width:number;height:number;x?:number;y?:number}
-export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId'|'toId'>[],occupied:Rect[],origin:{x:number;y:number},mode:LayoutMode):Record<string,{x:number;y:number}>{
+export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId'|'toId'>[],occupied:Rect[],origin:{x:number;y:number},mode:LayoutMode,preferredGap?:number):Record<string,{x:number;y:number}>{
  if(!['automatic','hierarchical','mind map','horizontal flow','vertical flow','grid','clustered','freeform'].includes(mode))throw new Error('Unknown layout')
  if(!num(origin.x)||!num(origin.y))throw new Error('Invalid layout origin')
- const result:Record<string,{x:number;y:number}>=Object.create(null),placed=[...occupied],gap=40
+ const result:Record<string,{x:number;y:number}>=Object.create(null),placed=[...occupied],gap=preferredGap??40
  const overlaps=(r:Rect,s:Rect)=>r.x<s.x+s.width+gap&&r.x+r.width+gap>s.x&&r.y<s.y+s.height+gap&&r.y+r.height+gap>s.y
- const w=Math.max(280,...nodes.map(n=>n.width+gap)),h=Math.max(140,...nodes.map(n=>n.height+gap)),cols=Math.max(1,Math.ceil(Math.sqrt(nodes.length)))
+ const w=Math.max(preferredGap===undefined?280:gap,...nodes.map(n=>n.width+gap)),h=Math.max(preferredGap===undefined?140:gap,...nodes.map(n=>n.height+gap)),cols=Math.max(1,Math.ceil(Math.sqrt(nodes.length)))
  const incoming=new Map(nodes.map(n=>[n.id,0])),depth=new Map(nodes.map(n=>[n.id,0])),outgoing=new Map<string,string[]>()
  for(const e of edges)if(incoming.has(e.fromId)&&incoming.has(e.toId)){incoming.set(e.toId,incoming.get(e.toId)!+1);outgoing.set(e.fromId,[...(outgoing.get(e.fromId)??[]),e.toId])}
  const queue=nodes.filter(n=>!incoming.get(n.id)).map(n=>n.id);for(let i=0;i<queue.length;i++){const key=queue[i];for(const next of outgoing.get(key)??[]){depth.set(next,Math.max(depth.get(next)!,depth.get(key)!+1));incoming.set(next,incoming.get(next)!-1);if(!incoming.get(next))queue.push(next)}}
@@ -125,8 +125,8 @@ export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId
   const d=depth.get(n.id)??0,slot=bands.get(d)??0;bands.set(d,slot+1)
   let x=origin.x,y=origin.y
   if(anchored.has(n.id))continue
-  if(effective==='horizontal flow'){x+=i*w}
-  else if(effective==='vertical flow'){y+=i*h}
+  if(effective==='horizontal flow'){x+=preferredGap===undefined?i*w:nodes.slice(0,i).reduce((total,p)=>total+p.width+gap,0)}
+  else if(effective==='vertical flow'){y+=preferredGap===undefined?i*h:nodes.slice(0,i).reduce((total,p)=>total+p.height+gap,0)}
   else if(effective==='hierarchical'){x+=d*w;y+=slot*h}
   else if(effective==='mind map'){const band=radialBands.get(d)!,index=band.findIndex(b=>b.id===n.id);if(d===0&&band.length===1){x+=0;y+=0}else{const radius=Math.max(1,d)*Math.max(w,h)*(1+band.length/6),angle=2*Math.PI*index/Math.max(1,band.length)-Math.PI/2;x+=Math.round(radius*Math.cos(angle));y+=Math.round(radius*Math.sin(angle))}}
   else if(effective==='clustered'){const c=cluster.get(n.id)!;x+=(c.index%c.columns)*w;y+=c.offset+Math.floor(c.index/c.columns)*h}
@@ -137,10 +137,10 @@ export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId
  }return result
 }
 export function estimatePortableHeight(p:Pick<Placement,'content'|'kind'|'width'>){const v=readStructured(p.content);if(v?.kind==='table')return 80+v.rows.length*36;if(v?.kind==='checklist')return 70+v.items.length*32;if(v?.kind==='code')return 60+v.source.split('\n').length*22;if(p.kind==='image')return Math.max(160,p.width*.75);return Math.max(100,Math.ceil(documentText(p.content).length/Math.max(12,p.width/9))*24+40)}
-export function planPortableWorkspace(w:WorkspaceView,occupied:Placement[],offset:{x:number;y:number},mode:LayoutMode,anchors?:string[]){
+export function planPortableWorkspace(w:WorkspaceView,occupied:Placement[],offset:{x:number;y:number},mode:LayoutMode,anchors?:string[],preferredGap?:number){
  const explicit=anchors?new Set(anchors):null
  const existing=occupied.map(p=>({id:p.id,x:p.x,y:p.y,width:p.width,height:estimatePortableHeight(p)}))
- const positions=layoutPositions(w.placements.map(p=>({id:p.id,...(!explicit||explicit.has(p.id)?{x:p.x,y:p.y}:{}),width:p.width,height:estimatePortableHeight(p)})),w.connections,existing,offset,mode)
+ const positions=layoutPositions(w.placements.map(p=>({id:p.id,...(!explicit||explicit.has(p.id)?{x:p.x,y:p.y}:{}),width:p.width,height:estimatePortableHeight(p)})),w.connections,existing,offset,mode,preferredGap)
  const boxes=w.placements.map(p=>({id:p.id,...positions[p.id],width:p.width,height:estimatePortableHeight(p)}))
  const conflicts=boxes.filter(a=>existing.some(b=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y)).map(b=>b.id)
  return {positions,boxes,existing,conflicts}

@@ -43,7 +43,9 @@ test('duplicate preserves selected internal links without sharing identities or 
   l.flags([p.id],{locked:true})
   const copies=l.duplicateSelection([p.id,q.id])
   expect(copies).toHaveLength(2);expect(copies[0].itemId).not.toBe(p.itemId);expect(copies[0].content).toEqual(p.content)
-  expect(copies[0]).toMatchObject({x:42,y:52,locked:false})
+  // Q51: duplicates are placed one preferred gap beyond the source envelope.
+  expect(copies[0]).toMatchObject({x:q.x+q.width+13,y:p.y,locked:false})
+  expect(copies[1].x-copies[0].x).toBe(q.x-p.x);expect(copies[1].y-copies[0].y).toBe(q.y-p.y)
   expect(l.readWorkspace(w.id).connections.filter(c=>copies.some(p=>p.id===c.fromId))).toHaveLength(1)
   expect(l.placement(p.id).x).toBe(10);l.undo(w.id);expect(l.readWorkspace(w.id).placements).toHaveLength(3)
  }finally{l.close()}

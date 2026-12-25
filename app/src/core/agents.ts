@@ -102,7 +102,7 @@ export class AgentService{
    case 'layout':{
     this.scope(g,c.workspaceId);const parsed=interpretPaste(c.source)
     if(parsed.document.workspaces.length!==1)throw new Error('Preview one workspace at a time')
-    return {interpretation:parsed,preview:planPortableWorkspace(parsed.document.workspaces[0],this.l.readWorkspace(c.workspaceId).placements,c.offset,c.layout??parsed.layout,Array.isArray(parsed.document.extensions?.anchorIds)?parsed.document.extensions.anchorIds as string[]:undefined)}
+    return {interpretation:parsed,preview:planPortableWorkspace(parsed.document.workspaces[0],this.l.readWorkspace(c.workspaceId).placements,c.offset,c.layout??parsed.layout,Array.isArray(parsed.document.extensions?.anchorIds)?parsed.document.extensions.anchorIds as string[]:undefined,this.l.preferredPlacementGap())}
    }
    case 'list':return this.l.listWorkspaces().filter(w=>g.workspaceIds.includes(w.id))
    case 'read':this.scope(g,c.workspaceId);return this.l.readWorkspace(c.workspaceId)

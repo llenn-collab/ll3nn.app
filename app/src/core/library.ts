@@ -1,13 +1,13 @@
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
 import {requestLanding} from './requestLanding'
-import {tidyUnits,reflowAround,planCollectiveScale,compactGrid,type LayoutRect,type LayoutChange,type ReflowMeasurement} from './arrangement'
+import {tidyUnits,reflowAround,planCollectiveScale,compactGrid,nearestFreeOrigin,type LayoutRect,type LayoutChange,type ReflowMeasurement} from './arrangement'
 import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import {readStructured} from './structured'
 import {readUISettings,canvasSizes,spacingPolicy} from './preferences'
-import {buildSpatialScopes,normalizeSpacingPolicy,unitRects,type SpatialScope} from './spatialGrammar'
+import {buildSpatialScopes,unitRects,evaluateSpatial,type SpatialScope} from './spatialGrammar'
 import {applyTextWidthAction,type SizingBox} from './textSizing'
 import {describePlanFailure,planNormalize} from './planner'
 import { History } from './history'
@@ -282,34 +282,56 @@ export class Library {
   // Q54: explicit, undoable normalization. Setting changes never move existing
   // arrangements on their own; this action repairs only invalid gaps, refuses
   // locked material and keeps a section envelope as an owner decision.
-  normalizeSpacing(workspaceId:string){
+  normalizeSpacing(workspaceId:string,measured?:Record<string,number>){
     const view=this.readWorkspace(workspaceId)
-    const ui=readUISettings(this.getSetting('uiSettings',null)),policy=normalizeSpacingPolicy(spacingPolicy(ui))
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
     if(!policy.enabled)throw new Error('Enable Fibonacci spacing before normalizing')
-    const heights=Object.fromEntries(view.placements.map(p=>[p.id,estimatePortableHeight(p)]))
-    const input={placements:view.placements.map(p=>({id:p.id,x:p.x,y:p.y,width:p.width,locked:!!p.locked,groupId:p.groupId,groupPath:p.groupPath??null,sectionId:p.sectionId??null})),sections:view.sections,heights}
-    const scopes:SpatialScope[]=[]
-    const walk=(scope:SpatialScope)=>{if(scope.skipped)return;scopes.push(scope);scope.children.forEach(walk)}
-    buildSpatialScopes(input).forEach(walk)
-    const deltas=new Map<string,{x:number;y:number}>()
-    for(const scope of scopes){
-      const plan=planNormalize(unitRects(scope),policy)
-      if(!plan.ok)throw new Error(describePlanFailure(plan))
-      const planned=new Map(plan.units.map(unit=>[unit.id,unit]))
-      for(const unit of scope.units){
-        const next=planned.get(unit.id)!
-        const dx=next.x-unit.x,dy=next.y-unit.y
-        if(!dx&&!dy)continue
-        if(unit.kind==='section')throw new Error('Move the section envelope deliberately before normalizing its neighbours')
-        for(const member of unit.members)deltas.set(member,{x:dx,y:dy})
+    const placements=view.placements.map(p=>({...p})),sections=(view.sections??[]).map(s=>({...s}))
+    const heights=Object.fromEntries(placements.map(p=>{const h=measured?.[p.id];return [p.id,typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(p)]}))
+    const input={placements,sections,heights}
+    const scopes=()=>{const result:SpatialScope[]=[];const walk=(scope:SpatialScope)=>{if(scope.skipped)return;scope.children.forEach(walk);result.push(scope)};buildSpatialScopes(input).forEach(walk);return result}
+    const originalPlacement=new Map(view.placements.map(p=>[p.id,p])),originalSection=new Map((view.sections??[]).map(s=>[s.id,s]))
+    const changed=(a:{x:number;y:number;width:number},b:{x:number;y:number;width:number})=>a.x!==b.x||a.y!==b.y||a.width!==b.width
+    for(const id of scopes().map(s=>s.id)){
+      const scope=scopes().find(s=>s.id===id)!
+      if(scope.units.length>1){
+        const plan=planNormalize(unitRects(scope),policy)
+        if(!plan.ok)throw new Error(describePlanFailure(plan))
+        const planned=new Map(plan.units.map(unit=>[unit.id,unit]))
+        for(const unit of scope.units){
+          const next=planned.get(unit.id)!,dx=next.x-unit.x,dy=next.y-unit.y
+          if(!dx&&!dy)continue
+          if(unit.kind==='section'){
+            const tree=new Set([unit.members[0]])
+            for(let i=0;i<sections.length;i++)for(const s of sections)if(s.parentId&&tree.has(s.parentId))tree.add(s.id)
+            for(const s of sections)if(tree.has(s.id)){s.x+=dx;s.y+=dy}
+            for(const p of placements)if(p.sectionId&&tree.has(p.sectionId)){p.x+=dx;p.y+=dy}
+          }else for(const p of placements)if(unit.members.includes(p.id)){p.x+=dx;p.y+=dy}
+        }
+      }
+      // Child repairs can enlarge a section envelope. Rebuild its parent scope
+      // from the new geometry, not the stale pre-normalization bounds.
+      if(scope.kind==='section'){
+        const section=sections.find(s=>'section:'+s.id===scope.id)!
+        const members=placements.filter(p=>p.sectionId===section.id),children=sections.filter(s=>s.parentId===section.id)
+        if(members.some(p=>changed(p,originalPlacement.get(p.id)!))||children.some(s=>changed(s,originalSection.get(s.id)!)||s.height!==originalSection.get(s.id)!.height)){
+          if(section.locked)throw new Error('Locked section blocks normalization')
+          Object.assign(section,frame([...members.map(p=>({...p,height:heights[p.id]})),...children],section))
+        }
       }
     }
-    if(!deltas.size)return true
-    return this.mutate(workspaceId,()=>{
-      const update=this.db.prepare('UPDATE placements SET x=x+?,y=y+? WHERE id=?')
-      for(const [id,delta] of deltas)update.run(delta.x,delta.y,id)
-      return true
-    })
+    const report=evaluateSpatial(input,policy)
+    if(!report.ok)throw new Error(report.violations[0].message)
+    const moves=placements.filter(p=>changed(p,originalPlacement.get(p.id)!)),sectionMoves=sections.filter(s=>changed(s,originalSection.get(s.id)!)||s.height!==originalSection.get(s.id)!.height)
+    if(!moves.length&&!sectionMoves.length)return true
+    const before=this.snapshot(workspaceId)
+    this.db.transaction(()=>{
+      this.assertWritable(moves.map(p=>this.row(p.id)))
+      for(const p of moves){geometry(p);this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?').run(p.x,p.y,p.id)}
+      for(const s of sectionMoves){const row=this.sectionRow(s.id);if(row.locked||this.ancestors(row.parentId).some(a=>a.locked))throw new Error('Locked section blocks normalization');this.writeSection(this.validateSection({...row,x:s.x,y:s.y,width:s.width,height:s.height}))}
+    })()
+    this.record(workspaceId,before,this.snapshot(workspaceId))
+    return true
   }
   edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number,measurement?:ReflowMeasurement):Placement&{layoutWarning?:string}{
     const row=this.row(id),serialized=validateDoc(doc)
@@ -388,7 +410,8 @@ export class Library {
         const height=ratio!==undefined?Math.max(48,g.width/ratio+32):estimatePortableHeight({width:g.width,content:doc,kind})
         return {row,id:row.id,x:g.x,y:g.y,width:g.width,height}
       })
-      const result=compactGrid(prepared,g,8).map(p=>{const row={...p.row,...geometry({x:p.x,y:p.y,width:p.width})};this.insertRow(row);return this.unpack(row)})
+      const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+      const result=compactGrid(prepared,g,policy.enabled?policy.preferredGap:8).map(p=>{const row={...p.row,...geometry({x:p.x,y:p.y,width:p.width})};this.insertRow(row);return this.unpack(row)})
       this.setSetting(key,{workspaceId:id,ids:result.map(p=>p.id)})
       return result
     })
@@ -453,11 +476,19 @@ export class Library {
     return this.mutate(workspaceId,()=>{
       const copies=new Map<string,string>(),groups=new Map<string,string>()
       const selectedPath=exact?this.selectedPaths(rows):pathOf
+      const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+      let dx=32,dy=32
+      if(policy.enabled){
+        const x=Math.min(...rows.map(p=>p.x)),y=Math.min(...rows.map(p=>p.y)),right=Math.max(...rows.map(p=>p.x+p.width)),bottom=Math.max(...rows.map(p=>p.y+estimatePortableHeight(this.unpack(p))))
+        const view=this.readWorkspace(workspaceId),occupied=[...view.placements.map(p=>({...p,height:estimatePortableHeight(p)})),...(view.sections??[])]
+        const origin=nearestFreeOrigin({x:right+policy.preferredGap,y},{width:right-x,height:bottom-y},occupied,policy.preferredGap)
+        dx=origin.x-x;dy=origin.y-y
+      }
       for(const p of rows){
         const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
         const revisionId=this.revision(itemId,this.revisionContent(p.revisionId))
         const path=selectedPath(p)
-        const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:path.length?p.locked:0,...remap(membership(path),groups,randomUUID),sectionId:null,x:p.x+32,y:p.y+32}
+        const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:path.length?p.locked:0,...remap(membership(path),groups,randomUUID),sectionId:null,x:p.x+dx,y:p.y+dy}
         geometry(row);this.insertRow(row);copies.set(p.id,row.id)
       }
       for(const c of this.readWorkspace(workspaceId).connections){const fromId=copies.get(c.fromId),toId=copies.get(c.toId);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),originId:null,fromId,toId})}
@@ -732,7 +763,10 @@ export class Library {
       const height=(r:Row)=>{const h=measured?.[r.id];return typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(this.unpack(r))}
       units.push({id:key,x,y,width:Math.max(...members.map(r=>r.x+r.width))-x,height:Math.max(...members.map(r=>r.y+height(r)))-y,locked:members.some(r=>r.locked||groupLocked(r))})
     }
-    const planned=tidyUnits(units,readUISettings(this.getSetting('uiSettings',null)).preferredGap)
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+    const withinSection=!!rows[0].sectionId&&rows.every(r=>r.sectionId===rows[0].sectionId)
+    const withinGroup=exact&&pathOf(rows[0]).some(g=>!selectedPath(rows[0]).some(x=>x.id===g.id)&&rows.every(r=>pathOf(r).some(x=>x.id===g.id)))
+    const planned=tidyUnits(units,withinSection||withinGroup?policy.hierarchyGap:policy.preferredGap)
     const deltas=new Map(planned.map(p=>{const old=units.find(u=>u.id===p.id)!;return [p.id,{x:p.x-old.x,y:p.y-old.y}]}))
     return this.mutate(id,()=>{
       const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
@@ -990,6 +1024,7 @@ export class Library {
     const values=Object.values(extensionsByWorkspace),extensions=values.every(v=>JSON.stringify(v)===JSON.stringify(values[0]))?values[0]:{workspaceExtensions:extensionsByWorkspace}
     return validatePortable({format:'ll3nn',version:1,scope:partial?'selection':scope.workspaceIds.length>1?'library':'workspace',workspaces:[...views.values()],revisions:[...revisions.values()],assets:[...assets.values()],outsideRefs:refs.filter(r=>r.kind==='edge'||!views.has(r.to)),extensions})
   }
+  preferredPlacementGap(){const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)));return policy.enabled?policy.preferredGap:undefined}
   importPortable(destination:string|null,input:unknown,offset:{x:number;y:number},mode:LayoutMode){
     const pkg=validatePortable(input);if(!Number.isFinite(offset.x)||!Number.isFinite(offset.y))throw new Error('Invalid import position')
     if(destination&&pkg.workspaces.length!==1)throw new Error('Import multiple workspaces as new workspaces')
@@ -1002,7 +1037,7 @@ export class Library {
       for(const r of pkg.revisions){if(!itemIds.has(r.itemId)){fresh(itemIds,r.itemId);this.db.prepare('INSERT INTO items VALUES(?)').run(itemIds.get(r.itemId))}revisionIds.set(r.id,this.revision(itemIds.get(r.itemId)!,rewrite(r.content) as Document))}
       for(const w of pkg.workspaces){
         const id=workspaceIds.get(w.id)!,estimate=estimatePortableHeight
-        const plan=planPortableWorkspace(w,this.readWorkspace(id).placements,offset,mode,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined)
+        const plan=planPortableWorkspace(w,this.readWorkspace(id).placements,offset,mode,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined,this.preferredPlacementGap())
         if(plan.conflicts.length)throw new Error('Import overlaps existing material; reposition the preview')
         const positions=plan.positions
         for(const s of w.sections??[]){const members=w.placements.filter(p=>p.sectionId===s.id);let g={x:s.x+offset.x,y:s.y+offset.y,width:s.width,height:s.height};if(mode!=='freeform'&&members.length){const x=Math.min(...members.map(p=>positions[p.id].x))-24,y=Math.min(...members.map(p=>positions[p.id].y))-44;g={x,y,width:Math.max(80,...members.map(p=>positions[p.id].x+p.width-x+24)),height:Math.max(60,...members.map(p=>positions[p.id].y+estimate(p)-y+24))}}this.insertSection(this.validateSection({...s,...g,id:sectionIds.get(s.id)!,workspaceId:id,parentId:s.parentId?sectionIds.get(s.parentId)!:null,locked:Number(s.locked),collapsed:Number(s.collapsed)}))}

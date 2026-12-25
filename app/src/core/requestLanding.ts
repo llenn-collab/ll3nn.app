@@ -9,7 +9,7 @@ export function requestLanding(l:Library,id:string,items:Capture[]):Geometry[]{
  const view=l.readWorkspace(id)
  const occupied=[...view.placements.map(p=>({...p,height:estimatePortableHeight(p)})),...view.sections??[]]
  const camera=l.getSetting<Record<string,{x:number;y:number;scale:number}>>('cameras',{})[id]??{x:0,y:0,scale:1}
- const gap=8
+ const gap=l.preferredPlacementGap()??8
  // An authored group is one rigid grid unit; its local member offsets survive.
  const units:{x:number;y:number;width:number;height:number;members:number[]}[]=[]
  const grouped=new Map<string,number[]>()

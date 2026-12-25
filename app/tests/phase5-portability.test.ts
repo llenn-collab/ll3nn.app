@@ -60,6 +60,6 @@ test('graph JSON retains explicit anchors, fills missing positions, and blocks o
   expect(l.readWorkspace(w.id).placements).toEqual([existing])
   const result=l.importPortable(w.id,p.document,{x:600,y:600},'freeform')
   expect(l.placement(result.placementIds[0]).x).toBe(600)
-  const next=l.placement(result.placementIds[1]);expect(next.x>=1000||next.y>=740).toBe(true)
+  const anchor=l.placement(result.placementIds[0]),next=l.placement(result.placementIds[1]);expect(next.x>=anchor.x+anchor.width+13||next.y>=anchor.y+100+13).toBe(true)
  }finally{l.close()}
 })

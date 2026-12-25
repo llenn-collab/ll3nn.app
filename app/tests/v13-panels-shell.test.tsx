@@ -152,3 +152,19 @@ test('closing the focused pane restores trigger focus and palette Escape restore
   expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe('details')
  }finally{cleanup();l.close()}
 })
+test('Fibonacci settings normalization invokes the active workspace command and supports undo',()=>{
+ const {l,w,writes}=setup()
+ try{
+  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:117,y:0,width:100})
+  const r=render(<Shell/>)
+  fireEvent.click(r.getByRole('button',{name:'Settings'}))
+  fireEvent.click(r.getByRole('button',{name:'Fibonacci spacing'}))
+  const normalize=r.getByRole('button',{name:'Normalize canvas spacing'}) as HTMLButtonElement
+  expect(normalize.disabled).toBe(false)
+  fireEvent.click(normalize)
+  expect(writes).toHaveBeenCalledWith(expect.objectContaining({type:'normalizeSpacing',workspaceId:w.id}))
+  expect(l.placement(a.id).x).toBe(0)
+  expect(l.placement(b.id).x).toBe(121)
+  l.undo(w.id);expect(l.placement(b.id).x).toBe(117)
+ }finally{cleanup();l.close()}
+})

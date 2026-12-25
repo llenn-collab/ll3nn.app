@@ -207,10 +207,10 @@ export function Shell(){
    }
   }
   attempt(()=>{
-   if(c.type==='tidy'){
+   if(c.type==='tidy'||c.type==='normalizeSpacing'){
     const measured:Record<string,number>={}
     for(const el of document.querySelectorAll<HTMLElement>('.text-box[data-box-id]')){const id=el.dataset.boxId;if(id)measured[id]=el.getBoundingClientRect().height/camera.scale}
-    c={...c,measured,exact:true}
+    c=c.type==='tidy'?{...c,measured,exact:true}:{...c,heights:measured}
    }
    api().execute(c);refresh();if(c.type==='trash')setSelections(old=>({...old,[activeId!]:[]}));close()})}
  const navigate=(p:Placement)=>{if(edits.current.size)return;switchWorkspace(p.workspaceId);const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect();changeCamera(p.workspaceId,{x:(el?.width??800)/2-p.x-p.width/2,y:(el?.height??600)/2-p.y-50,scale:1});setSelections(old=>({...old,[p.workspaceId]:[p.id]}))}
@@ -350,7 +350,7 @@ export function Shell(){
   {modal?.type==='actions'&&view&&selected.length>0&&<MaterialActions view={view} selected={selected} onClose={close} onCommand={command}/>}
   {modal?.type==='capture'&&activeId&&<Capture workspaceId={activeId} geometry={modal.geometry} kind={modal.kind} onClose={close} onCaptured={captured}/>}
   {modal?.type==='searchPreview'&&<SearchPreview result={modal.result} workspaces={workspaces} activeId={activeId} onClose={close} onNavigate={navigate} onPull={p=>open({type:'pull',initialSource:p,geometry:{x:120,y:120,width:p.width}})}/>}
-  {modal?.type==='settings'&&<Settings initialTab={modal.tab} theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setDetailsWidth(nextUI.detailsWidth);cameraWrites.current.clear();current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
+  {modal?.type==='settings'&&<Settings initialTab={modal.tab} theme={theme} ui={ui} onUI={updateUI} onTheme={updateTheme} onClose={close} onNormalize={activeId&&!requestsOpen?()=>command({type:'normalizeSpacing',workspaceId:activeId}):undefined} onSwitch={()=>{const list=api().execute({type:'list'}),p=api().execute({type:'getPreferences'}),id=list.find(w=>w.id===p.activeWorkspace)?.id??list[0]?.id??null;setWorkspaces(list);setTrashed(api().execute({type:'listTrashedWorkspaces'}));setActiveId(id);setView(id?api().execute({type:'read',id}):null);setTheme(p.theme);const nextUI=api().execute({type:'uiSettings'});setUI(nextUI);setSidebarWidth(nextUI.sidebarWidth);setDetailsWidth(nextUI.detailsWidth);cameraWrites.current.clear();current.current.session=api().execute({type:'librarySession'});current.current.activeId=id;setError(null);setNotice(null);setCameras(api().execute({type:'cameraState'}));setNav(api().execute({type:'navigation'}));setBack([]);setForward([]);setSelections({});revisions.current.clear();close()}}/>}
   {modal?.type==='tableSize'&&<TableSize close={close} choose={(r,c)=>createMaterial('table',[r,c])}/>}
   {modal?.type==='palette'&&<CommandPalette key="palette" items={items} onClose={close} searchItems={searchItems} workspaces={workspaces}/>}
   {modal?.type==='reference'&&<CommandPalette key="reference" items={referenceItems} onClose={close} placeholder="Reference a workspace…"/>}

@@ -43,3 +43,7 @@ The [v1.1 design interview](docs/v1.1-interview.md) closed at Q307. Start planni
 ## v1.3.0 Wayfinder #23 source catalogue implementation
 
 The pinned synthetic manifest and Developer Mode inspector are available. See [source catalogue and verifier](app/docs/t3-catalogue-v13.md). Prototype mapping and native matched-state comparison are separate #27/#25 work; no release, installation or production library changes.
+
+## v1.3 Wayfinder integration candidate (#16)
+
+Eight issue branches (#17, #18, #19, #21, #22, #25, #27, #28) are integrated on `wayfinder/16-integration-candidate`. No installation or release approval. See [integration status](docs/v1.3-integration-status.md). Keep unresolved child issues and #16 open.

@@ -160,3 +160,7 @@ The [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) tracks p
 ## v1.3.0 source catalogue implementation (#23)
 
 Pinned synthetic fixture manifest, source resolver replay, Developer Mode metadata inspector and local capture-pair validation infrastructure are implemented. See [catalogue evidence](../app/docs/t3-catalogue-v13.md). No visual parity, release or installation is claimed.
+
+## v1.3 integrated candidate (not installed)
+
+The isolated integration branch merges the eight issue implementations and verification gates. Typecheck and 298/298 tests across 77 suites passed, including typed endpoint preservation through normalization, undo/redo and portable import. The complete mutation solver, native header parity, full native interaction/traceability acceptance and release authorization remain open. See [integration status](v1.3-integration-status.md).

@@ -239,3 +239,7 @@ Typecheck and 191/191 tests across 58 suites passed. Native dark/light 1118×702
 ### v1.3 Wayfinder #23 — pinned T3 catalogue and verification infrastructure
 
 Introduced the synthetic fixture manifest, Developer Mode read-only inspector and native matched-capture metadata/file verifier described in [t3-catalogue-v13.md](t3-catalogue-v13.md). No production library, private screenshot or T3 service access. #25/#27 own actual native and rendered acceptance.
+
+### v1.3 integrated candidate (#16)
+
+Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).

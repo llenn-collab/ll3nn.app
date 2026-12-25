@@ -1,5 +1,9 @@
 # ll3nn · Current development handoff
 
+## 2026-12-25 · Proposed v1.3.0 — planning only
+
+All 63 owner interview decisions confirmed; see [decision record](docs/v1.3-interview.md) and [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/16). Installed v1.2.0 remains unchanged. Resolve the open child decision tickets before implementation. Latest owner corrections supersede historical decisions: strict hierarchical Fibonacci spacing; project monogram identity, not thread color; keyboard switches panels while mouse may close both. No code, installation or production library changes.
+
 ## 2026-12-25 · Installed v1.2.0
 
 Owner feedback #1–12 processed (#8 has no written request). Canonical ll3nn.app is v1.2.0, unchanged bundle ID and schema 8. Typecheck, 191 tests in 58 suites, packaged dark/light feedback checks, native release regression, packaged and installed canvas smoke, installed feedback checks and strict ad hoc signatures passed. The v1.1.0 rollback is retained in app/out/.retired-bundles.noindex/installed-ll3nn-v1.1.0-before-v1.2-4d40905.backup. Personal library was never opened by these tests. See [acceptance and vocabulary](docs/v1.2-feedback-acceptance.md). Independent whole-app T3 parity issue #8 remains separate. Earlier checkpoints are historical.

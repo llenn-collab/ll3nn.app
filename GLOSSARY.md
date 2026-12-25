@@ -5,7 +5,16 @@ A private, hand-built map of the owner’s thinking across domains, used to deve
 ## Language
 
 **Fibonacci spacing**
-A spacing rule that limits gaps between elements to values in the Fibonacci sequence, such as 1, 2, 3, 5, 8, 13 and 21.
+A strict spacing rule that limits neighboring horizontal and vertical edge gaps to positive whole-number Fibonacci values. A group or section participates through its boundary externally, with its own independent internal spacing scope.
+
+**Spatial envelope**
+The visible outer boundary of an element, group or section used to determine its separation from neighboring units.
+
+**Adaptive text sizing**
+Automatic wrapping width informed by the text, typography and visual row or column context rather than a universal width limit.
+
+**Project monogram**
+A name-derived visual identity shared by all representations of a project; it does not identify individual threads.
 
 **Request**
 A proposal awaiting or recording a decision at a destination. A capture batch can be reviewed item by item. A workspace Push is decided as a whole at each destination.

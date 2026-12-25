@@ -1,9 +1,5 @@
 # Current implementation and verification status
 
-## v1.3.0 source catalogue implementation (#23)
-
-Pinned synthetic fixture manifest, source resolver replay, Developer Mode metadata inspector and local capture-pair validation infrastructure are implemented. See [catalogue evidence](../app/docs/t3-catalogue-v13.md). No visual parity, release or installation is claimed.
-
 ## 2026-12-25 · Proposed v1.3.0 — planning only
 
 All 63 owner interview decisions confirmed; see [decision record](v1.3-interview.md) and [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/16). Installed v1.2.0 remains unchanged. Resolve the open child decision tickets before implementation. Latest owner corrections supersede historical decisions: strict hierarchical Fibonacci spacing; project monogram identity, not thread color; keyboard switches panels while mouse may close both. No code, installation or production library changes.
@@ -151,3 +147,7 @@ Q298 distinguishes swapping from insertion. [Round 16](v1.1-interview.md#round-1
 ## Planning handoff · 25 December 2026
 
 The [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) tracks planning after Q307. All eight prerequisite tickets start open. Q283 remains a parity investigation after functional decisions. Installation, schema and runtime evidence are unchanged.
+
+## v1.3.0 source catalogue implementation (#23)
+
+Pinned synthetic fixture manifest, source resolver replay, Developer Mode metadata inspector and local capture-pair validation infrastructure are implemented. See [catalogue evidence](../app/docs/t3-catalogue-v13.md). No visual parity, release or installation is claimed.

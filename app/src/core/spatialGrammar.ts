@@ -100,9 +100,9 @@ export function groupEnvelope<T extends {id: string; x: number; y: number; width
   return {x, y, width: Math.max(...members.map(p => p.x + p.width)) - x, height: Math.max(...members.map(p => p.y + p.height)) - y}
 }
 const validHeight = (value: unknown): value is number => finite(value) && value > 0 && value <= 1_000_000
-function placementUnit(p: SpatialInput['placements'][number], heights: Record<string, number>): SpatialUnit {
+function placementUnit(p: SpatialInput['placements'][number], heights: Record<string, number>, inheritedLocked = false): SpatialUnit {
   const height = validHeight(heights[p.id]) ? heights[p.id] : 80
-  return {id: 'placement:' + p.id, kind: 'placement', x: p.x, y: p.y, width: p.width, height, locked: !!p.locked, members: [p.id]}
+  return {id: 'placement:' + p.id, kind: 'placement', x: p.x, y: p.y, width: p.width, height, locked: inheritedLocked || !!p.locked || pathOf(p as never).some(g => g.locked), members: [p.id]}
 }
 function sectionUnit(s: NonNullable<SpatialInput['sections']>[number]): SpatialUnit {
   return {id: 'section:' + s.id, kind: 'section', x: s.x, y: s.y, width: s.width, height: sectionVisibleHeight(s), locked: !!s.locked, members: [s.id]}
@@ -114,9 +114,16 @@ export function buildSpatialScopes(input: SpatialInput): SpatialScope[] {
   const sections = input.sections ?? []
   const sectionById = new Map(sections.map(s => [s.id, s]))
   const root = makeScope('root', 'root', input.placements.filter(p => !p.sectionId), [], sections.filter(s => !s.parentId), input.heights, sections)
-  void sectionById
   return [root]
-  function makeScope(kind: SpatialScope['kind'], id: string, placements: SpatialInput['placements'], prefix: string[], childSections: typeof sections, heights: Record<string, number>, allSections: typeof sections): SpatialScope {
+  function withinSection(id: string | null | undefined, ancestor: string): boolean {
+    const seen = new Set<string>()
+    while (id && !seen.has(id)) {
+      if (id === ancestor) return true
+      seen.add(id); id = sectionById.get(id)?.parentId
+    }
+    return false
+  }
+  function makeScope(kind: SpatialScope['kind'], id: string, placements: SpatialInput['placements'], prefix: string[], childSections: typeof sections, heights: Record<string, number>, allSections: typeof sections, inheritedLocked = false): SpatialScope {
     const units: SpatialUnit[] = []
     const children: SpatialScope[] = []
     const groupsAtDepth = new Map<string, SpatialInput['placements']>()
@@ -127,17 +134,18 @@ export function buildSpatialScopes(input: SpatialInput): SpatialScope[] {
       if (group) groupsAtDepth.set(group.id, [...(groupsAtDepth.get(group.id) ?? []), p])
       else loose.push(p)
     }
-    for (const p of loose) units.push(placementUnit(p, heights))
+    for (const p of loose) units.push(placementUnit(p, heights, inheritedLocked))
     for (const [groupId, members] of [...groupsAtDepth].sort(([a], [b]) => a.localeCompare(b))) {
       const envelope = groupEnvelope(members.map(p => placementUnit(p, heights)))
-      units.push({id: 'group:' + groupId, kind: 'group', ...envelope, locked: members.some(p => p.locked || pathOf(p as never).some(g => g.locked)), members: members.map(p => p.id)})
-      children.push(makeScope('group', 'group:' + groupId, members, [...prefix, groupId], [], heights, allSections))
+      units.push({id: 'group:' + groupId, kind: 'group', ...envelope, locked: inheritedLocked || members.some(p => p.locked || pathOf(p as never).some(g => g.locked)), members: members.map(p => p.id)})
+      children.push(makeScope('group', 'group:' + groupId, members, [...prefix, groupId], [], heights, allSections, inheritedLocked))
     }
     for (const section of [...childSections].sort((a, b) => a.id.localeCompare(b.id))) {
-      units.push(sectionUnit(section))
+      const envelopeLocked = inheritedLocked || !!section.locked || allSections.some(s => s.locked && withinSection(s.id, section.id)) || input.placements.some(p => withinSection(p.sectionId, section.id) && (p.locked || pathOf(p as never).some(g => g.locked)))
+      units.push({...sectionUnit(section), locked: envelopeLocked})
       if (!section.collapsed) {
-        const inside = placements.filter(p => (p.sectionId ?? null) === section.id)
-        children.push(makeScope('section', 'section:' + section.id, inside, [], allSections.filter(s => s.parentId === section.id), heights, allSections))
+        const inside = input.placements.filter(p => (p.sectionId ?? null) === section.id)
+        children.push(makeScope('section', 'section:' + section.id, inside, [], allSections.filter(s => s.parentId === section.id), heights, allSections, inheritedLocked || !!section.locked))
       } else children.push({id: 'section:' + section.id, kind: 'section', units: [], children: [], skipped: true})
     }
     return {id, kind, units, children}
@@ -188,13 +196,24 @@ export function diagonalPairs(units: SpatialUnit[]): Pair[] {
   for (const unit of units) {
     const isolated = (['x', 'y'] as const).every(axis => !units.some(other => other.id !== unit.id && crossOverlap(unit, other, axis)))
     if (!isolated) continue
+    // Nearest in each quadrant by sum of edge projections; the actual
+    // compliance test uses the two independent gaps, never diagonal length.
+    const candidates = new Map<string, {other: SpatialUnit; gapX: number; gapY: number}>()
     for (const other of units) {
-      if (other.id === unit.id || seen.has(['diagonal', unit.id, other.id].sort().join('|'))) continue
+      if (other.id === unit.id) continue
       const gapX = Math.max(0, other.x - (unit.x + unit.width), unit.x - (other.x + other.width))
       const gapY = Math.max(0, other.y - (unit.y + unit.height), unit.y - (other.y + other.height))
-      if (gapX <= GEOMETRY_EPSILON || gapY <= GEOMETRY_EPSILON) continue
-      seen.add(['diagonal', unit.id, other.id].sort().join('|'))
-      pairs.push({left: unit, right: other, axis: 'x', gap: gapX, overlapped: false}, {...{left: unit, right: other, axis: 'y' as Axis, gap: gapY, overlapped: false}})
+      const quadrant = (other.x >= unit.x ? 'R' : 'L') + (other.y >= unit.y ? 'D' : 'U')
+      const previous = candidates.get(quadrant)
+      if (!previous || gapX + gapY < previous.gapX + previous.gapY || gapX + gapY === previous.gapX + previous.gapY && other.id.localeCompare(previous.other.id) < 0)
+        candidates.set(quadrant, {other, gapX, gapY})
+    }
+    for (const {other, gapX, gapY} of candidates.values()) {
+      const key = ['diagonal', unit.id, other.id].sort().join('|')
+      if (seen.has(key)) continue
+      seen.add(key)
+      const [left, right] = [unit, other].sort((a, b) => a.id.localeCompare(b.id))
+      pairs.push({left, right, axis: 'x', gap: gapX, overlapped: false}, {left, right, axis: 'y', gap: gapY, overlapped: false})
     }
   }
   return pairs

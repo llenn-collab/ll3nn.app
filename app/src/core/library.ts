@@ -8,8 +8,8 @@ import { randomUUID, createHash } from 'node:crypto'
 import {readStructured} from './structured'
 import {readUISettings,canvasSizes,spacingPolicy} from './preferences'
 import {buildSpatialScopes,normalizeSpacingPolicy,unitRects,type SpatialScope} from './spatialGrammar'
-import {applyTextWidthAction,type SizingBox} from './textSizing'
-import {describePlanFailure,planNormalize} from './planner'
+import {planTextWidth,type SizingBox} from './textSizing'
+import {describePlanFailure,planNormalize,planSpacing} from './planner'
 import { History } from './history'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
@@ -235,10 +235,52 @@ export class Library {
     const approximate=documentText(doc).split('\n').reduce((max,line)=>Math.max(max,Array.from(line).reduce((n,ch)=>n+(/[^\u0000-\u00ff]/.test(ch)?1: /[MW@#]/.test(ch)?.88:/[il., ]/.test(ch)?.30:.56),0)),0)*size+36
     return Math.max(80,Math.ceil(typeof measured==='number'&&Number.isFinite(measured)?measured:approximate))
   }
+  private contextualTextWidth(workspaceId:string,p:Pick<Placement,'id'|'x'|'y'|'width'|'widthMode'|'textSize'|'locked'|'groupId'|'groupPath'|'sectionId'>,doc:Document,measured?:number,heights?:Record<string,number>,explicitAuto=false){
+    const ui=readUISettings(this.getSetting('uiSettings',null))
+    const toBox=(q:typeof p,content:Document):SizingBox=>({id:q.id,x:q.x,y:q.y,width:q.width,height:heights?.[q.id]??estimatePortableHeight({kind:'text',width:q.width,content}),widthMode:q.widthMode??'manual',locked:!!q.locked})
+    const peers=this.readWorkspace(workspaceId).placements.filter(q=>q.id!==p.id&&q.kind==='text'&&!readStructured(q.content)&&(q.sectionId??null)===(p.sectionId??null)&&(q.groupPath??null)===(p.groupPath??null)&&q.groupId===p.groupId).map(q=>toBox(q,q.content))
+    const box=toBox(p,doc)
+    const intrinsic=this.contentWidth(doc,p.textSize,measured)
+    return planTextWidth({box,peers,intrinsicWidth:intrinsic,rowHeight:box.height,maxGap:ui.fibonacciMax,preferences:{...ui,autoTextWidth:explicitAuto||ui.autoTextWidth}}).width
+  }
+  // Geometry is planned before a text width transition commits. Non-placement
+  // siblings are protected here; moving their envelopes requires the collective
+  // geometry transaction rather than partially moving their members.
+  private planTextGeometry(row:Row,width:number,doc:Document,measurement?:ReflowMeasurement){
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+    if(!policy.enabled)return {positions:[] as LayoutRect[]}
+    const view=this.readWorkspace(row.workspaceId),heights=Object.fromEntries(view.placements.map(p=>[p.id,measurement?.before[p.id]??estimatePortableHeight(p)]))
+    const target='placement:'+row.id,scopes:SpatialScope[]=[]
+    const walk=(scope:SpatialScope)=>{if(scope.skipped)return;scopes.push(scope);scope.children.forEach(walk)}
+    buildSpatialScopes({placements:view.placements,sections:view.sections,heights}).forEach(walk)
+    const scope=scopes.find(s=>s.units.some(u=>u.id===target))
+    if(!scope)return {positions:[] as LayoutRect[],warning:'Text sizing is not available in this spatial scope.'}
+    const oldHeight=heights[row.id],height=measurement?.after??estimatePortableHeight({kind:'text',content:doc,width})
+    if(width===row.width&&height===oldHeight)return {positions:[] as LayoutRect[]}
+    const units=unitRects(scope).map(u=>({...u,locked:u.locked||!u.id.startsWith('placement:')}))
+    const plan=planSpacing({units,moving:[target],desired:{[target]:{width,height}},policy,strategy:policy.reflowStrategy})
+    if(!plan.ok)return {positions:[] as LayoutRect[],warning:describePlanFailure(plan)}
+    const byId=new Map(units.map(u=>[u.id,u]))
+    return {positions:plan.units.filter(u=>u.id.startsWith('placement:')&&(u.x!==byId.get(u.id)!.x||u.y!==byId.get(u.id)!.y)).map(u=>({...u,id:u.id.slice('placement:'.length)}))}
+  }
+  private applyTextPositions(positions:LayoutRect[]){
+    const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+    for(const p of positions){this.assertWritable([this.row(p.id)]);update.run(p.x,p.y,p.id)}
+  }
+  private recontextualizeText(id:string,heights?:Record<string,number>){
+    const p=this.placement(id)
+    if(p.kind!=='text'||p.widthMode!=='auto'||readStructured(p.content))return
+    const width=this.contextualTextWidth(p.workspaceId,p,p.content,undefined,heights),planned=this.planTextGeometry(this.row(id),width,p.content)
+    if(planned.warning)throw new Error(planned.warning)
+    this.applyTextPositions(planned.positions)
+    this.db.prepare('UPDATE placements SET width=? WHERE id=?').run(geometry({...p,width}).width,id)
+  }
   addAutoText(id:string,point:{x:number;y:number},doc:Document=textDocument('')){
     if(readStructured(doc))throw new Error('Auto width applies to prose')
     const auto=readUISettings(this.getSetting('uiSettings',null)).autoTextWidth
-    const p=this.add(id,{...point,width:auto?this.contentWidth(doc):260},doc,{widthMode:auto?'auto':'manual'});if(JSON.stringify(doc)===JSON.stringify(textDocument('')))this.freshEmptyText.set(p.id,p.revisionId);return p
+    const initial=auto?this.contentWidth(doc):260
+    const width=auto?this.contextualTextWidth(id,{id:'new-text',...point,width:initial,widthMode:'auto',locked:false,groupId:null,sectionId:null},doc):initial
+    const p=this.add(id,{...point,width},doc,{widthMode:auto?'auto':'manual'});if(JSON.stringify(doc)===JSON.stringify(textDocument('')))this.freshEmptyText.set(p.id,p.revisionId);return p
   }
   discardEmptyText(id:string,expectedRevisionId:string){
     if(this.freshEmptyText.get(id)!==expectedRevisionId)return false
@@ -261,21 +303,21 @@ export class Library {
     const row=this.row(id);this.assertWritable([row])
     if(row.kind!=='text'||readStructured(this.revisionContent(row.revisionId)))throw new Error('Text style applies to prose')
     if(Object.keys(patch).some(k=>!['widthMode','textSize'].includes(k))||patch.widthMode!==undefined&&!['auto','manual'].includes(patch.widthMode)||patch.textSize!==undefined&&patch.textSize!==null&&!canvasSizes.includes(patch.textSize as typeof canvasSizes[number]))throw new Error('Invalid text style')
-    const widthMode=patch.widthMode??row.widthMode??'manual',textSize=patch.textSize===undefined?row.textSize??null:patch.textSize,width=widthMode==='auto'?this.contentWidth(this.revisionContent(row.revisionId),textSize):row.width
-    return this.mutate(row.workspaceId,()=>{this.db.prepare('UPDATE placements SET width=?,widthMode=?,textSize=? WHERE id=?').run(width,widthMode,textSize,id);return this.placement(id)})
+    const widthMode=patch.widthMode??row.widthMode??'manual',textSize=patch.textSize===undefined?row.textSize??null:patch.textSize,width=widthMode==='auto'?this.contextualTextWidth(row.workspaceId,{...this.unpack(row),widthMode,textSize},this.revisionContent(row.revisionId),undefined,undefined,true):row.width
+    const planned=this.planTextGeometry(row,width,this.revisionContent(row.revisionId));if(planned.warning)throw new Error(planned.warning)
+    return this.mutate(row.workspaceId,()=>{this.applyTextPositions(planned.positions);this.db.prepare('UPDATE placements SET width=?,widthMode=?,textSize=? WHERE id=?').run(width,widthMode,textSize,id);return this.placement(id)})
   }
   // Q59: contextual Fit to text restores persistent automatic width until the
   // owner resizes the box again. Manual neighbours keep their own widths.
   fitText(id:string,width?:number){
-    const row=this.row(id)
-    if(row.kind!=='text'||readStructured(this.revisionContent(row.revisionId)))throw new Error('Fit to text applies to prose')
-    const view=this.readWorkspace(row.workspaceId),ui=readUISettings(this.getSetting('uiSettings',null))
-    const toBox=(p:Placement):SizingBox=>({id:p.id,x:p.x,y:p.y,width:p.width,height:estimatePortableHeight({...p,content:undefined} as never),widthMode:p.widthMode??'manual',locked:!!p.locked})
-    const peers=view.placements.filter(p=>p.id!==id&&p.kind==='text'&&!readStructured(p.content)&&p.sectionId===row.sectionId&&(p.groupPath??null)===(row.groupPath??null)&&p.groupId===row.groupId)
-    const intrinsic=this.contentWidth(this.revisionContent(row.revisionId),row.textSize)
-    const plan=applyTextWidthAction({box:toBox(this.unpack(row)),peers:peers.map(toBox),intrinsicWidth:intrinsic,preferences:{autoTextWidth:ui.autoTextWidth,columnWidthInheritance:ui.columnWidthInheritance,rowHeightAdaptation:ui.rowHeightAdaptation,manualWidthPrecedence:ui.manualWidthPrecedence,readabilityOptimization:ui.readabilityOptimization}},'fit-to-text',width)
+    const row=this.row(id);this.assertWritable([row])
+    const doc=this.revisionContent(row.revisionId)
+    if(row.kind!=='text'||readStructured(doc))throw new Error('Fit to text applies to prose')
+    const next=this.contextualTextWidth(row.workspaceId,{...this.unpack(row),widthMode:'auto'},doc,width,undefined,true)
+    const planned=this.planTextGeometry(row,next,doc);if(planned.warning)throw new Error(planned.warning)
     return this.mutate(row.workspaceId,()=>{
-      this.db.prepare("UPDATE placements SET width=?,widthMode='auto' WHERE id=?").run(plan.width,id)
+      this.applyTextPositions(planned.positions)
+      this.db.prepare("UPDATE placements SET width=?,widthMode='auto' WHERE id=?").run(geometry({...row,width:next}).width,id)
       return this.placement(id)
     })
   }
@@ -316,12 +358,14 @@ export class Library {
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
     this.assertWritable([row])
     if(expectedRevisionId!==undefined&&row.revisionId!==expectedRevisionId)throw new Error("The saved revision changed; your unsaved text was retained.")
-    const width=row.widthMode==='auto'&&!readStructured(doc)?this.contentWidth(doc,row.textSize,measuredWidth):row.width
+    const width=row.widthMode==='auto'&&!readStructured(doc)?this.contextualTextWidth(row.workspaceId,this.unpack(row),doc,measuredWidth,measurement?.before):row.width
     const validHeight=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=100000
     const beforeHeight=measurement?.before?.[id],afterHeight=measurement?.after
     const reflow=readUISettings(this.getSetting('uiSettings',null)).fibonacciSpacing&&validHeight(beforeHeight)&&validHeight(afterHeight)&&(Math.abs(afterHeight-beforeHeight)>.01||Math.abs(width-row.width)>.01)
     let warning:string|undefined,positions:LayoutRect[]=[]
-    if(reflow){
+    if(row.widthMode==='auto'&&!readStructured(doc)){
+      const planned=this.planTextGeometry(row,width,doc,measurement);warning=planned.warning;positions=planned.positions
+    }else if(reflow){
       // Never move parts of a different group or Section in response to a prose edit.
       const peers=this.rows(row.workspaceId).filter(p=>!p.deleted&&p.sectionId===row.sectionId&&p.groupPath===row.groupPath&&p.groupId===row.groupId&&validHeight(measurement!.before[p.id]))
       const rectangles=peers.map(p=>({...p,height:measurement!.before[p.id],locked:!!p.locked||groupLocked(p)||this.ancestors(p.sectionId).some(s=>s.locked)}))
@@ -336,7 +380,7 @@ export class Library {
       const revisionId=this.revision(row.itemId,doc)
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
       const sharedRevisionId=shared.n>1||row.revisionId!==row.sharedRevisionId?row.sharedRevisionId:revisionId
-      this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,width,id)
+      this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,warning?row.width:width,id)
       for(const p of positions){this.assertWritable([this.row(p.id)]);this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?').run(p.x,p.y,p.id)}
       return {...this.placement(id),...(warning?{layoutWarning:warning}:{})}
     }
@@ -362,7 +406,7 @@ export class Library {
         const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?')
         for(const p of next){update.run(p.x,p.y,p.width,p.id);if(scale!==1)this.db.prepare("UPDATE placements SET widthMode='manual',contentScale=contentScale*? WHERE id=?").run(scale,p.id)}
       }
-      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);if(patch.width!==undefined)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(id);return this.placement(id)
+      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);if(patch.width!==undefined)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(id);else if(!row.groupId&&(g.x!==row.x||g.y!==row.y))this.recontextualizeText(id);return this.placement(id)
     })
   }
   captureBatch(id:string,g:Geometry,entries:CaptureEntry[],requestId:string,session:string):Placement[]{
@@ -445,6 +489,7 @@ export class Library {
         if(scale!==1&&selected.has(p.id))resize.run(rows.length>1?scale:1,p.id)
         if(sectionId!==undefined&&selected.has(p.id))join.run(sectionId,p.id)
       }
+      if(scale===1&&rows.length===1)this.recontextualizeText(rows[0].id,finalHeights)
       return rows.map(p=>this.placement(p.id))
     },undefined,undefined,finalHeights)
   }
@@ -752,6 +797,7 @@ export class Library {
       for(const c of changes){const row=rows.find(r=>r.id===c.id)!;const g=c.geometry
         this.db.prepare("UPDATE placements SET x=?,y=?,width=?,widthMode=? WHERE id=?").run(g.x,g.y,g.width,g.width===row.width?row.widthMode??'manual':'manual',c.id)
       }
+      if(changes.length===1){const c=changes[0],row=rows[0];if(c.geometry.width===row.width&&(c.geometry.x!==row.x||c.geometry.y!==row.y))this.recontextualizeText(row.id,heights)}
       return rows.map(r=>this.placement(r.id))
     },undefined,undefined,heights)
   }

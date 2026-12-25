@@ -59,6 +59,7 @@ export function TextBox(props:Props){
  const ids=props.contextIds??[p.id],locked=props.contextLocked??!!p.locked
  return <ContextMenu onOpenChange={open=>{if(open)props.onContextSelect?.()}}><ContextMenuTrigger render={article}/><ContextMenuPopup aria-label="Element actions">
  {active&&props.formattingEditor&&<>{(['bold','italic','underline','strike'] as const).map(mark=><ContextMenuItem key={mark} onClick={()=>{const editor=props.formattingEditor;if(editor&&!editor.isDestroyed)editor.chain().focus().toggleMark(mark).run()}}>{mark==='strike'?'Strikethrough':mark[0].toUpperCase()+mark.slice(1)}</ContextMenuItem>)}<ContextMenuSeparator/></>}
+ {ids.length===1&&p.kind==='text'&&!readStructured(p.content)&&<><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'setTextStyle',id:p.id,patch:{widthMode:'manual'}})}>Resize text box</ContextMenuItem><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'fitText',id:p.id})}>Fit to text</ContextMenuItem><ContextMenuSeparator/></>}
  <ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'tidy',ids})}>Tidy selection</ContextMenuItem>
  <ContextMenuItem disabled={(props.contextProtected??locked)||ids.length<2} onClick={()=>props.onContextCommand?.({type:'group',ids})}>Group</ContextMenuItem>
  <ContextMenuItem disabled={(props.contextProtected??locked)||!p.groupId} onClick={()=>props.onContextCommand?.({type:'flags',ids,patch:{groupId:null}})}>Ungroup</ContextMenuItem>

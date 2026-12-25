@@ -178,7 +178,7 @@ export function Workspace(props:Props){
    const before=measuredHeights()
    if(!p||!before[id]){onEdit(id,doc,measuredWidth);return}
    const contextPeers=view.placements.filter(q=>q.id!==p.id&&q.kind==='text'&&!readStructured(q.content)&&q.sectionId===p.sectionId&&(q.groupPath??null)===(p.groupPath??null)&&q.groupId===p.groupId).map(q=>({id:q.id,x:q.x,y:q.y,width:q.width,height:height(q),widthMode:q.widthMode??'manual',locked:!!q.locked}))
-   const sizing=planTextWidth({box:{id:p.id,x:p.x,y:p.y,width:p.width,height:height(p),widthMode:p.widthMode??'manual',locked:!!p.locked},peers:contextPeers,intrinsicWidth:measuredWidth??p.width,preferences:{autoTextWidth:props.ui.autoTextWidth,columnWidthInheritance:props.ui.columnWidthInheritance,rowHeightAdaptation:props.ui.rowHeightAdaptation,manualWidthPrecedence:props.ui.manualWidthPrecedence,readabilityOptimization:props.ui.readabilityOptimization}})
+   const sizing=planTextWidth({box:{id:p.id,x:p.x,y:p.y,width:p.width,height:height(p),widthMode:p.widthMode??'manual',locked:!!p.locked},peers:contextPeers,intrinsicWidth:measuredWidth??p.width,rowHeight:height(p),maxGap:props.ui.fibonacciMax,preferences:{autoTextWidth:props.ui.autoTextWidth,columnWidthInheritance:props.ui.columnWidthInheritance,rowHeightAdaptation:props.ui.rowHeightAdaptation,manualWidthPrecedence:props.ui.manualWidthPrecedence,readabilityOptimization:props.ui.readabilityOptimization}})
    const width=p.widthMode==='auto'&&measuredWidth!==undefined?sizing.width:p.width
    const after=previewHeight(p,width)
    onEdit(id,doc,measuredWidth,{before,after})

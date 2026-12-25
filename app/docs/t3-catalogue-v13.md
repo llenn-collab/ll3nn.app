@@ -36,3 +36,5 @@ The verifier rejects mismatched capture conditions, unknown fixtures/pins, missi
 ## Fresh implementation acceptance
 
 On an isolated macOS arm64 worktree from main fd6bbae, typecheck and the full disposable test suite passed (196/196 across 60 files). Pinned public source replay passed on macOS: 374 fixture definitions, 36 source hashes, 321 executed resolver traces. Electron Forge built the versioned candidate and strict code-signature verification passed. The native synthetic fixture `node scripts/with-test-library.cjs -- node scripts/t3-catalogue-native.cjs "out/ll3nn-darwin-arm64/ll3nn v1.2.0.app"` opened Developer Mode, verified the complete 374-fixture catalogue and pin, checked that the inspector exposes no live action links/buttons and confirmed the workspace list remained unchanged. #25/#27 rendered/matched-state acceptance remains separate.
+
+Follow-up: corrected the pinned English tagged-template header menu label (New thread on sample) and added a nonempty-label regression across all menu nodes. Pinned replay, complete macOS suite and packaged inert catalogue smoke rerun.

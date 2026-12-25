@@ -43,8 +43,10 @@ const fixtures=[]
 function fixture(family,id,trigger,refs,input,expected,verification='source-directed'){
  fixtures.push({id:family+'.'+id,family,mode:'prototype-only',mapping:'unassigned',trigger,sources:refs,input,expected,verification})
 }
-function msg(v){return typeof v==='string'?v:strings=>String.raw({raw:strings},...[])}
-const gt=(v,...parts)=>Array.isArray(v)?String.raw({raw:v},...parts):msg(v)
+// The pinned English message tags use named interpolation objects, e.g. ${{ branch }}.
+function english(strings,...parts){return strings.reduce((text,segment,i)=>text+segment+(i<parts.length?(typeof parts[i]==='object'&&parts[i]!==null?Object.values(parts[i]).join(''):String(parts[i])):''),'')}
+function msg(v,...parts){return Array.isArray(v)?english(v,...parts):typeof v==='string'?v:english}
+const gt=msg
 const context={exports:{},mSource:v=>v,msg,DateTime:{formatIso:v=>v},gt}
 function run(code,names){
  const script=transformSync(code+'\nObject.assign(exports,{'+names.join(',')+'})',{loader:'ts',format:'cjs'}).code

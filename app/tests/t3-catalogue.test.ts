@@ -58,3 +58,12 @@ test('local capture evidence verifier validates actual files and refuses path es
   expect(verifyEvidenceFiles(dir,{reference:record,prototype:{...record,surface:'prototype',imageFile:'/outside.png'}})).toContain('prototype: invalid local evidence: Evidence files must be relative to the record')
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('all pinned menu nodes have a source English label including named template arguments',()=>{
+ function verifyNodes(nodes:{id:string;label?:string;children?:{id:string;label?:string;children?:any[]}[]}[]){
+  for(const node of nodes){expect(node.label, node.id).toEqual(expect.any(String));expect(node.label?.trim(),node.id).not.toBe('');if(node.children)verifyNodes(node.children)}
+ }
+ for(const f of catalogue.fixtures)if(f.family==='menu'&&f.verification==='pinned-resolver')verifyNodes(f.expected as Parameters<typeof verifyNodes>[0])
+ const nodes=fixtureById('menu.buildThreadActionMenuItems-base')?.expected as {id:string;label:string}[]
+ expect(nodes.find(n=>n.id==='new-thread-on-branch')?.label).toBe('New thread on sample')
+})

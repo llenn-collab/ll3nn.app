@@ -19,6 +19,7 @@ test('freeze consumes normal input until explicit exit and exports the reviewed 
  const original=screen.getByText('Write'),normal=vi.fn()
  original.onclick=normal
  window.addEventListener('keydown',normal,true)
+ document.documentElement.dataset.developerEnabled='true'
  const chord={code:'KeyD',metaKey:true,shiftKey:true}
  fireEvent.keyDown(original,chord)
  fireEvent.keyDown(original,{...chord,repeat:true})

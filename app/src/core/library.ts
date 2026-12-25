@@ -1,6 +1,6 @@
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
 import {requestLanding} from './requestLanding'
-import {tidyUnits,type LayoutRect,type LayoutChange} from './arrangement'
+import {tidyUnits,reflowAround,type LayoutRect,type LayoutChange,type ReflowMeasurement} from './arrangement'
 import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
@@ -228,13 +228,14 @@ export class Library {
   }
   addAutoText(id:string,point:{x:number;y:number},doc:Document=textDocument('')){
     if(readStructured(doc))throw new Error('Auto width applies to prose')
-    const p=this.add(id,{...point,width:this.contentWidth(doc)},doc,{widthMode:'auto'});if(JSON.stringify(doc)===JSON.stringify(textDocument('')))this.freshEmptyText.set(p.id,p.revisionId);return p
+    const auto=readUISettings(this.getSetting('uiSettings',null)).autoTextWidth
+    const p=this.add(id,{...point,width:auto?this.contentWidth(doc):260},doc,{widthMode:auto?'auto':'manual'});if(JSON.stringify(doc)===JSON.stringify(textDocument('')))this.freshEmptyText.set(p.id,p.revisionId);return p
   }
   discardEmptyText(id:string,expectedRevisionId:string){
     if(this.freshEmptyText.get(id)!==expectedRevisionId)return false
     this.freshEmptyText.delete(id)
     const p=this.maybeRow(id)
-    if(!p||p.revisionId!==expectedRevisionId||p.sharedRevisionId!==expectedRevisionId||p.locked||p.groupId||p.sectionId||p.originId||p.converted||p.widthMode!=='auto'||p.kind!=='text'||JSON.stringify(this.revisionContent(p.revisionId))!==JSON.stringify(textDocument('')))return false
+    if(!p||p.revisionId!==expectedRevisionId||p.sharedRevisionId!==expectedRevisionId||p.locked||p.groupId||p.sectionId||p.originId||p.converted||p.kind!=='text'||JSON.stringify(this.revisionContent(p.revisionId))!==JSON.stringify(textDocument('')))return false
     this.workspace(p.workspaceId)
     const used=this.db.prepare('SELECT 1 FROM placements WHERE id<>? AND (itemId=? OR originId=?) LIMIT 1').get(id,p.itemId,id)
       ||this.db.prepare('SELECT 1 FROM connections WHERE fromId=? OR toId=? LIMIT 1').get(id,id)
@@ -254,21 +255,44 @@ export class Library {
     const widthMode=patch.widthMode??row.widthMode??'manual',textSize=patch.textSize===undefined?row.textSize??null:patch.textSize,width=widthMode==='auto'?this.contentWidth(this.revisionContent(row.revisionId),textSize):row.width
     return this.mutate(row.workspaceId,()=>{this.db.prepare('UPDATE placements SET width=?,widthMode=?,textSize=? WHERE id=?').run(width,widthMode,textSize,id);return this.placement(id)})
   }
-  edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number){
+  edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number,measurement?:ReflowMeasurement):Placement&{layoutWarning?:string}{
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
     this.assertWritable([row])
     if(expectedRevisionId!==undefined&&row.revisionId!==expectedRevisionId)throw new Error("The saved revision changed; your unsaved text was retained.")
-    const result=this.db.transaction(()=>{
+    const width=row.widthMode==='auto'&&!readStructured(doc)?this.contentWidth(doc,row.textSize,measuredWidth):row.width
+    const validHeight=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=100000
+    const beforeHeight=measurement?.before?.[id],afterHeight=measurement?.after
+    const reflow=readUISettings(this.getSetting('uiSettings',null)).fibonacciSpacing&&validHeight(beforeHeight)&&validHeight(afterHeight)&&(Math.abs(afterHeight-beforeHeight)>.01||Math.abs(width-row.width)>.01)
+    let warning:string|undefined,positions:LayoutRect[]=[]
+    if(reflow){
+      // Never move parts of a different group or Section in response to a prose edit.
+      const peers=this.rows(row.workspaceId).filter(p=>!p.deleted&&p.sectionId===row.sectionId&&p.groupPath===row.groupPath&&p.groupId===row.groupId&&validHeight(measurement!.before[p.id]))
+      const rectangles=peers.map(p=>({...p,height:measurement!.before[p.id],locked:!!p.locked||groupLocked(p)||this.ancestors(p.sectionId).some(s=>s.locked)}))
+      const plan=reflowAround(rectangles,id,width,afterHeight!)
+      warning=plan.warning
+      positions=plan.positions.filter(p=>p.id!==id&&peers.some(r=>r.id===p.id&&(r.x!==p.x||r.y!==p.y)))
+      // Check unrelated obstacles before applying any neighbour move.
+      const others=this.rows(row.workspaceId).filter(p=>!p.deleted&&!peers.some(q=>q.id===p.id)&&validHeight(measurement!.before[p.id])).map(p=>({...p,height:measurement!.before[p.id]}))
+      if(positions.some(p=>others.some(q=>p.x<q.x+q.width&&p.x+p.width>q.x&&p.y<q.y+q.height&&p.y+p.height>q.y))){positions=[];warning='Nearby material blocks spacing reflow.'}
+    }
+    const operation=()=>{
       const revisionId=this.revision(row.itemId,doc)
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
-      // Once borrowed, a draft is explicit. Independent items adopt their own edits.
       const sharedRevisionId=shared.n>1||row.revisionId!==row.sharedRevisionId?row.sharedRevisionId:revisionId
-      const width=row.widthMode==='auto'&&!readStructured(doc)?this.contentWidth(doc,row.textSize,measuredWidth):row.width
       this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,width,id)
-      return this.placement(id)
-    })()
-    this.freshEmptyText.delete(id);this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined);return result
+      for(const p of positions){this.assertWritable([this.row(p.id)]);this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?').run(p.x,p.y,p.id)}
+      return {...this.placement(id),...(warning?{layoutWarning:warning}:{})}
+    }
+    const changedGeometry=!!positions.length||!!row.sectionId&&(width!==row.width||validHeight(afterHeight)&&afterHeight!==beforeHeight)
+    let result:ReturnType<typeof operation>
+    if(changedGeometry)result=this.mutate(row.workspaceId,operation,undefined,undefined,measurement?{...measurement.before,[id]:measurement.after}:undefined)
+    else{
+      result=this.db.transaction(operation)()
+      this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined)
+    }
+    this.freshEmptyText.delete(id)
+    return result
   }
   arrange(id:string,patch:Partial<Geometry>){
     const row=this.row(id);this.assertWritable([row])
@@ -458,7 +482,7 @@ export class Library {
         mark(next?.sectionId,false)
         moved.add(p.id)
       }
-      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width)&&
+      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||p.revisionId!==next.revisionId&&!!heights?.[p.id])&&
         !sections.some(s=>s.id===p.sectionId&&before.sections?.some(b=>b.id===s.id&&(b.x!==s.x||b.y!==s.y)))){
         mark(p.sectionId,false)
         moved.add(p.id)

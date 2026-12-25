@@ -198,7 +198,7 @@ async function freeze(){
 }
 // Installed before Shell's global shortcuts and clipboard handlers.
 function gate(e:Event){
- if(e instanceof KeyboardEvent&&e.type==='keydown'&&shortcut(e)){
+ if(e instanceof KeyboardEvent&&e.type==='keydown'&&shortcut(e)&&(active||document.documentElement.dataset.developerEnabled==='true')){
   e.preventDefault();e.stopImmediatePropagation()
   if(!active&&!e.repeat)void freeze()
   return

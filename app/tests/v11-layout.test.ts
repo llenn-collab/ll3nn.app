@@ -115,3 +115,20 @@ test('one checked atomic layout mutation updates geometry and supports undo with
   l.undo(w.id);expect(l.placement(a.id).x).toBe(0)
  }finally{l.close()}
 })
+
+test('content edit keeps measured 13-unit gaps in one undoable transaction and never moves locked neighbours',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','Reflow'),a=l.add(w.id,{x:0,y:0,width:200},textDocument('short')),b=l.add(w.id,{x:0,y:93,width:200},textDocument('b')),c=l.add(w.id,{x:0,y:186,width:200},textDocument('c'))
+  const measured={before:{[a.id]:80,[b.id]:80,[c.id]:80},after:120}
+  l.edit(a.id,textDocument('grown'),false,a.revisionId,undefined,measured)
+  expect(l.placement(b.id).y).toBe(133);expect(l.placement(c.id).y).toBe(226)
+  l.undo(w.id);expect(l.placement(a.id).content).toEqual(a.content);expect(l.placement(c.id).y).toBe(186)
+  l.redo(w.id);expect(l.placement(c.id).y).toBe(226)
+  l.edit(a.id,textDocument('short again'),false,l.placement(a.id).revisionId,undefined,{before:{[a.id]:120,[b.id]:80,[c.id]:80},after:80})
+  expect(l.placement(b.id).y).toBe(93);expect(l.placement(c.id).y).toBe(186)
+  l.flags([b.id],{locked:true})
+  l.edit(a.id,textDocument('grown near lock'),false,l.placement(a.id).revisionId,undefined,measured)
+  expect(l.placement(b.id).y).toBe(93);expect(l.placement(c.id).y).toBe(186)
+ }finally{l.close()}
+})

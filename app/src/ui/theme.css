@@ -502,3 +502,18 @@ body{font-size:.875rem;line-height:1.25rem}
 .layout-drop-target{position:absolute;pointer-events:none!important;border:2px solid var(--ring);border-radius:6px;z-index:18}
 .layout-drop-target.insertion{background:var(--ring);border:0;border-radius:0}
 .layout-drop-target.blocked{border-color:var(--destructive);background:color-mix(in srgb,var(--destructive) 12%,transparent)}
+
+/* Upstream T3 appearance: local surfaces use the same contrast and glass variables.
+   Reference: pingdotgg/t3code@18421f79778091a5a90979202406b6a73e8a416b. */
+:root{--surface-glass:color-mix(in srgb,var(--background) var(--glass-opacity),transparent);--stroke:var(--contrast-border);--muted-ink:var(--contrast-muted-foreground)}
+.small-dialog,.reuse-dialog,.review-dialog,.command-palette{background:color-mix(in srgb,var(--background) var(--glass-opacity),transparent);backdrop-filter:var(--glass-backdrop-filter,blur(var(--glass-blur)) saturate(var(--glass-saturation)));border-color:color-mix(in srgb,color-mix(in srgb,var(--contrast-foreground) 10%,transparent),var(--foreground) var(--appearance-contrast-border-boost))}
+.overlay{backdrop-filter:var(--glass-backdrop-filter,blur(4px))}
+.text-box{color:var(--contrast-foreground);border-color:var(--contrast-border)}
+.measurement-overlay text{stroke-width:2px}
+
+.section-boundary{position:absolute;pointer-events:auto!important;z-index:1;cursor:grab}
+.section-boundary.top,.section-boundary.bottom{left:0;right:0;height:5px}
+.section-boundary.top{top:-2px}.section-boundary.bottom{bottom:-2px}
+.section-boundary.left,.section-boundary.right{top:0;bottom:0;width:5px}
+.section-boundary.left{left:-2px}.section-boundary.right{right:-2px}
+.canvas-section.section-selected{border-color:var(--ring)}

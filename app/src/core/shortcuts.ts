@@ -9,7 +9,7 @@ export const defaultShortcuts={
 export type ShortcutId=keyof typeof defaultShortcuts
 export type Shortcuts=Record<ShortcutId,string>
 export const shortcutLabels:Record<ShortcutId,string>={search:'Search commands',settings:'Settings',undo:'Undo',redo:'Redo',newWorkspace:'New workspace',newText:'Add text',newTable:'Add table',newChecklist:'Add checklist',newCode:'Add code',group:'Group selected',ungroup:'Ungroup selected',duplicate:'Duplicate selected',connect:'Connect selected',lock:'Toggle selected locks',review:'Requests',pull:'Pull material',push:'Push material',focus:'Focus selected',trash:'Move selected to Trash',recovery:'Commits and forks'}
-const reserved=new Set(['Mod+A','Mod+C','Mod+V','Mod+X','Mod+Q','Mod+W','Mod+H','Mod+M','Mod+Tab','Mod+Shift+Tab','Mod+Space','Mod+Alt+Escape'])
+const reserved=new Set(['Mod+A','Mod+C','Mod+V','Mod+X','Mod+Q','Mod+W','Mod+H','Mod+M','Mod+Tab','Mod+Shift+Tab','Mod+Space','Mod+Alt+Escape','Mod+Shift+D'])
 export function normalizeShortcut(value:string){
  if(typeof value!=='string')throw new Error('Invalid shortcut')
  if(value==='')return ''

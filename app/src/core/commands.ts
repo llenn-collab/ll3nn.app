@@ -1,4 +1,4 @@
-import type {LayoutChange} from './arrangement'
+import type {LayoutChange,ReflowMeasurement} from './arrangement'
 import {randomUUID} from 'node:crypto'
 import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
 import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type PortableDocument,type PortableScope,type LayoutMode,type ImportInterpretation} from './portable'
@@ -37,7 +37,7 @@ export type Command =
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
-  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number}
+  | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
   | {type:'applyLayout';changes:LayoutChange[];heights?:Record<string,number>}
@@ -125,7 +125,8 @@ export type CommandResult<C extends Command> =
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
-  C extends {type:'add'|'addAutoText'|'setTextStyle'|'edit'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
+  C extends {type:'edit'}?ReturnType<Library['edit']>:
+  C extends {type:'add'|'addAutoText'|'setTextStyle'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
@@ -174,7 +175,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
-    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth);break
+    case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'applyLayout':value=l.applyLayout(command.changes,command.heights);break

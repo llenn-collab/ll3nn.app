@@ -167,3 +167,29 @@ export function planDrop<T extends LayoutRect>(items:T[],movingId:string,targetI
  return checkLocks(items,compactGrid(ordered,{x:Math.min(...items.map(p=>p.x)),y:Math.min(...items.map(p=>p.y))},gap))
 }
 export type LayoutChange={id:string;expected:{x:number;y:number;width:number;revisionId:string};geometry:{x:number;y:number;width:number}}
+
+// Measured pre-edit heights and the post-edit height are world units, not screen pixels.
+export type ReflowMeasurement={before:Record<string,number>;after:number}
+export function reflowAround<T extends LayoutRect>(items:T[],id:string,width:number,height:number):{positions:T[];warning?:string}{
+ const origin=items.find(p=>p.id===id)
+ if(!origin)return {positions:items}
+ const proposed=new Map(items.map(p=>[p.id,{...p}]))
+ const next=proposed.get(id)!
+ next.width=width;next.height=height
+ const warn=(text:string)=>({positions:items.map(p=>p.id===id?{...p,width,height}:p),warning:text})
+ for(const axis of ['y','x'] as const){
+  const cross=other(axis),dim=length(axis)
+  if(Math.abs(next[dim]-origin[dim])<.01)continue
+  const column=items.filter(p=>Math.abs(p[cross]-origin[cross])<=3).sort(compare(axis)),index=column.findIndex(p=>p.id===id)
+  for(let i=index+1;i<column.length;i++){
+   const prev=column[i-1],p=column[i],gap=p[axis]-prev[axis]-prev[dim],f=nearestFibonacci(gap)
+   if(gap<-.75||gap>89||Math.abs(gap-f)>.75)break
+   const q=proposed.get(p.id)!,n=proposed.get(prev.id)!
+   const target=n[axis]+n[dim]+f
+   if(p.locked&&Math.abs(target-p[axis])>.01)return warn('A locked neighbour blocks spacing reflow.')
+   q[axis]=target
+  }
+ }
+ for(const p of proposed.values())for(const q of proposed.values())if(p.id!==q.id&&overlap(p,q)&&!overlap(items.find(x=>x.id===p.id)!,items.find(x=>x.id===q.id)!))return warn('Nearby material blocks spacing reflow; existing positions retained.')
+ return {positions:items.map(p=>proposed.get(p.id)!)}
+}

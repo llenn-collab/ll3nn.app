@@ -24,7 +24,7 @@ test('sidebar shows T3 thread search, new thread and icon-only settings and remo
 test('details uses floating Thread Details card without a legacy portal mount',()=>{
  const r=render(<DetailsPanel view={{...w,placements:[],connections:[]}} selected={[]} width={280} onResize={noop} onClose={noop} onCommand={noop} onActions={noop} onRecovery={noop} onSection={noop} onFocus={noop} onReviews={noop}/>)
  expect(r.container.querySelector('[data-thread-details-card]')).not.toBeNull()
- expect(r.getByRole('region',{name:'Workspace'})).toBeTruthy()
+ expect(r.queryByRole('region',{name:'Workspace'})).toBeNull()
  expect(r.queryByRole('heading')).toBeNull()
  expect(r.queryByText('Thread details')).toBeNull()
  expect(r.container.querySelector('[data-canvas-controls-mount]')).toBeNull()
@@ -47,8 +47,9 @@ test('the sole canvas tool set follows the details panel and keyboard zoom remai
  const renderDetails=(tools:React.ReactNode)=><DetailsPanel view={view} tools={tools} selected={[]} width={280} onResize={noop} onClose={noop} onCommand={noop} onActions={noop} onRecovery={noop} onSection={noop} onFocus={noop} onReviews={noop}/>
  const r=render(<Workspace {...props} renderDetails={renderDetails}/>)
  expect(r.getAllByRole('button',{name:'Fit all'})).toHaveLength(1)
- expect(r.getAllByRole('button',{name:'Zoom out'})).toHaveLength(1)
- fireEvent.click(r.getByRole('button',{name:'Zoom in'}))
+ expect(r.queryByRole('button',{name:'Zoom out'})).toBeNull()
+ expect([...r.container.querySelectorAll('[data-slot=thread-details-control]')].map(el=>el.textContent?.trim())).toEqual(['Fit canvas','Add','Group','Section','Ownership','Branch','Push','Lock','Delete'])
+ fireEvent.keyDown(r.getByLabelText('Infinite canvas'),{key:'+'})
  expect(onCamera.mock.lastCall?.[0].scale).toBeCloseTo(1.2)
  r.rerender(<Workspace {...props}/>)
  expect(r.queryByRole('group',{name:'Canvas tools'})).toBeNull()

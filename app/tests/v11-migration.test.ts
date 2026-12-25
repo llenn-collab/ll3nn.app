@@ -33,5 +33,9 @@ test('v7 migration preserves flat geometry, pre-upgrade snapshot and nested back
   expect(pathOf(copy.placement('b'))[1].id).toBe('flat')
   expect(()=>copy.trash(['b'])).toThrow(/lock/i)
   expect(copy.placement('b')).toMatchObject({x:500.25,y:-25.5,width:215.5})
+  copy.flags(['a','b','c'],{locked:false});copy.flags(['c'],{groupId:null})
+  expect(copy.placement('a').groupId).toBe('flat')
+  expect(copy.placement('b').groupId).toBe('flat')
+  expect(copy.placement('c').groupId).toBeNull()
  }finally{copy.close()}
 })

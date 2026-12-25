@@ -9,11 +9,11 @@ export type SnapMode='off'|'subtle'|'standard'|'strong'
 export type UISettings={
  sizingBaseline?:number;detailsOpen:boolean;detailsWidth:number;shortcuts:Shortcuts;sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
  canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
- justify:boolean;reducedMotion:boolean;fibonacciSpacing:boolean;optionSpacingBypass:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
+ justify:boolean;reducedMotion:boolean;autoTextWidth:boolean;developerEnabled:boolean;appearanceContrast:number;glassOpacity:number;fibonacciSpacing:boolean;optionSpacingBypass:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
 }
 export const defaultUISettings:UISettings={
  sizingBaseline:2,detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
- canvasFontSize:14,codeFontSize:13,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,
+ canvasFontSize:14,codeFontSize:13,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,autoTextWidth:true,developerEnabled:false,appearanceContrast:100,glassOpacity:80,
  fibonacciSpacing:true,optionSpacingBypass:false,snapMode:'subtle',gridSnap:false,initialTextWidth:520,syncReminders:false
 }
 const clamp=(v:unknown,fallback:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):fallback
@@ -28,7 +28,7 @@ export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISetting
   grid:clamp(p.grid,old.grid,0,1),fontSize:choice(p.fontSize,old.fontSize,interfaceSizes),
   canvasFontSize:choice(p.canvasFontSize,old.canvasFontSize,canvasSizes),codeFontSize:choice(p.codeFontSize,old.codeFontSize,codeSizes),
   appZoom:choice(p.appZoom,old.appZoom,appZooms),gridVisible:bool(p.gridVisible,old.gridVisible),gridSpacing:choice(p.gridSpacing,old.gridSpacing,gridSpacings),
-  justify:bool(p.justify,old.justify),reducedMotion:bool(p.reducedMotion,old.reducedMotion),
+  justify:bool(p.justify,old.justify),reducedMotion:bool(p.reducedMotion,old.reducedMotion),autoTextWidth:bool(p.autoTextWidth,old.autoTextWidth),developerEnabled:bool(p.developerEnabled,old.developerEnabled),appearanceContrast:Math.round(clamp(p.appearanceContrast,old.appearanceContrast,50,200)),glassOpacity:Math.round(clamp(p.glassOpacity,old.glassOpacity,40,100)),
   fibonacciSpacing:bool(p.fibonacciSpacing,old.fibonacciSpacing),optionSpacingBypass:bool(p.optionSpacingBypass,old.optionSpacingBypass),
   snapMode:p.snapMode&&(['off','subtle','standard','strong'] as const).includes(p.snapMode)?p.snapMode:old.snapMode,
   gridSnap:bool(p.gridSnap,old.gridSnap),initialTextWidth:clamp(p.initialTextWidth,old.initialTextWidth,240,1000),syncReminders:bool(p.syncReminders,old.syncReminders)

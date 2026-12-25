@@ -55,6 +55,7 @@ export function Shell(){
  const [sidebarWidth,setSidebarWidth]=useState(ui.sidebarWidth)
  const [modal,setModal]=useState<Modal|null>(null),[name,setName]=useState(''),[kind,setKind]=useState<WorkspaceKind>('Universe'),[projectId,setProjectId]=useState<string|null>(null)
  const [paletteReturn,setPaletteReturn]=useState<Modal|null>(null)
+ const paletteReturnFocus=useRef<HTMLElement|null>(null)
  const requestsModal=modal?.type==='agentRequests'||modal?.type==='reviews'?modal:modal?.type==='palette'&&(paletteReturn?.type==='agentRequests'||paletteReturn?.type==='reviews')?paletteReturn:null
  const requestsOpen=!!requestsModal
  const panelsAvailable=!!view&&!requestsOpen
@@ -113,13 +114,13 @@ export function Shell(){
    if(edits.current.size)return
    if(m.type==='agentRequests'||m.type==='reviews')flushCamera()
    if(!modal)previousFocus.current=document.activeElement as HTMLElement
-   if(m.type==='palette'&&requestsModal)setPaletteReturn(requestsModal);else if(m.type!=='palette')setPaletteReturn(null)
+   if(m.type==='palette'&&requestsModal){if(modal?.type!=='palette')paletteReturnFocus.current=document.activeElement as HTMLElement;setPaletteReturn(requestsModal)}else if(m.type!=='palette'){setPaletteReturn(null);paletteReturnFocus.current=null}
    setModal(m)
    if(m.type==='create'){setName('');setKind('Canvas');setProjectId(activeId?nav.membership[activeId]??null:null)}
    if(m.type==='createProject'){setName('')}
    if(m.type==='rename')setName(m.workspace.name)
  }
- const close=()=>{const destination=modal?.type==='palette'?paletteReturn:null;setModal(destination);setPaletteReturn(null);requestAnimationFrame(()=>{const previous=previousFocus.current;if(previous?.isConnected)previous.focus();else if(previous)document.querySelector<HTMLElement>('.canvas-viewport')?.focus();previousFocus.current=null})}
+ const close=()=>{const destination=modal?.type==='palette'?paletteReturn:null;const previous=destination?paletteReturnFocus.current:previousFocus.current;setModal(destination);setPaletteReturn(null);paletteReturnFocus.current=null;if(!destination)previousFocus.current=null;requestAnimationFrame(()=>{if(previous?.isConnected)previous.focus();else if(previous)document.querySelector<HTMLElement>(destination?'.requests-view button:not([disabled])':'.canvas-viewport')?.focus()})}
  const switchWorkspace=(id:string,record=true)=>{
   if(edits.current.size){return}
   attempt(()=>{flushCamera();const v=api().execute({type:'read',id});api().execute({type:'activeWorkspace',id});if(record&&activeId&&activeId!==id){setBack(old=>[...old,activeId]);setForward([])}setNav(api().execute({type:'navigation'}));setActiveId(id);current.current.activeId=id;setView(v);setModal(null)})

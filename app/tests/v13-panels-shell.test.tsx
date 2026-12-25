@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {test,expect,vi,afterEach} from 'vitest'
-import {render,fireEvent,cleanup} from '@testing-library/react'
+import {render,fireEvent,cleanup,waitFor} from '@testing-library/react'
 import {Shell} from '../src/ui/Shell'
 import {openLibrary} from '../src/core/library'
 import {execute,type Command} from '../src/core/commands'
@@ -98,5 +98,57 @@ test('failed panel persistence retains old UI and shows the error; keyboard resp
   expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe('details')
   fireEvent.keyDown(window,{key:'Y',metaKey:true,shiftKey:true})
   expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe('sidebar')
+ }finally{cleanup();l.close()}
+})
+test('keyboard and pointer activation on each titlebar control and palette row cover every state',()=>{
+ const {l}=setup()
+ try{
+  let r=render(<Shell/>)
+  const rows=[
+   ['sidebar','details','details','neither','details'],
+   ['details','sidebar','sidebar','sidebar','neither'],
+   ['neither','sidebar','details','sidebar','details'],
+  ] as const
+  for(const [saved,keySidebar,keyDetails,ptrSidebar,ptrDetails] of rows){
+   for(const surface of ['titlebar','palette'] as const){
+    for(const [panel,detail,expected] of [
+     ['sidebar',0,keySidebar],['details',0,keyDetails],
+     ['sidebar',1,ptrSidebar],['details',1,ptrDetails]
+    ] as const){
+     r.unmount()
+     execute(l,{type:'setUISettings',patch:{canvasPanel:saved}})
+     r=render(<Shell/>)
+     const label=panel==='sidebar'?(saved==='sidebar'?'Collapse sidebar':'Expand sidebar'):'Toggle thread details'
+     if(surface==='titlebar')fireEvent.click(r.getByRole('button',{name:panel==='sidebar'?label:saved==='details'?'Hide details':'Show details'}),{detail})
+     else{
+      fireEvent.keyDown(window,{key:'k',metaKey:true})
+      fireEvent.change(r.getByPlaceholderText('Search commands and workspaces…'),{target:{value:label}})
+      fireEvent.click(r.getByText(label),{detail})
+     }
+     expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe(expected)
+     expect(!!r.queryByLabelText('Sidebar')).toBe(expected==='sidebar')
+     expect(!!r.queryByLabelText('Thread details')).toBe(expected==='details')
+    }
+   }
+  }
+ }finally{cleanup();l.close()}
+})
+
+test('closing the focused pane restores trigger focus and palette Escape restores Requests focus',async()=>{
+ const {l}=setup()
+ try{
+  const r=render(<Shell/>)
+  const workspace=r.getByText('Universe two').closest('button')!
+  workspace.focus()
+  chord('sidebar',workspace)
+  await waitFor(()=>expect(document.activeElement).toBe(r.getByRole('button',{name:'Expand sidebar'})))
+  fireEvent.click(r.getByRole('button',{name:'Requests'}))
+  const search=r.getByRole('searchbox',{name:'Search requests'})
+  search.focus()
+  fireEvent.keyDown(search,{key:'k',metaKey:true})
+  const palette=r.getByPlaceholderText('Search commands and workspaces…')
+  fireEvent.keyDown(palette,{key:'Escape'})
+  await waitFor(()=>expect(document.activeElement).toBe(search))
+  expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe('details')
  }finally{cleanup();l.close()}
 })

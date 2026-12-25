@@ -77,7 +77,7 @@ test('Fibonacci spacing defaults enabled and Option bypass is explicitly opt-in'
  expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,optionSpacingBypass:true})).toMatchObject({fibonacciSpacing:false,optionSpacingBypass:true})
 })
 
-import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,dropTarget} from '../src/core/arrangement'
+import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,dropTarget,nearestFreeOrigin} from '../src/core/arrangement'
 test('Option measurements use visible world edges for each direction and selection union',()=>{
  const center=unit('a',100,100),top=unit('top',100,7),bottom=unit('bottom',100,193),right=unit('right',213,100),left=unit('left',-13,100)
  expect(measureGaps(center,[top,bottom,right,left]).map(m=>m.distance)).toEqual([13,13,13,13])
@@ -141,4 +141,73 @@ test('insertion targets the bounded gap between neighbouring units, not empty ca
  expect(dropTarget([items[0],unit('b',300,0),unit('c',500,0)],'c',{x:200,y:40})).toBeNull()
  const column=[unit('a',0,0),unit('b',0,93),unit('c',0,186)]
  expect(dropTarget(column,'c',{x:40,y:86})).toMatchObject({target:{id:'b'},mode:'before',axis:'y'})
+})
+
+test('collective corner scaling reflows neighbouring rigid groups with one Undo and Redo',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','Collective reflow')
+  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100})
+  const c=l.add(w.id,{x:226,y:0,width:100}),d=l.add(w.id,{x:226,y:93,width:100})
+  l.group([a.id,b.id]);l.group([c.id,d.id])
+  const heights=Object.fromEntries([a,b,c,d].map(p=>[p.id,80]))
+  const before=l.readWorkspace(w.id).placements
+  l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},2,undefined,true,heights)
+  expect(l.placement(b.id)).toMatchObject({x:226,width:200,contentScale:2})
+  expect(l.placement(c.id)).toMatchObject({x:439,y:0,width:100,contentScale:1})
+  expect(l.placement(d.id)).toMatchObject({x:439,y:93,width:100,contentScale:1})
+  const grown=l.readWorkspace(w.id).placements
+  l.undo(w.id);expect(l.readWorkspace(w.id).placements).toEqual(before)
+  l.redo(w.id);expect(l.readWorkspace(w.id).placements).toEqual(grown)
+  l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},.5,undefined,true,{...heights,[a.id]:160,[b.id]:160})
+  expect(l.placement(c.id).x).toBe(226);expect(l.placement(d.id).x).toBe(226)
+  l.flags([c.id],{locked:true})
+  const locked=l.readWorkspace(w.id).placements
+  expect(()=>l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},2,undefined,true,heights)).toThrow(/lock/i)
+  expect(l.readWorkspace(w.id).placements).toEqual(locked)
+  l.setSetting('uiSettings',{fibonacciSpacing:false})
+  l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},2,undefined,true,heights)
+  expect(l.placement(c.id).x).toBe(226)
+ }finally{l.close()}
+})
+test('nested group scale moves only sibling units, and an external obstacle blocks collisions atomically',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','Nested collective')
+  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100}),c=l.add(w.id,{x:226,y:0,width:100}),d=l.add(w.id,{x:339,y:0,width:100})
+  l.group([a.id,b.id]);l.group([a.id,b.id,c.id])
+  const heights=Object.fromEntries([a,b,c,d].map(p=>[p.id,80]))
+  const before=l.readWorkspace(w.id).placements
+  expect(()=>l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},1.5,undefined,true,heights)).toThrow(/block|overlap/i)
+  expect(l.readWorkspace(w.id).placements).toEqual(before)
+  l.transformSelection([d.id],{x:d.x,y:0},{x:300,y:0},1)
+  l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},1.5,undefined,true,heights)
+  expect(l.placement(c.id).x).toBe(332.5);expect(l.placement(d.id).x).toBe(639)
+ }finally{l.close()}
+})
+
+test('direct multi-capture honours the drop origin and compacts 20 mixed-height items in five columns',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','Direct drop fixture'),origin={x:150,y:240,width:200}
+  const entries=Array.from({length:20},(_,i)=>({kind:'text' as const,content:textDocument(i===0?'long '.repeat(80):String(i))}))
+  const ps=l.captureBatch(w.id,origin,entries,'twenty',l.sessionId)
+  expect(ps[0]).toMatchObject(origin)
+  expect(new Set(ps.map(p=>p.x)).size).toBe(5)
+  for(let i=0;i<15;i++)expect(ps[i+5].x).toBe(ps[i].x)
+  expect(ps[5].y).toBeGreaterThan(ps[6].y)
+  expect(ps[1].x).toBeGreaterThan(ps[0].x+ps[0].width)
+  expect(ps.every(p=>p.groupId===null&&p.sectionId===null)).toBe(true)
+  l.undo(w.id);expect(l.readWorkspace(w.id).placements).toHaveLength(0)
+ }finally{l.close()}
+})
+test('nearest clear batch origin may use both coordinates, not only an axis projection',()=>{
+ const obstacles=[unit('horizontal',-292,-12,684,104),unit('vertical',8,-312,84,704)]
+ expect(nearestFreeOrigin({x:0,y:0},{width:100,height:80},obstacles,8)).toEqual({x:-100,y:-100})
+ expect(nearestFreeOrigin({x:500,y:500},{width:100,height:80},obstacles,8)).toEqual({x:500,y:500})
+})
+test('a centre swap preserves a locked middle slot when unequal widths fit the original positions',()=>{
+ const items=[unit('a',0,0,100),unit('b',180,0,100,80,true),unit('c',350,0,150)]
+ const plan=planReorder(items,'c','a','swap','x')
+ expect(plan.map(p=>[p.id,p.x])).toEqual([['c',0],['b',180],['a',350]])
 })

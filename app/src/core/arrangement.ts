@@ -1,3 +1,4 @@
+import {pathOf} from './groups'
 // World-unit geometry. Layout decisions never depend on camera or device pixel scale.
 export type LayoutRect={id:string;x:number;y:number;width:number;height:number;locked?:boolean}
 export type Axis='x'|'y'
@@ -91,6 +92,10 @@ export function planReorder<T extends LayoutRect>(items:T[],movingId:string,targ
  const ordered=[...sorted]
  if(mode==='swap'){
   ;[ordered[from],ordered[to]]=[ordered[to],ordered[from]]
+  // Prefer a true slot swap when the visible rectangles fit. In particular,
+  // don't repack an already stationary locked middle item just to equalize gaps.
+  const slots=ordered.map((p,i)=>({...p,x:sorted[i].x,y:sorted[i].y}))
+  if(!slots.some(p=>slots.some(q=>p.id!==q.id&&overlap(p,q)&&!overlap(items.find(r=>r.id===p.id)!,items.find(r=>r.id===q.id)!))))return checkLocks(items,slots)
  }else{
   const [moving]=ordered.splice(from,1),index=ordered.findIndex(p=>p.id===targetId)+(mode==='after'?1:0)
   ordered.splice(index,0,moving)
@@ -206,4 +211,85 @@ export function reflowAround<T extends LayoutRect>(items:T[],id:string,width:num
  }
  for(const p of proposed.values())for(const q of proposed.values())if(p.id!==q.id&&overlap(p,q)&&!overlap(items.find(x=>x.id===p.id)!,items.find(x=>x.id===q.id)!))return warn('Nearby material blocks spacing reflow; existing positions retained.')
  return {positions:items.map(p=>proposed.get(p.id)!)}
+}
+
+// A collective scale is a single bounding-box resize at its parent level.
+// Its members scale proportionally, while adjacent sibling units translate
+// rigidly. The same world-coordinate plan is used in preview and transaction.
+type ScaleMember=LayoutRect&{groupId:string|null;groupPath?:string|null;sectionId?:string|null}
+export function planCollectiveScale<T extends ScaleMember>(items:T[],ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},factor:number,afterHeights?:Record<string,number>,spacing=true):T[]{
+ const selected=new Set(ids),members=items.filter(p=>selected.has(p.id))
+ if(members.length!==selected.size||!members.length||!Number.isFinite(factor)||factor<=0)throw new Error('Invalid collective scale')
+ const scaled=members.map(p=>({...p,x:anchor.x+(p.x-anchor.x)*factor+delta.x,y:anchor.y+(p.y-anchor.y)*factor+delta.y,width:p.width*factor,height:afterHeights?.[p.id]??p.height*factor}))
+ if(scaled.some(p=>!Number.isFinite(p.height)||p.height<=0||p.height>100000))throw new Error('Invalid measured height')
+ if(!spacing||factor===1||members.length<2)return scaled
+ const section=members[0].sectionId??null
+ if(members.some(p=>(p.sectionId??null)!==section))return scaled
+ const inSection=items.filter(p=>(p.sectionId??null)===section)
+ const paths=new Map(inSection.map(p=>[p.id,pathOf(p).map(g=>g.id)]))
+ let parent=[...paths.get(members[0].id)!]
+ for(const p of members)while(parent.length&&!parent.every((id,i)=>paths.get(p.id)![i]===id))parent.pop()
+ // If every member of the common group is selected, its parent is the
+ // arrangement scope. Otherwise work inside that group, never pull outsiders.
+ while(parent.length&&inSection.filter(p=>parent.every((id,i)=>paths.get(p.id)![i]===id)).every(p=>selected.has(p.id)))parent.pop()
+ const peers=inSection.filter(p=>!selected.has(p.id)&&parent.every((id,i)=>paths.get(p.id)![i]===id))
+ const buckets=new Map<string,T[]>()
+ for(const p of peers){
+  const group=paths.get(p.id)![parent.length],key=group?'group:'+group:'item:'+p.id
+  buckets.set(key,[...(buckets.get(key)??[]),p])
+ }
+ const bounds=(ps:T[],id:string):LayoutRect=>{
+  const x=Math.min(...ps.map(p=>p.x)),y=Math.min(...ps.map(p=>p.y))
+  return {id,x,y,width:Math.max(...ps.map(p=>p.x+p.width))-x,height:Math.max(...ps.map(p=>p.y+p.height))-y,locked:ps.some(p=>p.locked)}
+ }
+ const origin=bounds(members,'selection'),next=bounds(scaled,'selection')
+ // A corner resize anchors the top-left; explicit translated transforms
+ // retain their existing free-placement semantics.
+ if(!close(origin.x,next.x)||!close(origin.y,next.y))return scaled
+ const units=[origin,...[...buckets].map(([id,ps])=>bounds(ps,id))]
+ const plan=reflowAround(units,origin.id,next.width,next.height)
+ if(plan.warning)throw new Error(plan.warning)
+ const moved:T[]=[]
+ for(const u of plan.positions){
+  const old=units.find(p=>p.id===u.id)!
+  if(u.id===origin.id||same(u,old))continue
+  for(const p of buckets.get(u.id)!)moved.push({...p,x:p.x+u.x-old.x,y:p.y+u.y-old.y})
+ }
+ const result=[...scaled,...moved],changed=new Map(result.map(p=>[p.id,p]))
+ // Check against all visible items, including objects outside the parent
+ // scope. Existing overlap is not treated as a new collision.
+ for(const a of result)for(const b of items){
+  if(a.id===b.id||selected.has(a.id)&&selected.has(b.id))continue
+  if(overlap(a,changed.get(b.id)??b)&&!overlap(items.find(p=>p.id===a.id)!,b))throw new Error('Nearby material blocks collective spacing reflow.')
+ }
+ return result
+}
+
+// Find the closest clear top-left for an automatic batch. Expand each obstacle
+// into the forbidden origin region; project onto every x boundary (and the
+// preferred x). At each x, merge overlapping open y intervals and take the
+// closest available endpoint. Boundary contact is allowed at exactly gap.
+export function nearestFreeOrigin(origin:{x:number;y:number},size:{width:number;height:number},occupied:Pick<LayoutRect,'x'|'y'|'width'|'height'>[],gap=8):{x:number;y:number}{
+ const blocked=occupied.map(p=>({left:p.x-size.width-gap,right:p.x+p.width+gap,top:p.y-size.height-gap,bottom:p.y+p.height+gap}))
+ if(!blocked.some(p=>origin.x>p.left&&origin.x<p.right&&origin.y>p.top&&origin.y<p.bottom))return {...origin}
+ const xs=[...new Set([origin.x,...blocked.flatMap(p=>[p.left,p.right])])].sort((a,b)=>Math.abs(a-origin.x)-Math.abs(b-origin.x)||a-b)
+ let best={x:origin.x,y:origin.y},distance=Infinity
+ const consider=(x:number,y:number)=>{
+  const d=(x-origin.x)**2+(y-origin.y)**2
+  if(d<distance||d===distance&&(x<best.x||x===best.x&&y<best.y)){best={x,y};distance=d}
+ }
+ for(const x of xs){
+  if((x-origin.x)**2>distance)break
+  const intervals=blocked.filter(p=>x>p.left&&x<p.right).sort((a,b)=>a.top-b.top||a.bottom-b.bottom)
+  const merged:{top:number;bottom:number}[]=[]
+  for(const p of intervals){
+   const last=merged.at(-1)
+   if(last&&p.top<last.bottom)last.bottom=Math.max(last.bottom,p.bottom)
+   else merged.push({top:p.top,bottom:p.bottom})
+  }
+  const hit=merged.find(p=>origin.y>p.top&&origin.y<p.bottom)
+  if(hit){consider(x,hit.top);consider(x,hit.bottom)}
+  else consider(x,origin.y)
+ }
+ return best
 }

@@ -7,7 +7,11 @@ export function captureFiles(files:File[],workspaceId:string,geometry:Geometry):
  return async()=>{
   if(!entries){if(!files.length)throw new Error('Choose a file again');entries=await Promise.all(files.map(async file=>{
    if(file.size>50*1024*1024)throw new Error('Image exceeds 50 MB')
-   return {kind:'image' as const,bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type}
+   let aspectRatio:number|undefined
+   // Decode local dimensions, not remote content. If unavailable the core
+   // retains its conservative estimate; always release the bitmap.
+   if(typeof createImageBitmap==='function')try{const bitmap=await createImageBitmap(file);try{if(bitmap.width>0&&bitmap.height>0)aspectRatio=bitmap.width/bitmap.height}finally{bitmap.close()}}catch{}
+   return {kind:'image' as const,bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,aspectRatio}
   }))}
   return window.ll3nn.execute({type:'captureBatch',workspaceId,geometry,entries,requestId,session})
  }

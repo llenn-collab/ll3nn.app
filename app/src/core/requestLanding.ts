@@ -1,3 +1,4 @@
+import {compactGrid,nearestFreeOrigin} from './arrangement'
 import type {Library} from './library'
 import {estimatePortableHeight} from './portable'
 import type {Geometry,Placement} from './types'
@@ -23,26 +24,13 @@ export function requestLanding(l:Library,id:string,items:Capture[]):Geometry[]{
   const height=Math.max(...members.map(j=>(items[j].y??0)+estimatePortableHeight(items[j])))-y
   units.push({x,y,width,height,members})
  })
- let rows=1
- while(rows*(rows+1)<units.length)rows++
- const cols=Math.min(units.length,rows+1)
- const widths=Array<number>(cols).fill(0),bottom=widths.slice()
- units.forEach((p,i)=>{widths[i%cols]=Math.max(widths[i%cols],p.width)})
- const left=(n:number)=>widths.slice(0,n).reduce((a,w)=>a+w+gap,0)
+ const placed=compactGrid(units.map((p,i)=>({...p,id:String(i)})),{x:0,y:0},gap)
  const grid:Geometry[]=Array(items.length)
- units.forEach((p,i)=>{
-  const col=i%cols,y=bottom[col]
-  bottom[col]+=p.height+gap
-  for(const j of p.members)grid[j]={x:left(col)+(items[j].x??0)-p.x,y:y+(items[j].y??0)-p.y,width:items[j].width}
- })
- const width=left(cols)-gap,height=Math.max(...bottom)-gap
- const x=(400-camera.x)/camera.scale-width/2,y=(300-camera.y)/camera.scale-height/2
- // Try each obstacle edge in increasing distance from the saved view.
- const candidates=[{x,y},...occupied.flatMap(b=>[
-  {x:b.x+b.width+gap,y},{x:b.x-width-gap,y},{x,y:b.y+b.height+gap},{x,y:b.y-height-gap}
- ])]
- const distance=(p:{x:number;y:number})=>Math.hypot(p.x-x,p.y-y)
- const origin=candidates.sort((a,b)=>distance(a)-distance(b)).find(p=>occupied.every(b=>
-  p.x+width+gap<=b.x||p.x>=b.x+b.width+gap||p.y+height+gap<=b.y||p.y>=b.y+b.height+gap))!
+ for(const p of placed){const original=units[Number(p.id)]
+  for(const j of p.members)grid[j]={x:p.x+(items[j].x??0)-original.x,y:p.y+(items[j].y??0)-original.y,width:items[j].width}
+ }
+ const width=Math.max(...placed.map(p=>p.x+p.width)),height=Math.max(...placed.map(p=>p.y+p.height))
+ const preferred={x:(400-camera.x)/camera.scale-width/2,y:(300-camera.y)/camera.scale-height/2}
+ const origin=nearestFreeOrigin(preferred,{width,height},occupied,gap)
  return grid.map(p=>({...p,x:p.x+origin.x,y:p.y+origin.y}))
 }

@@ -1,6 +1,6 @@
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
 import {requestLanding} from './requestLanding'
-import {tidyUnits,reflowAround,type LayoutRect,type LayoutChange,type ReflowMeasurement} from './arrangement'
+import {tidyUnits,reflowAround,planCollectiveScale,compactGrid,type LayoutRect,type LayoutChange,type ReflowMeasurement} from './arrangement'
 import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
@@ -13,7 +13,7 @@ import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
 import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, type Section, type SectionPatch, type ConnectionStyle, defaultConnectionStyle, textDocument, documentText } from './types'
 type Row = Omit<Placement,'content'|'crop'|'locked'|'converted'|'deleted'> & {crop:string|null;locked:number;converted:number;deleted:number}
-export type CaptureEntry={kind:'text';content:Document}|{kind:'link'|'imageReference';url:string}|{kind:'image';bytes:Uint8Array;mime:string}
+export type CaptureEntry={kind:'text';content:Document}|{kind:'link'|'imageReference';url:string}|{kind:'image';bytes:Uint8Array;mime:string;aspectRatio?:number}
 export type TrashScope={elements:string[];workspaces:string[]}
 export type RetentionPolicy={elements:number|null;workspaces:number|null}
 export type ArrangeMode='nudge'|'left'|'top'|'distribute'
@@ -317,8 +317,8 @@ export class Library {
     if(receipt){if(receipt.workspaceId!==id)throw new Error('Capture destination changed');return receipt.ids.map(pid=>this.placement(pid))}
     if(entries.reduce((n,e)=>n+(e.kind==='image'?e.bytes.byteLength:0),0)>100*1024*1024)throw new Error('Capture batch exceeds 100 MB')
     return this.mutate(id,()=>{
-      const result=entries.map((e,i)=>{
-        const pos=geometry({...g,x:g.x+i*32,y:g.y+i*32}),itemId=randomUUID()
+      const prepared=entries.map((e,i)=>{
+        const itemId=randomUUID()
         let doc=textDocument(''),kind:Row['kind']='text',mediaHash:string|null=null,url:string|null=null
         if(e.kind==='text')doc=e.content
         else if(e.kind==='image'){kind='image';if(e.bytes.byteLength>50*1024*1024)throw new Error('Image exceeds 50 MB');mediaHash=this.storeOriginal(Buffer.from(e.bytes),e.mime)}
@@ -326,9 +326,13 @@ export class Library {
         else throw new Error('Unsupported capture')
         this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
         const revisionId=this.revision(itemId,doc)
-        const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,...pos,kind,mediaHash,url,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null}
-        this.insertRow(row);return this.unpack(row)
+        const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,...g,kind,mediaHash,url,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null}
+        const ratio=e.kind==='image'?e.aspectRatio:undefined
+        if(ratio!==undefined&&(!Number.isFinite(ratio)||ratio<=0||!Number.isFinite(g.width/ratio)))throw new Error('Invalid capture aspect ratio')
+        const height=ratio!==undefined?Math.max(48,g.width/ratio+32):estimatePortableHeight({width:g.width,content:doc,kind})
+        return {row,id:row.id,x:g.x,y:g.y,width:g.width,height}
       })
+      const result=compactGrid(prepared,g,8).map(p=>{const row={...p.row,...geometry({x:p.x,y:p.y,width:p.width})};this.insertRow(row);return this.unpack(row)})
       this.setSetting(key,{workspaceId:id,ids:result.map(p=>p.id)})
       return result
     })
@@ -353,7 +357,7 @@ export class Library {
     const chosen=this.selection(ids),keys=new Set([...chosen,...this.groupProtection(chosen)].map(p=>p.id))
     return this.rows(chosen[0].workspaceId).filter(p=>!p.deleted&&keys.has(p.id))
   }
-  transformSelection(ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},scale:number,sectionId?:string|null,exact=false,heights?:Record<string,number>){
+  transformSelection(ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},scale:number,sectionId?:string|null,exact=false,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing=false){
     const rows=exact?this.selection(ids):this.collective(ids);this.assertWritable(rows)
     // Editing inside a group cannot move a subset into another Section.
     if(exact&&sectionId!==undefined&&this.collective(ids).length!==rows.length)sectionId=undefined
@@ -362,18 +366,30 @@ export class Library {
       if(this.ancestors(sectionId).some(s=>s.collapsed))throw new Error('Expand section first')
     }
     if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y,delta.x,delta.y].every(Number.isFinite))throw new Error('Invalid collective transform')
-    const next=rows.map(p=>({id:p.id,...geometry({x:anchor.x+(p.x-anchor.x)*scale+delta.x,y:anchor.y+(p.y-anchor.y)*scale+delta.y,width:p.width*scale})}))
+    let next=rows.map(p=>({id:p.id,...geometry({x:anchor.x+(p.x-anchor.x)*scale+delta.x,y:anchor.y+(p.y-anchor.y)*scale+delta.y,width:p.width*scale})}))
+    const selected=new Set(rows.map(p=>p.id))
+    const ui=readUISettings(this.getSetting('uiSettings',null))
+    let finalHeights=heights
+    if(scale!==1&&rows.length>1&&heights&&ui.fibonacciSpacing&&!(bypassSpacing&&ui.optionSpacingBypass)){
+      const valid=(h:unknown):h is number=>typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000
+      const visible=this.rows(rows[0].workspaceId).filter(p=>!p.deleted&&!this.ancestors(p.sectionId).some(s=>s.collapsed))
+      const rects=visible.map(p=>({...p,height:valid(heights[p.id])?heights[p.id]:estimatePortableHeight(this.unpack(p)),locked:!!p.locked||groupLocked(p)||this.ancestors(p.sectionId).some(s=>s.locked)}))
+      const plan=planCollectiveScale(rects,[...selected],anchor,delta,scale,scaledHeights)
+      this.assertWritable(plan.filter(p=>!selected.has(p.id)).map(p=>this.row(p.id)))
+      next=plan.map(p=>({id:p.id,...geometry({x:p.x,y:p.y,width:p.width})}))
+      finalHeights={...heights,...Object.fromEntries(plan.map(p=>[p.id,p.height]))}
+    }else if(scaledHeights)finalHeights={...heights,...scaledHeights}
     return this.mutate(rows[0].workspaceId,()=>{
       const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?')
       const resize=this.db.prepare("UPDATE placements SET widthMode='manual',contentScale=contentScale*? WHERE id=?")
       const join=this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?')
       for(const p of next){
         update.run(p.x,p.y,p.width,p.id)
-        if(scale!==1)resize.run(rows.length>1?scale:1,p.id)
-        if(sectionId!==undefined)join.run(sectionId,p.id)
+        if(scale!==1&&selected.has(p.id))resize.run(rows.length>1?scale:1,p.id)
+        if(sectionId!==undefined&&selected.has(p.id))join.run(sectionId,p.id)
       }
-      return next.map(p=>this.placement(p.id))
-    },undefined,undefined,heights)
+      return rows.map(p=>this.placement(p.id))
+    },undefined,undefined,finalHeights)
   }
   duplicateSelection(ids:string[],exact=false){
     const rows=exact?this.selection(ids):this.collective(ids),workspaceId=rows[0].workspaceId

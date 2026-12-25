@@ -1,5 +1,5 @@
 import {frame,groupLocked,pathOf,selectionUnit} from '../core/groups'
-import {measureGaps,sharedColumn,resizeColumn,dropTarget,planDrop,reflowAround,type LayoutRect,type LayoutChange,type DropMode,type ReflowMeasurement} from '../core/arrangement'
+import {measureGaps,sharedColumn,resizeColumn,dropTarget,planDrop,reflowAround,planCollectiveScale,type LayoutRect,type LayoutChange,type DropMode,type ReflowMeasurement} from '../core/arrangement'
 import {readStructured} from '../core/structured'
 import {ScanIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ArrowUpRightIcon,GroupIcon,GitBranchIcon,LockIcon,LockOpenIcon,Trash2Icon,PlusIcon,ChevronDownIcon} from 'lucide-react'
 import {Menu,MenuTrigger,MenuPopup,MenuItem} from './t3/menu'
@@ -16,8 +16,10 @@ import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
 import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,sectionDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
-type Props={onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
-type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];extend?:boolean}
+type Props={onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(fromId:string,toId:string)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
+type PreviewPlacement=Partial<Placement>&{visibleHeight?:number}
+type LayoutPointer=Pick<PointerEvent,'clientX'|'clientY'|'metaKey'|'ctrlKey'|'altKey'>
+type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onCamera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
  const canvas=useRef<HTMLDivElement>(null),gesture=useRef<Gesture|null>(null)
@@ -31,7 +33,7 @@ export function Workspace(props:Props){
  const cancelFit=()=>{if(fitTimer.current!==null){clearTimeout(fitTimer.current);fitTimer.current=null}}
  useEffect(()=>cancelFit,[])
 
- const [active,setActive]=useState<string|null>(null),[preview,setPreview]=useState<Map<string,Partial<Geometry>>|null>(null),[size,setSize]=useState({w:1200,h:800}),[editor,setEditor]=useState<Editor|null>(null)
+ const [active,setActive]=useState<string|null>(null),[preview,setPreview]=useState<Map<string,PreviewPlacement>|null>(null),[size,setSize]=useState({w:1200,h:800}),[editor,setEditor]=useState<Editor|null>(null)
  const [sectionSelection,setSectionSelection]=useState<string|null>(null)
  const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<string|null>(null),[textMode,setTextMode]=useState<false|'text'|'image'|'link'>(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
@@ -120,10 +122,10 @@ export function Workspace(props:Props){
   return true
  }
  const [membership,setMembership]=useState<string|null>(null)
- const rect=(p:Placement):Rect&{id:string}=>({...p,height:height(p)})
+ const rect=(p:Placement):Rect&{id:string}=>({...p,height:preview?.get(p.id)?.visibleHeight??height(p)})
  const [inside,setInside]=useState<string|null>(null)
  const [hover,setHover]=useState<string|null>(null)
- const [optionHeld,setOptionHeld]=useState(false),[layoutCue,setLayoutCue]=useState<{text:string;target?:LayoutRect;mode?:DropMode;axis?:'x'|'y';blocked?:boolean}|null>(null)
+ const [optionHeld,setOptionHeld]=useState(false),[layoutCue,setLayoutCue]=useState<{text:string;target?:LayoutRect;moving?:LayoutRect;mode?:DropMode;axis?:'x'|'y';blocked?:boolean}|null>(null)
  const protectedItem=(p:Placement)=>p.locked||groupLocked(p)||sectionLocked(sections,p.sectionId)
  const unit=(p:Placement)=>selectionUnit(view.placements,p,inside)
  const contextIds=(p:Placement)=>selected.includes(p.id)?selected:unit(p)
@@ -140,11 +142,11 @@ export function Workspace(props:Props){
    else if(box){setActive(null);onSelect(kind==='connect'?[box.id]:ids)}
    if(members?.some(protectedItem)){onTransform(ids,{x:0,y:0},{x:0,y:0},1);return}
    const r=members?.length?bounds(members.map(rect)):undefined
-   gesture.current={kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
+   gesture.current={kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,heights:members?Object.fromEntries(view.placements.filter(p=>!hidden(p)).map(p=>[p.id,height(p)])):undefined,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
    if(kind==='move'&&e.currentTarget.tagName==='ARTICLE')e.currentTarget.setPointerCapture(e.pointerId)
    else canvas.current?.setPointerCapture(e.pointerId)
  }
- const transform=(g:Gesture,e:PointerEvent)=>{
+ const transform=(g:Gesture,e:LayoutPointer)=>{
    const raw={x:(e.clientX-g.start.x)/g.camera.scale,y:(e.clientY-g.start.y)/g.camera.scale},r=g.rect!
    if(g.kind==='resize'){
      const min=Math.max(...g.members!.map(p=>80/p.width)),max=Math.min(...g.members!.map(p=>100000/p.width))
@@ -158,14 +160,14 @@ export function Workspace(props:Props){
    const geometry={x:g.x??p.x,y:g.y??p.y,width:g.width??p.width}
    return geometry.x===p.x&&geometry.y===p.y&&geometry.width===p.width?[]:[{id:p.id,expected:{x:p.x,y:p.y,width:p.width,revisionId:p.revisionId},geometry}]
  })
- const previewHeight=(p:Placement,width:number)=>{
+ const previewHeight=(p:Placement,width:number,scale=1,baseline=height(p))=>{
    const node=Array.from(canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[]).find(n=>n.dataset.boxId===p.id)
-   if(!node||!node.parentElement)return Math.max(36,height(p)*p.width/width)
+   if(!node||!node.parentElement)return scale!==1?baseline*scale:Math.max(36,baseline*p.width/width)
    const clone=node.cloneNode(true) as HTMLElement
-   clone.removeAttribute('data-box-id');clone.removeAttribute('data-layout-key');clone.style.width=width+'px';clone.style.visibility='hidden';clone.style.pointerEvents='none'
+   clone.removeAttribute('data-box-id');clone.removeAttribute('data-layout-key');clone.style.width=width+'px';if(width!==p.width)clone.classList.remove('auto-width');clone.style.fontSize=((p.textSize??props.ui.canvasFontSize)*(p.contentScale??1)*scale)+'px';clone.style.visibility='hidden';clone.style.pointerEvents='none'
    node.parentElement.appendChild(clone)
    const h=clone.getBoundingClientRect().height/camera.scale;clone.remove()
-   return h>0?h:height(p)
+   return h>0?h:baseline
  }
  const editWithReflow=(id:string,doc:Document,measuredWidth?:number)=>{
    const p=view.placements.find(p=>p.id===id)
@@ -175,28 +177,38 @@ export function Workspace(props:Props){
    const after=previewHeight(p,width)
    onEdit(id,doc,measuredWidth,{before,after})
  }
- const layoutGesture=(g:Gesture,e:PointerEvent):{positions:Map<string,Partial<Geometry>>;heights?:Record<string,number>;cue:{text:string;target?:LayoutRect;mode?:DropMode;axis?:'x'|'y';blocked?:boolean}}|null=>{
+ const layoutGesture=(g:Gesture,e:LayoutPointer):{positions:Map<string,PreviewPlacement>;heights?:Record<string,number>;collective?:{factor:number;after:Record<string,number>;bypass:boolean};cue:{text:string;target?:LayoutRect;moving?:LayoutRect;mode?:DropMode;axis?:'x'|'y';blocked?:boolean}}|null=>{
    if(!g.box||!g.members||!g.rect)return null
+   const baseline=(p:Placement)=>({...p,height:g.heights?.[p.id]??height(p),locked:!!protectedItem(p)})
+   if(g.kind==='resize'&&g.members.length>1){
+    const factor=transform(g,e).scale,anchor={x:g.rect.x,y:g.rect.y},bypass=e.altKey&&props.ui.optionSpacingBypass
+    const after=Object.fromEntries(g.members.map(p=>[p.id,previewHeight(p,p.width*factor,factor,g.heights?.[p.id])]))
+    try{
+     const plan=planCollectiveScale(view.placements.filter(p=>!hidden(p)).map(baseline),g.ids,anchor,{x:0,y:0},factor,after,props.ui.fibonacciSpacing&&!bypass)
+     const positions=new Map<string,PreviewPlacement>(plan.map(p=>[p.id,{x:p.x,y:p.y,width:p.width,visibleHeight:p.height,...(g.ids.includes(p.id)?{contentScale:(p.contentScale??1)*factor,widthMode:'manual' as const}:{})}]))
+     return {positions,collective:{factor,after,bypass},cue:{text:'Scale · preserve group offsets and nearby spacing'}}
+    }catch(error){return {positions:new Map(),cue:{text:String(error),blocked:true}}}
+   }
    if(g.kind==='resize'&&g.members.length===1&&(e.metaKey||e.ctrlKey)&&g.box.kind==='text'&&!readStructured(g.box.content)){
-    const box=g.box,peers=view.placements.filter(p=>!hidden(p)&&p.kind==='text'&&!readStructured(p.content)&&p.sectionId===box.sectionId&&p.groupId===box.groupId).map(p=>({...rect(p),locked:protectedItem(p)}))
+    const box=g.box,peers=view.placements.filter(p=>!hidden(p)&&p.kind==='text'&&!readStructured(p.content)&&p.sectionId===box.sectionId&&p.groupId===box.groupId).map(baseline)
     const column=sharedColumn(peers,box.id)
     if(column.length<2)return null
     const width=Math.max(80,Math.min(100000,box.width+(e.clientX-g.start.x)/g.camera.scale))
-    const heights=Object.fromEntries(column.map(p=>[p.id,previewHeight(view.placements.find(q=>q.id===p.id)!,width)]))
+    const heights=Object.fromEntries(column.map(p=>[p.id,previewHeight(view.placements.find(q=>q.id===p.id)!,width,1,p.height)]))
     try{
      const plan=resizeColumn(column,width,heights)
-     const positions=new Map(plan.map(p=>[p.id,{x:p.x,y:p.y,width:p.width}]))
-     const outsiders=view.placements.filter(p=>!positions.has(p.id)&&!hidden(p)).map(rect)
+     const positions=new Map(plan.map(p=>[p.id,{x:p.x,y:p.y,width:p.width,visibleHeight:p.height}]))
+     const outsiders=view.placements.filter(p=>!positions.has(p.id)&&!hidden(p)).map(baseline)
      const overlaps=(a:Rect,b:Rect)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y
      if(plan.some(p=>outsiders.some(q=>overlaps(p,q)&&!overlaps(column.find(c=>c.id===p.id)!,q))))return {positions:new Map(),cue:{text:'Shared width blocked by neighbouring material',blocked:true}}
      return {positions,heights,cue:{text:'Shared width · '+column.length+' text boxes'}}
     }catch(error){return {positions:new Map(),cue:{text:String(error),blocked:true}}}
    }
-   if(g.kind==='resize'&&g.members.length===1&&props.ui.fibonacciSpacing){
+   if(g.kind==='resize'&&g.members.length===1&&props.ui.fibonacciSpacing&&!(e.altKey&&props.ui.optionSpacingBypass)){
     const box=g.box,width=Math.max(80,Math.min(100000,box.width+(e.clientX-g.start.x)/g.camera.scale))
-    const peers=view.placements.filter(p=>!hidden(p)&&p.sectionId===box.sectionId&&p.groupPath===box.groupPath&&p.groupId===box.groupId).map(p=>({...rect(p),locked:protectedItem(p)}))
-    const after=previewHeight(box,width),plan=reflowAround(peers,box.id,width,after)
-    return {positions:new Map(plan.positions.map(p=>[p.id,{x:p.x,y:p.y,width:p.width}])),heights:Object.fromEntries(plan.positions.map(p=>[p.id,p.height])),cue:{text:plan.warning??'Resize · maintain nearby spacing'}}
+    const peers=view.placements.filter(p=>!hidden(p)&&p.sectionId===box.sectionId&&p.groupPath===box.groupPath&&p.groupId===box.groupId).map(baseline)
+    const after=previewHeight(box,width,1,g.heights?.[box.id]),plan=reflowAround(peers,box.id,width,after)
+    return {positions:new Map(plan.positions.map(p=>[p.id,{x:p.x,y:p.y,width:p.width,visibleHeight:p.height}])),heights:Object.fromEntries(plan.positions.map(p=>[p.id,p.height])),cue:{text:plan.warning??'Resize · maintain nearby spacing'}}
    }
    if(g.kind!=='move'||g.members.length!==unit(g.box).length)return null
    const targetSection=sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)
@@ -207,7 +219,7 @@ export function Workspace(props:Props){
    const peers=view.placements.filter(p=>!hidden(p)&&p.sectionId===sourceSection&&(!inside||pathOf(p).some(q=>q.id===inside)))
    const buckets=new Map<string,Placement[]>()
    for(const p of peers){const ids=unit(p).filter(id=>peers.some(q=>q.id===id)),key=ids[0]??p.id;if(!buckets.has(key))buckets.set(key,peers.filter(q=>ids.includes(q.id)))}
-   const units=[...buckets].map(([id,ps])=>({id,...bounds(ps.map(rect)),locked:ps.some(protectedItem)}))
+   const units=[...buckets].map(([id,ps])=>({id,...bounds(ps.map(baseline)),locked:ps.some(protectedItem)}))
    const moving=units.find(p=>buckets.get(p.id)!.some(q=>g.ids.includes(q.id)))
    if(!moving)return null
    const hit=dropTarget(units,moving.id,point)
@@ -216,8 +228,8 @@ export function Workspace(props:Props){
    try{
     const plan=planDrop(units,moving.id,target.id,mode),positions=new Map<string,Partial<Geometry>>()
     for(const p of plan){const old=units.find(q=>q.id===p.id)!;for(const q of buckets.get(p.id)!)positions.set(q.id,{x:q.x+p.x-old.x,y:q.y+p.y-old.y,width:q.width})}
-    return {positions,cue:{text:mode==='swap'?'Swap targets':'Insert '+mode,target,mode,axis:direction}}
-   }catch(error){return {positions:new Map(),cue:{text:String(error),target,mode,axis:direction,blocked:true}}}
+    return {positions,cue:{text:mode==='swap'?'Swap targets':'Insert '+mode,target,moving,mode,axis:direction}}
+   }catch(error){return {positions:new Map(),cue:{text:String(error),target,moving,mode,axis:direction,blocked:true}}}
  }
  const connectionPreview=(source:Placement,e:PointerEvent)=>{
    const point=toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera)
@@ -233,6 +245,28 @@ export function Workspace(props:Props){
    const dest=target&&rect(target)
    return {target:target?.id,from:anchorPoint(origin,dest?rectCenter(dest):point),to:dest?anchorPoint(dest,rectCenter(origin)):point}
  }
+ const renderTransformPreview=(g:Gesture,e:LayoutPointer)=>{
+   if(!g.rect||!g.members)return
+    const layout=layoutGesture(g,e)
+    if(layout){setPreview(layout.positions);setLayoutCue(layout.cue);setGuides([]);setMembership(null);return}
+    setLayoutCue(null)
+    const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))
+ }
+ // Holding/releasing a modifier changes the live plan even when the pointer
+ // is stationary. A preview is never a committed geometry mutation.
+ const modifierPreview=useRef<(event:globalThis.KeyboardEvent)=>void>(()=>{})
+ modifierPreview.current=(event)=>{
+  const g=gesture.current
+  if(!g||!g.lastPointer||!['resize','move'].includes(g.kind)||!['Meta','Control','Alt'].includes(event.key))return
+  const down=event.type==='keydown'
+  const p={...g.lastPointer,metaKey:event.key==='Meta'?down:event.metaKey,ctrlKey:event.key==='Control'?down:event.ctrlKey,altKey:event.key==='Alt'?down:event.altKey}
+  g.lastPointer=p;renderTransformPreview(g,p)
+ }
+ useEffect(()=>{
+  const update=(event:globalThis.KeyboardEvent)=>modifierPreview.current(event)
+  window.addEventListener('keydown',update);window.addEventListener('keyup',update)
+  return()=>{window.removeEventListener('keydown',update);window.removeEventListener('keyup',update)}
+ },[])
  const move=(e:PointerEvent)=>{
    if(moveSection(e))return
    const g=gesture.current;if(!g)return
@@ -244,10 +278,9 @@ export function Workspace(props:Props){
    else if(g.kind==='pan')onCamera({...g.camera,x:g.camera.x+dx,y:g.camera.y+dy})
    else if(g.kind==='connect'&&g.box)setWire(connectionPreview(g.box,e))
    else if(g.members&&g.rect&&Math.hypot(dx,dy)>3){
-    const layout=layoutGesture(g,e)
-    if(layout){setPreview(layout.positions);setLayoutCue(layout.cue);setGuides([]);setMembership(null);return}
-    setLayoutCue(null)
-    const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))
+    const point={clientX:e.clientX,clientY:e.clientY,metaKey:e.metaKey,ctrlKey:e.ctrlKey,altKey:e.altKey}
+    g.lastPointer=point
+    renderTransformPreview(g,point)
    }
  }
  const end=(e:PointerEvent,cancel=false)=>{
@@ -267,7 +300,7 @@ export function Workspace(props:Props){
    }
    if(!cancel&&moved&&g.rect&&g.members){
     const layout=layoutGesture(g,e)
-    if(layout){const changes=layoutChanges(layout.positions);if(changes.length&&!layout.cue.blocked)props.onSection({type:'applyLayout',changes,heights:layout.heights??measuredHeights()})}
+    if(layout){if(!layout.cue.blocked){if(layout.collective){onTransform(g.ids,{x:g.rect.x,y:g.rect.y},{x:0,y:0},layout.collective.factor,undefined,g.heights,layout.collective.after,layout.collective.bypass)}else{const changes=layoutChanges(layout.positions);if(changes.length)props.onSection({type:'applyLayout',changes,heights:layout.heights??g.heights??measuredHeights()})}}}
     else{const t=transform(g,e);const r=g.rect,target=g.kind==='move'?sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera):undefined;onTransform(g.ids,{x:r.x,y:r.y},t.delta,t.scale,g.kind==='move'?target?.id??null:undefined,measuredHeights())}
    }
    setMarquee(null);setPreview(null);setGuides([]);setWire(null);setMembership(null);setLayoutCue(null)
@@ -355,7 +388,7 @@ export function Workspace(props:Props){
   }
  },[])
 
- const position=(p:Placement)=>{const next=preview?.has(p.id)?{...p,...preview.get(p.id)}:p;return protectedItem(p)&&!next.locked?{...next,locked:true}:next}
+ const position=(p:Placement)=>{const next=preview?.has(p.id)?{...p,...preview.get(p.id),...(preview.get(p.id)?.width!==undefined&&preview.get(p.id)?.width!==p.width?{widthMode:'manual' as const}:{})}:p;return protectedItem(p)&&!next.locked?{...next,locked:true}:next}
  const visible=view.placements.filter(p=>{
    if(hidden(p))return false
    if(selected.includes(p.id)||p.id===active)return true
@@ -396,10 +429,11 @@ export function Workspace(props:Props){
  const selectedFrame=sections.find(s=>s.id===sectionSelection)
  const selectedIds=new Set(selected)
  const selectedLocked=view.placements.filter(p=>selectedIds.has(p.id)).every(protectedItem)
- const groupBounds=[...new Set(view.placements.filter(p=>(selectedIds.has(p.id)||hover===p.id)&&p.groupId).map(p=>p.groupId))].map(id=>{
-   const members=view.placements.filter(p=>p.groupId===id)
+ const currentGroup=(p:Placement)=>{const path=pathOf(p);return path[path.findIndex(g=>g.id===inside)+1]?.id}
+ const groupBounds=[...new Set(view.placements.filter(p=>(selectedIds.has(p.id)||hover===p.id)&&!hidden(p)).map(currentGroup).filter(Boolean))].map(id=>{
+   const members=view.placements.filter(p=>currentGroup(p)===id&&!hidden(p))
    const resize=members.every(p=>selectedIds.has(p.id)&&!protectedItem(p))&&members.length===selected.length
-   return {id,...bounds(members.map(p=>({...position(p),height:height(p)}))),handle:resize?members[0]:null}
+   return {id,...bounds(members.map(p=>({...position(p),height:preview?.get(p.id)?.visibleHeight??height(p)}))),handle:resize?members[0]:null}
  })
  const hoverBox=hover&&view.placements.find(p=>p.id===hover)
  const selectedBoxes=view.placements.filter(p=>selectedIds.has(p.id)&&!hidden(p))
@@ -417,6 +451,7 @@ export function Workspace(props:Props){
     </div>)}
     {visible.map(base=>{const p=position(base),ids=contextIds(p);return <TextBox hideResize={!!p.groupId&&ids.length>1} layoutKey={layoutKey(p)} connectionTarget={wire?.target===p.id} draggableBody={!armed} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContextSelect={()=>{if(active!==p.id){setActive(null);onSelect(selected.includes(p.id)?selected:[p.id])}}} contextIds={selected.includes(p.id)?selected:[p.id]} formattingEditor={active===p.id?editor:null} contextLocked={selectedIds.has(p.id)?selectedLocked:protectedItem(p)} contextProtected={selectedIds.has(p.id)?selectedBoxes.some(protectedItem):protectedItem(p)} contextNeighbors={view.connections.filter(c=>(selected.includes(p.id)?selected:[p.id]).some(id=>id===c.fromId||id===c.toId)).flatMap(c=>{const ids=selected.includes(p.id)?selected:[p.id],neighbor=view.placements.find(q=>q.id===(ids.includes(c.fromId)?c.toId:c.fromId));return neighbor?[{id:c.id,label:c.label||c.explanation||documentText(neighbor.content).slice(0,60)||'Connected element',focus:()=>{const r=rect(neighbor);onCamera({...camera,x:size.w/2-(r.x+r.width/2)*camera.scale,y:size.h/2-(r.y+r.height/2)*camera.scale});onSelect([neighbor.id])}}]:[]})} onContextCommand={props.onSection} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onHover={setHover} onSelect={(multi,direct)=>selectBox(p,multi,direct)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(p.id);canvas.current?.focus()}} onEdit={editWithReflow} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
     {!!gapMeasurements.length&&<svg className="measurement-overlay" data-measurement aria-label="World-unit distance measurements">{gapMeasurements.map((m,i)=><g key={i}><line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} strokeWidth={1/camera.scale}/><text x={(m.from.x+m.to.x)/2} y={(m.from.y+m.to.y)/2-5/camera.scale} fontSize={12/camera.scale} textAnchor="middle">{Math.round(m.distance*10)/10}</text></g>)}</svg>}
+    {layoutCue?.mode==='swap'&&layoutCue.moving&&<div className={'layout-drop-target'+(layoutCue.blocked?' blocked':'')} style={{left:layoutCue.moving.x,top:layoutCue.moving.y,width:layoutCue.moving.width,height:layoutCue.moving.height}}/>}
     {layoutCue?.target&&<div className={'layout-drop-target'+(layoutCue.blocked?' blocked':'')+(layoutCue.mode!=='swap'?' insertion':'')} style={{left:layoutCue.target.x+(layoutCue.mode==='after'&&layoutCue.axis==='x'?layoutCue.target.width:0),top:layoutCue.target.y+(layoutCue.mode==='after'&&layoutCue.axis==='y'?layoutCue.target.height:0),width:layoutCue.mode!=='swap'&&layoutCue.axis==='x'?2/camera.scale:layoutCue.target.width,height:layoutCue.mode!=='swap'&&layoutCue.axis==='y'?2/camera.scale:layoutCue.target.height}}/>}
    </div>
    {layoutCue&&<div className="canvas-mode" role="status">{layoutCue.text}</div>}

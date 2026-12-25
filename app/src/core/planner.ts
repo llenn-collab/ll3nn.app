@@ -1,4 +1,4 @@
-import {GEOMETRY_EPSILON, nearestSequence, normalizeSpacingPolicy, reflowStrategies, sequenceWithin, type Axis, type ReflowStrategy, type SpacingPolicy} from './spatialGrammar'
+import {GEOMETRY_EPSILON, nearestSequence, normalizeSpacingPolicy, reflowStrategies, sequenceWithin, immediatePairs, diagonalPairs, overlapPairs, evaluateScope, type Axis, type ReflowStrategy, type SpacingPolicy, type SpatialUnit} from './spatialGrammar'
 // Shared deterministic planning/commit engine (Wayfinder #28).
 // Every mutation asks for a world-coordinate plan; the planner validates the
 // complete post-mutation geometry against the strict Fibonacci oracle before a
@@ -32,21 +32,25 @@ function crossOverlap(a: PlanRect, b: PlanRect, axis: Axis) {
 // Immediate neighbours in one axis lane. The planner never reasons about all
 // pairs, only the units that can actually constrain each other.
 export type PlanPair = {axis: Axis; left: PlanRect; right: PlanRect; gap: number}
+function asSpatial(units: PlanRect[]): SpatialUnit[] {
+  return units.map(unit => ({...unit, kind: 'placement', members: [unit.id]}))
+}
 export function planPairs(units: PlanRect[], axis: Axis): PlanPair[] {
-  const dim = sizeOf(axis), pairs: PlanPair[] = [], seen = new Set<string>()
-  for (const unit of units) {
-    const peers = units.filter(other => other.id !== unit.id && crossOverlap(unit, other, axis))
-    const before = peers.filter(other => other[axis] + other[dim] <= unit[axis] + GEOMETRY_EPSILON).sort((a, b) => (b[axis] + b[dim]) - (a[axis] + a[dim]) || a.id.localeCompare(b.id))[0]
-    const after = peers.filter(other => other[axis] >= unit[axis] + unit[dim] - GEOMETRY_EPSILON).sort((a, b) => a[axis] - b[axis] || a.id.localeCompare(b.id))[0]
-    for (const [left, right] of [[before, unit], [unit, after]] as const) {
-      if (!left || !right) continue
-      const key = pairKey(axis, left.id, right.id)
-      if (seen.has(key)) continue
-      seen.add(key)
-      pairs.push({axis, left, right, gap: right[axis] - (left[axis] + left[dim])})
-    }
+  const spatial = asSpatial(units), dim = sizeOf(axis), pairs = new Map<string, PlanPair>()
+  const add = (a: PlanRect, b: PlanRect, gap?: number) => {
+    const [left, right] = [a, b].sort((a, b) => a[axis] - b[axis] || a.id.localeCompare(b.id))
+    const key = pairKey(axis, left.id, right.id)
+    pairs.set(key, {axis, left, right, gap: gap ?? right[axis] - (left[axis] + left[dim])})
   }
-  return pairs.sort((a, b) => a.axis.localeCompare(b.axis) || a.left.id.localeCompare(b.left.id) || a.right.id.localeCompare(b.right.id))
+  // Use the same sibling adjacency and projected distances as the oracle.
+  for (const pair of immediatePairs(spatial, axis)) add(pair.left, pair.right, pair.gap)
+  for (const pair of diagonalPairs(spatial)) if (pair.axis === axis) add(pair.left, pair.right, pair.gap)
+  for (const {left, right} of overlapPairs(spatial)) {
+    const x = Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x)
+    const y = Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y)
+    if (axis === (x <= y ? 'x' : 'y')) add(left, right)
+  }
+  return [...pairs.values()].sort((a, b) => a.axis.localeCompare(b.axis) || a.left.id.localeCompare(b.left.id) || a.right.id.localeCompare(b.right.id))
 }
 export function gapIsValid(gap: number, policy: SpacingPolicy): boolean {
   if (!(gap > GEOMETRY_EPSILON)) return false
@@ -159,7 +163,11 @@ export function planSpacing(input: PlanInput): PlanResult {
   for (let step = 0; step < maxSteps; step++) {
     if (input.cancel?.()) return failure('cancelled', 'The operation was cancelled.')
     const violations = (['x', 'y'] as const).flatMap(axis => planPairs(candidate, axis).filter(pair => !gapIsValid(pair.gap, policy))).filter(pair => affected.has(pair.left.id) || affected.has(pair.right.id))
-    if (!violations.length) return {ok: true, units: candidate, steps, strategy}
+    if (!violations.length) {
+      const remaining = evaluateScope({id: 'plan', kind: 'root', units: asSpatial(candidate), children: []}, policy).filter(v => affected.has(v.unitId) || affected.has(v.neighborId))
+      if (remaining.length) return failure('infeasible', remaining[0].message)
+      return {ok: true, units: candidate, steps, strategy}
+    }
     const pair = violations[0]
     const key = pairKey(pair.axis, pair.left.id, pair.right.id)
     const target = targetGap(pair, policy, strategy, originalGaps.get(key))
@@ -190,6 +198,7 @@ export function planSpacing(input: PlanInput): PlanResult {
     else applied = reposition() || translate()
     if (!applied) return failure('infeasible', 'The nearest valid spacing needs locked or displaced neighbours; existing geometry retained.')
     repaired.set(key, target)
+    for (const change of steps) affected.add(change.unitId)
     void step
   }
   return failure('budget', 'The bounded spacing search did not converge; existing geometry retained.')

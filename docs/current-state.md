@@ -164,3 +164,5 @@ Pinned synthetic fixture manifest, source resolver replay, Developer Mode metada
 ## v1.3 integrated candidate (not installed)
 
 The isolated integration branch merges the eight issue implementations and verification gates. Typecheck and 298/298 tests across 77 suites passed, including typed endpoint preservation through normalization, undo/redo and portable import. The complete mutation solver, native header parity, full native interaction/traceability acceptance and release authorization remain open. See [integration status](v1.3-integration-status.md).
+
+The v1.3.0 release-gate branch packages the integrated candidate. Migration and rollback passed with synthetic schema 8 data; 299 tests passed. Native parity is blocked (36 captures, 44 unresolved deviations). [Release gate](v1.3-release-gate.md).

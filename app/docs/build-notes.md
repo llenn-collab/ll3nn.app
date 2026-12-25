@@ -243,3 +243,7 @@ Introduced the synthetic fixture manifest, Developer Mode read-only inspector an
 ### v1.3 integrated candidate (#16)
 
 Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).
+
+### v1.3.0 release-gate candidate (#26)
+
+Schema 9 migration mirror and packaged rollback fixture verified, 299 tests in 78 suites, typecheck, exact-row restore, versioned arm64 package and strict signature passed. Integrated native comparison: 36/36 captures, zero hard geometry failures, 44 unresolved deviations, strict exit 1. See [release gate](../../docs/v1.3-release-gate.md). No installation.

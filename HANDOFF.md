@@ -47,3 +47,7 @@ The pinned synthetic manifest and Developer Mode inspector are available. See [s
 ## v1.3 Wayfinder integration candidate (#16)
 
 Eight issue branches (#17, #18, #19, #21, #22, #25, #27, #28) are integrated on `wayfinder/16-integration-candidate`. No installation or release approval. See [integration status](docs/v1.3-integration-status.md). Keep unresolved child issues and #16 open.
+
+## v1.3.0 release gate (#26)
+
+A versioned candidate bundle, schema 9 SQL mirror, 299 passing tests, exact-row restore and packaged migration/rollback checks are verified. The integrated native header gate still fails on 44 deviations; solver and native catalogue acceptance also remain open. See [release gate and traceability](docs/v1.3-release-gate.md). Not installed or authorized for release.

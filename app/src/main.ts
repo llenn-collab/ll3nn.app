@@ -11,6 +11,8 @@ import {PreviewCache} from './core/previewCache'
 import {webURL} from './core/media'
 import { execute } from './core/commands'
 import {validateRendererCommand} from './core/commandBoundary'
+import {readUISettings} from './core/preferences'
+import {nativeTitlebarTrafficLights} from './core/titlebarGeometry'
 import { textDocument } from './core/types'
 import {testContext,assertTestPath} from './core/testIsolation'
 let manager:LibraryManager|null=null
@@ -24,16 +26,22 @@ const fixture=testContext()
 const testLibrary=fixture?.library
 const getManager=()=>{if(!manager)throw new Error('Library is closed');return manager}
 const getLibrary=():Library=>getManager().library
+const currentAppZoom=()=>readUISettings(getLibrary().getSetting('uiSettings',null)).appZoom
+function syncNativeWindowButtons(target=window){
+  if(process.platform==='darwin'&&target&&!target.isDestroyed()&&!target.isFullScreen())target.setWindowButtonPosition(nativeTitlebarTrafficLights(currentAppZoom()))
+}
 function createWindow(){
   window=new BrowserWindow({
     title:'ll3nn',width:1200,height:800,minWidth:560,minHeight:420,show:false,
-    fullscreenable:false,titleBarStyle:'hiddenInset',trafficLightPosition:{x:16,y:18},
+    fullscreenable:false,titleBarStyle:'hiddenInset',trafficLightPosition:nativeTitlebarTrafficLights(currentAppZoom()),
     backgroundColor:nativeTheme.shouldUseDarkColors?'#000000':'#fafafa',
     webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,devTools:!app.isPackaged}
   })
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   window.webContents.on('will-navigate',event=>event.preventDefault())
   const created=window
+  created.webContents.on('did-finish-load',()=>syncNativeWindowButtons(created))
+  created.on('leave-full-screen',()=>syncNativeWindowButtons(created))
   created.webContents.on('render-process-gone',(_event,details)=>{
     if(quit||created.isDestroyed()||details.reason==='clean-exit')return
     recordDiagnostic(app.getPath('userData'),'renderer-gone')
@@ -75,6 +83,7 @@ else{
         const command=validateRendererCommand(payload)
         const value=execute(getLibrary(),command)
         if(command.type==='theme')nativeTheme.themeSource=command.value
+        if(command.type==='setUISettings')syncNativeWindowButtons()
         event.returnValue={ok:true,value}
       }catch(e){event.returnValue={ok:false,error:e instanceof Error?e.message:String(e)}}
     })
@@ -138,13 +147,13 @@ else{
     })
     handle('recovery:inspect',(token:string)=>getManager().inspectCandidate(token))
     handle('recovery:candidate-media',(token:string,hash:string)=>getManager().candidateMedia(token,hash))
-    handle('recovery:return',()=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');const status=getManager().returnPrevious();nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
+    handle('recovery:return',()=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');const status=getManager().returnPrevious();nativeTheme.themeSource=getLibrary().getSetting('theme','system');syncNativeWindowButtons();previews.clear();return status})
     handle('recovery:cancel',(token:string)=>getManager().cancelRestore(token))
-    handle('recovery:switch',(token:string)=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');const status=getManager().switchRestore(token);nativeTheme.themeSource=getLibrary().getSetting('theme','system');previews.clear();return status})
+    handle('recovery:switch',(token:string)=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');const status=getManager().switchRestore(token);nativeTheme.themeSource=getLibrary().getSetting('theme','system');syncNativeWindowButtons();previews.clear();return status})
     handle('recovery:move',async()=>{if(knowledge.status().busy)throw new Error('Knowledge operation in progress');
       const selected=await dialog.showOpenDialog(window!,{title:'Choose new library location',properties:['openDirectory','createDirectory']})
       if(selected.canceled)return null
-      const result=getManager().move(selected.filePaths[0]);previews.clear();return result
+      const result=getManager().move(selected.filePaths[0]);syncNativeWindowButtons();previews.clear();return result
     })
     handle('media:clear-previews',()=>previews.clear())
     const maintain=()=>{if(!manager)return;try{manager.library.expireTrash()}catch(e){console.error('Trash retention:',e instanceof Error?e.message:String(e))}manager.automatic()}

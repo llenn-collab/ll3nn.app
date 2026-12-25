@@ -49,7 +49,7 @@ async function run(){const c=await connect(log);try{
  const expandBefore=await rect('[aria-label="Collapse sidebar"]')
  await c.key('B','KeyB',12);await c.wait('!!document.querySelector("[data-thread-details-card]")')
  assert.equal(await count('[data-slot=sidebar]'),0)
- const expand=await rect('[aria-label="Expand sidebar"]');assert(expand.left>=72&&expand.left<=85,JSON.stringify(expand))
+ const expand=await rect('[aria-label="Expand sidebar"]');assert(Math.abs(expand.left-90)<=.5,JSON.stringify(expand))
  assert.equal(expand.left,expandBefore.left)
  await c.click('[aria-label="Add"]');await c.wait('!!document.querySelector("[role=menu]")');await delay(250)
  const trigger=await rect('[aria-label="Add"]'),popup=await rect('[role=menu]')

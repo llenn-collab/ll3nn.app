@@ -76,3 +76,42 @@ test('Fibonacci spacing defaults enabled and Option bypass is explicitly opt-in'
  expect(ui.optionSpacingBypass).toBe(false)
  expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,optionSpacingBypass:true})).toMatchObject({fibonacciSpacing:false,optionSpacingBypass:true})
 })
+
+import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop} from '../src/core/arrangement'
+test('Option measurements use visible world edges for each direction and selection union',()=>{
+ const center=unit('a',100,100),top=unit('top',100,7),bottom=unit('bottom',100,193),right=unit('right',213,100),left=unit('left',-13,100)
+ expect(measureGaps(center,[top,bottom,right,left]).map(m=>m.distance)).toEqual([13,13,13,13])
+ const selected=unit('selection',0,100,200,80)
+ expect(measureGaps(selected,[right]).map(m=>m.distance)).toEqual([13])
+})
+test('shared width touches only contiguous unlocked prose above and below and preserves vertical gaps',()=>{
+ const items=[unit('a',0,0),unit('b',0,93),unit('c',0,186),unit('d',0,400),unit('e',200,93)]
+ const selected=sharedColumn(items,'b')
+ expect(selected.map(p=>p.id)).toEqual(['a','b','c'])
+ const plan=resizeColumn(selected,150,{a:60,b:50,c:70})
+ expect(plan.map(p=>[p.id,p.width,p.y])).toEqual([['a',150,0],['b',150,73],['c',150,136]])
+ expect(sharedColumn(items.map(p=>p.id==='a'?{...p,locked:true}:p),'b').map(p=>p.id)).toEqual(['b','c'])
+})
+test('drop center swaps and edge inserts; open space does not reorder',()=>{
+ const items=[unit('a',0,0),unit('b',113,0),unit('c',226,0)]
+ expect(dropMode(items[0],{x:50,y:40},'x')).toBe('swap')
+ expect(dropMode(items[0],{x:3,y:40},'x')).toBe('before')
+ expect(dropMode(items[0],{x:300,y:300},'x')).toBeNull()
+ expect(planDrop(items,'c','a','swap').map(p=>p.id)).toEqual(['c','b','a'])
+ expect(planDrop(items,'c','a','before').map(p=>p.id)).toEqual(['c','a','b'])
+})
+test('one checked atomic layout mutation updates geometry and supports undo without moving locks',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','Layout')
+  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100}),c=l.add(w.id,{x:226,y:0,width:100})
+  l.flags([b.id],{locked:true})
+  const change=(p:typeof a,x:number)=>({id:p.id,expected:{x:p.x,y:p.y,width:p.width,revisionId:p.revisionId},geometry:{x,y:p.y,width:p.width}})
+  expect(()=>l.applyLayout([change(a,226),change(b,0)])).toThrow(/lock/i)
+  l.applyLayout([change(a,226),change(c,0)])
+  expect(l.placement(b.id).x).toBe(113)
+  expect(l.placement(a.id).x).toBe(226)
+  expect(()=>l.applyLayout([change(a,0)])).toThrow(/changed/i)
+  l.undo(w.id);expect(l.placement(a.id).x).toBe(0)
+ }finally{l.close()}
+})

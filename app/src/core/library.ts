@@ -1,6 +1,6 @@
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
 import {requestLanding} from './requestLanding'
-import {tidyUnits,type LayoutRect} from './arrangement'
+import {tidyUnits,type LayoutRect,type LayoutChange} from './arrangement'
 import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
@@ -620,6 +620,21 @@ export class Library {
       for(const [key,members] of buckets){const d=deltas.get(key)!;if(d.x||d.y){this.assertWritable(members);for(const r of members)update.run(r.x+d.x,r.y+d.y,r.id)}}
       return rows.map(r=>this.placement(r.id))
     })
+  }
+  applyLayout(changes:LayoutChange[],heights?:Record<string,number>){
+    if(!Array.isArray(changes)||!changes.length||changes.length>10000||new Set(changes.map(c=>c.id)).size!==changes.length)throw new Error('Invalid layout changes')
+    const rows=this.selection(changes.map(c=>c.id));this.assertWritable(rows)
+    for(const c of changes){
+      const row=rows.find(r=>r.id===c.id)!
+      if(!c.expected||row.x!==c.expected.x||row.y!==c.expected.y||row.width!==c.expected.width||row.revisionId!==c.expected.revisionId)throw new Error('Layout changed; retry the gesture')
+      geometry(c.geometry)
+    }
+    return this.mutate(rows[0].workspaceId,()=>{
+      for(const c of changes){const row=rows.find(r=>r.id===c.id)!;const g=c.geometry
+        this.db.prepare("UPDATE placements SET x=?,y=?,width=?,widthMode=? WHERE id=?").run(g.x,g.y,g.width,g.width===row.width?row.widthMode??'manual':'manual',c.id)
+      }
+      return rows.map(r=>this.placement(r.id))
+    },undefined,undefined,heights)
   }
   removedConnections(id:string):Connection[]{this.workspace(id);return this.db.prepare('SELECT * FROM removed_connections WHERE workspaceId=? AND id NOT IN (SELECT id FROM connections)').all(id) as Connection[]}
   private connection(id:string):Connection{

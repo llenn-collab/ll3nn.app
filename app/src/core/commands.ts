@@ -1,3 +1,4 @@
+import type {LayoutChange} from './arrangement'
 import {randomUUID} from 'node:crypto'
 import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
 import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type PortableDocument,type PortableScope,type LayoutMode,type ImportInterpretation} from './portable'
@@ -39,6 +40,7 @@ export type Command =
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
+  | {type:'applyLayout';changes:LayoutChange[];heights?:Record<string,number>}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
   | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>}
   | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
@@ -117,7 +119,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'}?Navigation:
-  C extends {type:'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
+  C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
@@ -175,6 +177,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
+    case 'applyLayout':value=l.applyLayout(command.changes,command.heights);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
     case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights);break
     case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break

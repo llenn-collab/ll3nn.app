@@ -1,4 +1,6 @@
 import {frame,groupLocked,pathOf,selectionUnit} from '../core/groups'
+import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,arrangementAxis,type LayoutRect,type LayoutChange,type DropMode} from '../core/arrangement'
+import {readStructured} from '../core/structured'
 import {ScanIcon,LocateFixedIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ZoomInIcon,ZoomOutIcon,ArrowUpRightIcon} from 'lucide-react'
 import {ThreadDetailsControl} from './t3/ThreadDetailsControl'
 import {useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type ReactNode} from 'react'
@@ -93,6 +95,7 @@ export function Workspace(props:Props){
  const rect=(p:Placement):Rect&{id:string}=>({...p,height:height(p)})
  const [inside,setInside]=useState<string|null>(null)
  const [hover,setHover]=useState<string|null>(null)
+ const [optionHeld,setOptionHeld]=useState(false),[layoutCue,setLayoutCue]=useState<{text:string;target?:LayoutRect;mode?:DropMode;axis?:'x'|'y';blocked?:boolean}|null>(null)
  const protectedItem=(p:Placement)=>p.locked||groupLocked(p)||sectionLocked(sections,p.sectionId)
  const unit=(p:Placement)=>selectionUnit(view.placements,p,inside)
  const contextIds=(p:Placement)=>selected.includes(p.id)?selected:unit(p)
@@ -100,7 +103,7 @@ export function Workspace(props:Props){
  const start=(e:PointerEvent,kind:Gesture['kind'],box?:Placement)=>{
    if(e.button!==0&&e.button!==1)return
    e.preventDefault();cancelFit();measureMounted(camera.scale);canvas.current?.focus({preventScroll:true})
-   const direct=e.metaKey||e.ctrlKey
+   const direct=kind==='move'&&(e.metaKey||e.ctrlKey)
    if(box&&(direct||!pathOf(box).some(g=>g.id===inside)))setInside(direct?pathOf(box).at(-1)?.id??null:null)
    if(kind==='marquee')setInside(null)
    const ids=box?(direct?[box.id]:contextIds(box)):selected
@@ -120,6 +123,60 @@ export function Workspace(props:Props){
      return {delta:{x:0,y:0},scale:Math.min(max,Math.max(min,1+(g.members!.length>1?(raw.x*r.width+raw.y*r.height)/(r.width*r.width+r.height*r.height):raw.x/r.width))),guides:[] as Guide[]}
    }
    return {...snapMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0,e.altKey&&props.ui.optionSpacingBypass,props.ui.fibonacciSpacing),scale:1}
+ }
+ // Shared-column resize and reorder use the same checked plan for preview and commit.
+ const layoutChanges=(next:Map<string,Partial<Geometry>>):LayoutChange[]=>view.placements.flatMap(p=>{
+   const g=next.get(p.id);if(!g)return []
+   const geometry={x:g.x??p.x,y:g.y??p.y,width:g.width??p.width}
+   return geometry.x===p.x&&geometry.y===p.y&&geometry.width===p.width?[]:[{id:p.id,expected:{x:p.x,y:p.y,width:p.width,revisionId:p.revisionId},geometry}]
+ })
+ const previewHeight=(p:Placement,width:number)=>{
+   const node=Array.from(canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[]).find(n=>n.dataset.boxId===p.id)
+   if(!node||!node.parentElement)return Math.max(36,height(p)*p.width/width)
+   const clone=node.cloneNode(true) as HTMLElement
+   clone.removeAttribute('data-box-id');clone.removeAttribute('data-layout-key');clone.style.width=width+'px';clone.style.visibility='hidden';clone.style.pointerEvents='none'
+   node.parentElement.appendChild(clone)
+   const h=clone.getBoundingClientRect().height/camera.scale;clone.remove()
+   return h>0?h:height(p)
+ }
+ const layoutGesture=(g:Gesture,e:PointerEvent):{positions:Map<string,Partial<Geometry>>;heights?:Record<string,number>;cue:{text:string;target?:LayoutRect;mode?:DropMode;axis?:'x'|'y';blocked?:boolean}}|null=>{
+   if(!g.box||!g.members||!g.rect)return null
+   if(g.kind==='resize'&&g.members.length===1&&(e.metaKey||e.ctrlKey)&&g.box.kind==='text'&&!readStructured(g.box.content)){
+    const box=g.box,peers=view.placements.filter(p=>!hidden(p)&&p.kind==='text'&&!readStructured(p.content)&&p.sectionId===box.sectionId&&p.groupId===box.groupId).map(p=>({...rect(p),locked:protectedItem(p)}))
+    const column=sharedColumn(peers,box.id)
+    if(column.length<2)return null
+    const width=Math.max(80,Math.min(100000,box.width+(e.clientX-g.start.x)/g.camera.scale))
+    const heights=Object.fromEntries(column.map(p=>[p.id,previewHeight(view.placements.find(q=>q.id===p.id)!,width)]))
+    try{
+     const plan=resizeColumn(column,width,heights)
+     const positions=new Map(plan.map(p=>[p.id,{x:p.x,y:p.y,width:p.width}]))
+     const outsiders=view.placements.filter(p=>!positions.has(p.id)&&!hidden(p)).map(rect)
+     const overlaps=(a:Rect,b:Rect)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y
+     if(plan.some(p=>outsiders.some(q=>overlaps(p,q)&&!overlaps(column.find(c=>c.id===p.id)!,q))))return {positions:new Map(),cue:{text:'Shared width blocked by neighbouring material',blocked:true}}
+     return {positions,heights,cue:{text:'Shared width · '+column.length+' text boxes'}}
+    }catch(error){return {positions:new Map(),cue:{text:String(error),blocked:true}}}
+   }
+   if(g.kind!=='move'||g.members.length!==unit(g.box).length)return null
+   const targetSection=sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)
+   const sourceSection=g.box.sectionId??null
+   // Section membership changes take precedence over reordering.
+   if((targetSection?.id??null)!==sourceSection||(!sourceSection&&!inside))return null
+   const point=toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)
+   const peers=view.placements.filter(p=>!hidden(p)&&p.sectionId===sourceSection&&(!inside||pathOf(p).some(q=>q.id===inside)))
+   const buckets=new Map<string,Placement[]>()
+   for(const p of peers){const ids=unit(p).filter(id=>peers.some(q=>q.id===id)),key=ids[0]??p.id;if(!buckets.has(key))buckets.set(key,peers.filter(q=>ids.includes(q.id)))}
+   const units=[...buckets].map(([id,ps])=>({id,...bounds(ps.map(rect)),locked:ps.some(protectedItem)}))
+   const moving=units.find(p=>buckets.get(p.id)!.some(q=>g.ids.includes(q.id)))
+   if(!moving)return null
+   const target=units.filter(p=>p.id!==moving.id&&point.x>=p.x&&point.x<=p.x+p.width&&point.y>=p.y&&point.y<=p.y+p.height).sort((a,b)=>a.width*a.height-b.width*b.height||a.id.localeCompare(b.id))[0]
+   if(!target)return null
+   const axis=arrangementAxis(units),direction=axis==='grid'?'x':axis,mode=dropMode(target,point,direction)
+   if(!mode)return null
+   try{
+    const plan=planDrop(units,moving.id,target.id,mode),positions=new Map<string,Partial<Geometry>>()
+    for(const p of plan){const old=units.find(q=>q.id===p.id)!;for(const q of buckets.get(p.id)!)positions.set(q.id,{x:q.x+p.x-old.x,y:q.y+p.y-old.y,width:q.width})}
+    return {positions,cue:{text:mode==='swap'?'Swap targets':'Insert '+mode,target,mode,axis:direction}}
+   }catch(error){return {positions:new Map(),cue:{text:String(error),target,mode,axis:direction,blocked:true}}}
  }
  const connectionPreview=(source:Placement,e:PointerEvent)=>{
    const point=toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera)
@@ -145,7 +202,12 @@ export function Workspace(props:Props){
    }else if(g.kind==='marquee'){const b=canvas.current!.getBoundingClientRect();setMarquee({x:Math.min(g.start.x,e.clientX)-b.left,y:Math.min(g.start.y,e.clientY)-b.top,width:Math.abs(dx),height:Math.abs(dy)})}
    else if(g.kind==='pan')onCamera({...g.camera,x:g.camera.x+dx,y:g.camera.y+dy})
    else if(g.kind==='connect'&&g.box)setWire(connectionPreview(g.box,e))
-   else if(g.members&&g.rect&&Math.hypot(dx,dy)>3){const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))}
+   else if(g.members&&g.rect&&Math.hypot(dx,dy)>3){
+    const layout=layoutGesture(g,e)
+    if(layout){setPreview(layout.positions);setLayoutCue(layout.cue);setGuides([]);setMembership(null);return}
+    setLayoutCue(null)
+    const t=transform(g,e),r=g.rect;setGuides(t.guides);if(g.kind==='move')setMembership(sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)?.id??null);setPreview(new Map(g.members.map(p=>[p.id,{x:r.x+(p.x-r.x)*t.scale+t.delta.x,y:r.y+(p.y-r.y)*t.scale+t.delta.y,width:p.width*t.scale}])))
+   }
  }
  const end=(e:PointerEvent,cancel=false)=>{
    if(moveSection(e,true,cancel))return
@@ -162,8 +224,12 @@ export function Workspace(props:Props){
     if(target&&target!==g.box.id&&view.placements.some(p=>p.id===target)){onConnect(g.box.id,target);onSelect([g.box.id,target])}
     else if(!moved)setArmed(g.box.id)
    }
-   if(!cancel&&moved&&g.rect&&g.members){const t=transform(g,e);const r=g.rect,target=g.kind==='move'?sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera):undefined;onTransform(g.ids,{x:r.x,y:r.y},t.delta,t.scale,g.kind==='move'?target?.id??null:undefined,g.kind==='move'?measuredHeights():undefined)}
-   setMarquee(null);setPreview(null);setGuides([]);setWire(null);setMembership(null)
+   if(!cancel&&moved&&g.rect&&g.members){
+    const layout=layoutGesture(g,e)
+    if(layout){const changes=layoutChanges(layout.positions);if(changes.length&&!layout.cue.blocked)props.onSection({type:'applyLayout',changes,heights:layout.heights??measuredHeights()})}
+    else{const t=transform(g,e);const r=g.rect,target=g.kind==='move'?sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera):undefined;onTransform(g.ids,{x:r.x,y:r.y},t.delta,t.scale,g.kind==='move'?target?.id??null:undefined,measuredHeights())}
+   }
+   setMarquee(null);setPreview(null);setGuides([]);setWire(null);setMembership(null);setLayoutCue(null)
  }
  const addAt=(point:Point)=>{
    const p=onAdd({...point,width:80},textDocument(''),true)
@@ -200,7 +266,7 @@ export function Workspace(props:Props){
    }canvas.current?.focus({preventScroll:true})}return}
    if(editing||(e.target as HTMLElement).closest('button')||e.metaKey||e.ctrlKey)return
    if(e.key===' '){e.preventDefault();setSpace(true);return}
-   if(!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();fit();return}
+   if(!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();fit(!!selected.length);return}
    if(!e.altKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')onCamera(zoomAt(camera,toolCenter(),1));else zoom(e.key==='-'?1/1.2:1.2);return}
    if(e.key.toLowerCase()==='t'&&!e.altKey){e.preventDefault();setTextMode(v=>!v);setArmed(null);return}
    if(e.key==='Enter'&&!e.altKey){
@@ -226,15 +292,17 @@ export function Workspace(props:Props){
  }
  useEffect(()=>{
   const hold=(e:globalThis.KeyboardEvent)=>{
+   if(e.key==='Alt')setOptionHeld(true)
    if(e.defaultPrevented||e.isComposing||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.key.toLowerCase()!=='z')return
    if((e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true],[role=dialog]')||document.querySelector('[role=dialog]'))return
    e.preventDefault();setZoomMode(true)
   }
   const release=(e:globalThis.KeyboardEvent)=>{
+   if(e.key==='Alt')setOptionHeld(false)
    if(e.code==='Space')setSpace(false)
    if(e.key.toLowerCase()==='z')setZoomMode(false)
   }
-  const blur=()=>{setSpace(false);setZoomMode(false)}
+  const blur=()=>{setSpace(false);setZoomMode(false);setOptionHeld(false)}
   window.addEventListener('keydown',hold)
   window.addEventListener('keyup',release)
   window.addEventListener('blur',blur)
@@ -290,6 +358,9 @@ export function Workspace(props:Props){
    const resize=members.every(p=>selectedIds.has(p.id)&&!protectedItem(p))&&members.length===selected.length
    return {id,...bounds(members.map(p=>({...position(p),height:height(p)}))),handle:resize?members[0]:null}
  })
+ const hoverBox=hover&&view.placements.find(p=>p.id===hover)
+ const selectedBoxes=view.placements.filter(p=>selectedIds.has(p.id)&&!hidden(p))
+ const gapMeasurements=optionHeld&&!gesture.current&&hoverBox&&!hidden(hoverBox)?selectedBoxes.length&&!selectedIds.has(hoverBox.id)?measureGaps({id:'selection',...bounds(selectedBoxes.map(rect))},[rect(hoverBox)],false):measureGaps(rect(hoverBox),view.placements.filter(p=>p.id!==hoverBox.id&&!hidden(p)).map(rect)): []
  const incoming=membership&&preview?view.placements.filter(p=>preview.has(p.id)).map(p=>({...p,...preview.get(p.id),height:height(p)})):[]
  void boundsEpoch
  return <div className="workspace">
@@ -302,7 +373,10 @@ export function Workspace(props:Props){
      {g.handle&&<button className="resize-handle" aria-label="Resize group" style={{pointerEvents:'auto',opacity:1,cursor:'nwse-resize'}} onPointerDown={e=>{e.stopPropagation();start(e,'resize',g.handle!)}}/>}
     </div>)}
     {visible.map(base=>{const p=position(base),ids=contextIds(p);return <TextBox hideResize={!!p.groupId&&ids.length>1} layoutKey={layoutKey(p)} connectionTarget={wire?.target===p.id} draggableBody={!armed} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContextSelect={()=>{setActive(null);onSelect(contextIds(p))}} contextIds={ids} contextLocked={selectedIds.has(p.id)?selectedLocked:protectedItem(p)} onContextCommand={props.onSection} onContext={()=>{setActive(null);onSelect(contextIds(p));props.onActions()}} onHover={setHover} onSelect={(multi,direct)=>selectBox(p,multi,direct)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(p.id);canvas.current?.focus()}} onEdit={onEdit} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
+    {!!gapMeasurements.length&&<svg className="measurement-overlay" aria-label="World-unit distance measurements">{gapMeasurements.map((m,i)=><g key={i}><line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} strokeWidth={1/camera.scale}/><text x={(m.from.x+m.to.x)/2} y={(m.from.y+m.to.y)/2-5/camera.scale} fontSize={12/camera.scale} textAnchor="middle">{Math.round(m.distance*10)/10}</text></g>)}</svg>}
+    {layoutCue?.target&&<div className={'layout-drop-target'+(layoutCue.blocked?' blocked':'')+(layoutCue.mode!=='swap'?' insertion':'')} style={{left:layoutCue.target.x+(layoutCue.mode==='after'&&layoutCue.axis==='x'?layoutCue.target.width:0),top:layoutCue.target.y+(layoutCue.mode==='after'&&layoutCue.axis==='y'?layoutCue.target.height:0),width:layoutCue.mode!=='swap'&&layoutCue.axis==='x'?2/camera.scale:layoutCue.target.width,height:layoutCue.mode!=='swap'&&layoutCue.axis==='y'?2/camera.scale:layoutCue.target.height}}/>}
    </div>
+   {layoutCue&&<div className="canvas-mode" role="status">{layoutCue.text}</div>}
    {guides.map(g=><div key={g.axis} className={'snap-guide '+g.axis} style={g.axis==='x'?{left:g.at*camera.scale+camera.x}:{top:g.at*camera.scale+camera.y}}/>)}
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}
   </div>

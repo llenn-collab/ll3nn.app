@@ -494,3 +494,11 @@ body{font-size:.875rem;line-height:1.25rem}
 .cell-content{container-type:inline-size}
 .table-scroll .cell-content textarea{display:block;field-sizing:content;min-width:0;resize:none;text-align:inherit;text-align-last:inherit;hyphens:inherit}
 @container (min-width:320px){html[data-justify=true] .cell-content>.cell-copy{text-align:justify;text-align-last:start;hyphens:auto}}
+
+/* World-unit measurement and layout drop previews. */
+.measurement-overlay{position:absolute;inset:0;overflow:visible;pointer-events:none!important;color:var(--ring);z-index:18}
+.measurement-overlay line{stroke:currentColor}
+.measurement-overlay text{fill:currentColor;paint-order:stroke;stroke:var(--canvas);stroke-width:3px}
+.layout-drop-target{position:absolute;pointer-events:none!important;border:2px solid var(--ring);border-radius:6px;z-index:18}
+.layout-drop-target.insertion{background:var(--ring);border:0;border-radius:0}
+.layout-drop-target.blocked{border-color:var(--destructive);background:color-mix(in srgb,var(--destructive) 12%,transparent)}

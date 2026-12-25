@@ -99,3 +99,71 @@ export function planReorder<T extends LayoutRect>(items:T[],movingId:string,targ
  const result=ordered.map(p=>{const r={...p,[axis]:pos};pos+=p[length(axis)]+gap;return r})
  return checkLocks(items,result)
 }
+
+export type GapMeasurement={axis:Axis;distance:number;from:{x:number;y:number};to:{x:number;y:number};targetId:string}
+export function measureGaps(source:LayoutRect,targets:LayoutRect[],nearest=true):GapMeasurement[]{
+ const result:GapMeasurement[]=[]
+ for(const axis of ['y','x'] as const)for(const sign of [-1,1] as const){
+  const cross=other(axis),dim=length(axis),cd=length(cross)
+  const candidates=targets.filter(t=>t.id!==source.id).flatMap(t=>{
+   const a=source[axis]+(sign>0?source[dim]:0),b=t[axis]+(sign>0?0:t[dim]),distance=(b-a)*sign
+   const start=Math.max(source[cross],t[cross]),end=Math.min(source[cross]+source[cd],t[cross]+t[cd])
+   if(distance<0||(nearest&&end<start))return []
+   const mid=end>=start?(start+end)/2:(source[cross]+source[cd]/2+t[cross]+t[cd]/2)/2
+   return [{axis,distance,from:{[axis]:a,[cross]:mid} as {x:number;y:number},to:{[axis]:b,[cross]:mid} as {x:number;y:number},targetId:t.id}]
+  }).sort((a,b)=>a.distance-b.distance||a.targetId.localeCompare(b.targetId))
+  if(candidates.length)result.push(candidates[0])
+ }
+ return result
+}
+export function sharedColumn<T extends LayoutRect>(items:T[],id:string):T[]{
+ const p=items.find(n=>n.id===id)
+ if(!p||p.locked)return []
+ const sorted=items.filter(n=>Math.abs(n.x-p.x)<=3).sort(compare('y')),i=sorted.findIndex(n=>n.id===id)
+ const contiguous=(a:T,b:T)=>!a.locked&&!b.locked&&b.y-a.y-a.height>=-.75&&b.y-a.y-a.height<=89
+ let start=i,end=i
+ while(start>0&&contiguous(sorted[start-1],sorted[start]))start--
+ while(end<sorted.length-1&&contiguous(sorted[end],sorted[end+1]))end++
+ return sorted.slice(start,end+1)
+}
+export function resizeColumn<T extends LayoutRect>(items:T[],width:number,heights:Record<string,number>):T[]{
+ if(!Number.isFinite(width)||width<80||width>100000)throw new Error('Invalid shared width')
+ const sorted=[...items].sort(compare('y'));let y=sorted[0]?.y??0
+ return sorted.map((p,i)=>{
+  if(p.locked)throw new Error('Locked material blocks resize')
+  const height=heights[p.id]??p.height
+  if(!Number.isFinite(height)||height<=0)throw new Error('Invalid height')
+  if(i)y+=Math.max(0,p.y-sorted[i-1].y-sorted[i-1].height)
+  const r={...p,width,height,y};y+=height;return r
+ })
+}
+export type DropMode='swap'|'before'|'after'
+export function dropMode(target:LayoutRect,point:{x:number;y:number},axis:Axis):DropMode|null{
+ const cross=other(axis),dim=length(axis),cd=length(cross)
+ if(point[axis]<target[axis]||point[axis]>target[axis]+target[dim]||point[cross]<target[cross]||point[cross]>target[cross]+target[cd])return null
+ const ratio=(point[axis]-target[axis])/target[dim]
+ return ratio<.23?'before':ratio>.77?'after':'swap'
+}
+export function arrangementAxis(items:LayoutRect[]):Axis|'grid'{
+ const tolerance=Math.max(8,Math.min(34,Math.min(...items.map(n=>Math.min(n.width,n.height)))*.25))
+ if(banded(items,'x',tolerance).length===1)return 'x'
+ if(banded(items,'y',tolerance).length===1)return 'y'
+ return 'grid'
+}
+export function planDrop<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:DropMode,gap=13):T[]{
+ const axis=arrangementAxis(items)
+ if(axis!=='grid')return planReorder(items,movingId,targetId,mode,axis,gap)
+ const sorted=[...items].sort(compare('y')),from=sorted.findIndex(n=>n.id===movingId),to=sorted.findIndex(n=>n.id===targetId)
+ if(from<0||to<0||from===to)throw new Error('Invalid reorder targets')
+ const ordered=[...sorted]
+ if(mode==='swap'){
+  ;[ordered[from],ordered[to]]=[ordered[to],ordered[from]]
+  const next=ordered.map((p,i)=>({...p,x:sorted[i].x,y:sorted[i].y}))
+  for(const p of next)for(const q of next)if(p.id!==q.id&&overlap(p,q)&&!overlap(items.find(n=>n.id===p.id)!,items.find(n=>n.id===q.id)!))throw new Error('Swap would overlap material')
+  return checkLocks(items,next)
+ }
+ const [moving]=ordered.splice(from,1)
+ ordered.splice(ordered.findIndex(p=>p.id===targetId)+(mode==='after'?1:0),0,moving)
+ return checkLocks(items,compactGrid(ordered,{x:Math.min(...items.map(p=>p.x)),y:Math.min(...items.map(p=>p.y))},gap))
+}
+export type LayoutChange={id:string;expected:{x:number;y:number;width:number;revisionId:string};geometry:{x:number;y:number;width:number}}

@@ -5,7 +5,7 @@ import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type 
 import type {SearchResult} from './search'
 import type { Library,Commit,CaptureEntry,ArrangeMode,TrashScope,RetentionPolicy } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
-import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, Section, SectionPatch, ConnectionStyle } from './types'
+import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, ConnectionKind, Section, SectionPatch, ConnectionStyle } from './types'
 import {defaultUISettings,readUISettings,updateUISettings,type UISettings} from './preferences'
 export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
@@ -37,6 +37,8 @@ export type Command =
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
+  | {type:'fitText';id:string;width?:number}
+  | {type:'normalizeSpacing';workspaceId:string}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
@@ -68,8 +70,9 @@ export type Command =
   | {type:'search';query:string}
   | {type:'flags';ids:string[];patch:{locked?:boolean;converted?:boolean;groupId?:string|null}}
   | {type:'group'|'breakSharing';ids:string[]}
+  | {type:'ungroup';ids:string[];inheritorId?:string}
   | {type:'tidy';ids:string[];measured?:Record<string,number>;exact?:boolean}
-  | {type:'connect';fromId:string;toId:string;explanation?:string}
+  | {type:'connect';fromId:string;toId:string;explanation?:string;fromKind?:ConnectionKind;toKind?:ConnectionKind}
   | {type:'removeConnection';id:string}
   | {type:'removedConnections';id:string}
   | {type:'trash'|'restoreBin';ids:string[]}
@@ -127,12 +130,12 @@ export type CommandResult<C extends Command> =
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
   C extends {type:'edit'}?ReturnType<Library['edit']>:
-  C extends {type:'add'|'addAutoText'|'setTextStyle'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
+  C extends {type:'add'|'addAutoText'|'setTextStyle'|'fitText'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
   C extends {type:'search'}?SearchResult[]:
-  C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'}?Placement[]:
+  C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'|'ungroup'}?Placement[]:
   C extends {type:'connect'|'editConnection'|'styleConnection'}?Connection:
   C extends {type:'createSection'|'updateSection'}?Section:
   C extends {type:'removedConnections'}?Connection[]:
@@ -140,7 +143,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'listCommits'}?Commit[]:
   C extends {type:'media'}?string|null:
   C extends {type:'storage'}?ReturnType<Library['storage']>:
-  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'}?boolean:
+  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'|'normalizeSpacing'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
   C extends {type:'uiSettings'|'setUISettings'}?UISettings:
   C extends {type:'theme'}?Theme:
@@ -176,6 +179,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
+    case 'fitText':value=l.fitText(command.id,command.width);break
+    case 'normalizeSpacing':value=l.normalizeSpacing(command.workspaceId);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
@@ -218,7 +223,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'group': value=l.group(command.ids);break
     case 'tidy': value=l.tidy(command.ids,command.measured,command.exact);break
     case 'breakSharing': value=l.breakSharing(command.ids);break
-    case 'connect': value=l.connect(command.fromId,command.toId,command.explanation);break
+    case 'connect': value=l.connect(command.fromId,command.toId,command.explanation,command.fromKind,command.toKind);break
+    case 'ungroup': value=l.ungroup(command.ids,command.inheritorId);break
     case 'removedConnections': value=l.removedConnections(command.id);break
     case 'removeConnection': value=l.removeConnection(command.id);break
     case 'trash': value=l.trash(command.ids);break

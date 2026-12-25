@@ -70,11 +70,13 @@ test('library Tidy moves three groups and four loose items as seven units and pr
   l.undo(w.id);expect(l.readWorkspace(w.id).placements).toEqual(initial)
  }finally{l.close()}
 })
-test('Fibonacci spacing defaults enabled and Option bypass is explicitly opt-in',()=>{
+test('Fibonacci spacing defaults enabled with no Option bypass and a validated range',()=>{
  const ui=readUISettings(null)
- expect(ui.fibonacciSpacing).toBe(true)
- expect(ui.optionSpacingBypass).toBe(false)
- expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,optionSpacingBypass:true})).toMatchObject({fibonacciSpacing:false,optionSpacingBypass:true})
+ expect(ui).toMatchObject({fibonacciSpacing:true,fibonacciMin:1,fibonacciMax:121393,preferredGap:13,reflowStrategy:'adaptive'})
+ expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,preferredGap:999999})).toMatchObject({fibonacciSpacing:false,preferredGap:121393})
+ expect(updateUISettings(defaultUISettings,{fibonacciMin:21,fibonacciMax:8})).toMatchObject({fibonacciMin:21,fibonacciMax:121393})
+ expect('optionSpacingBypass' in ui).toBe(false)
+ expect('initialTextWidth' in ui).toBe(false)
 })
 
 import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,dropTarget,nearestFreeOrigin} from '../src/core/arrangement'

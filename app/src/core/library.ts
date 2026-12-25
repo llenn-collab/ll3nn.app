@@ -6,12 +6,15 @@ import {validatePortable,planPortableWorkspace,estimatePortableHeight,type Porta
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import {readStructured} from './structured'
-import {readUISettings,canvasSizes} from './preferences'
+import {readUISettings,canvasSizes,spacingPolicy} from './preferences'
+import {buildSpatialScopes,normalizeSpacingPolicy,unitRects,type SpatialScope} from './spatialGrammar'
+import {applyTextWidthAction,type SizingBox} from './textSizing'
+import {describePlanFailure,planNormalize} from './planner'
 import { History } from './history'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
 import { isPlacementChange, type Change, type PlacementChange, type Proposal, type ProposalReview, type Resolutions, type PushOptions } from './review'
-import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type Crop, type Section, type SectionPatch, type ConnectionStyle, defaultConnectionStyle, textDocument, documentText } from './types'
+import { type Document, type Workspace, type WorkspaceKind, type Geometry, type Placement, type WorkspaceView, type Connection, type ConnectEndpoint, type ConnectionKind, type Crop, type Section, type SectionPatch, type ConnectionStyle, defaultConnectionStyle, textDocument, documentText } from './types'
 type Row = Omit<Placement,'content'|'crop'|'locked'|'converted'|'deleted'> & {crop:string|null;locked:number;converted:number;deleted:number}
 export type CaptureEntry={kind:'text';content:Document}|{kind:'link'|'imageReference';url:string}|{kind:'image';bytes:Uint8Array;mime:string;aspectRatio?:number}
 export type TrashScope={elements:string[];workspaces:string[]}
@@ -22,7 +25,7 @@ type SectionRow=Omit<Section,'locked'|'collapsed'>&{locked:number;collapsed:numb
 type Snapshot = {placements:Row[];connections:Connection[];sections?:SectionRow[]}
 const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted,sectionId,widthMode,textSize,deletedAt,groupPath,contentScale'
 const bindings=columns.split(',').map(c=>'@'+c).join(',')
-const edgeColumns='id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor'
+const edgeColumns='id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor,fromKind,toKind'
 const edgeBindings=edgeColumns.split(',').map(c=>'@'+c).join(',')
 const sectionColumns='id,workspaceId,parentId,title,x,y,width,height,color,collapsed,locked'
 const sectionBindings=sectionColumns.split(',').map(c=>'@'+c).join(',')
@@ -141,7 +144,7 @@ export class Library {
       for(const [key,c] of nextEdges){
         const old=prevEdges.get(key)
         if(old&&JSON.stringify(old)===JSON.stringify(c))continue
-        if(this.maybeRow(c.fromId,true)&&this.maybeRow(c.toId,true))this.db.prepare('INSERT OR REPLACE INTO connections('+edgeColumns+') VALUES('+edgeBindings+')').run({...defaultConnectionStyle,...c})
+        if(this.endpointExists(id,c.fromId,c.fromKind??'placement',true)&&this.endpointExists(id,c.toId,c.toKind??'placement',true))this.db.prepare('INSERT OR REPLACE INTO connections('+edgeColumns+') VALUES('+edgeBindings+')').run({...defaultConnectionStyle,...c})
       }
       for(const [key,r] of prevSections)if(!nextSections.has(key)&&liveSections.has(key)){
         if(liveSections.get(key)!.locked)throw new Error('Unlock protected section first')
@@ -208,7 +211,11 @@ export class Library {
     const visible=placements.filter(p=>!p.deleted)
     const ids=new Set(visible.map(p=>p.id))
     const docs=new Map((this.db.prepare('SELECT DISTINCT r.id,r.content FROM revisions r JOIN placements p ON p.revisionId=r.id WHERE p.workspaceId=? AND p.deleted=0').all(id) as {id:string;content:string}[]).map(r=>[r.id,JSON.parse(r.content) as Document]))
-    return {...w,sections:(sections??[]).map(unpackSection),placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))}
+    const groupIds=new Set<string>(),paths=visible.map(p=>pathOf(p))
+    for(const path of paths)for(const group of path)groupIds.add(group.id)
+    const sectionIds=new Set((sections??[]).map(s=>s.id))
+    const endpoint=(id:string,kind:ConnectionKind|undefined)=>kind==='group'?groupIds.has(id):kind==='section'?sectionIds.has(id):ids.has(id)
+    return {...w,sections:(sections??[]).map(unpackSection),placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>endpoint(c.fromId,c.fromKind)&&endpoint(c.toId,c.toKind))}
   }
   add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'|'widthMode'|'textSize'>>={}):Placement{
     geometry(g);validateDoc(doc)
@@ -222,9 +229,11 @@ export class Library {
     this.record(id,{placements:[],connections:[]},{placements:[this.row(result.id)],connections:[]});return result
   }
   private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
+    // Q36: no fixed universal cap. Intrinsic measurement wins when the renderer
+    // supplied one; otherwise the glyph estimate is the intrinsic width.
     const ui=readUISettings(this.getSetting('uiSettings',null)),size=textSize??ui.canvasFontSize
     const approximate=documentText(doc).split('\n').reduce((max,line)=>Math.max(max,Array.from(line).reduce((n,ch)=>n+(/[^\u0000-\u00ff]/.test(ch)?1: /[MW@#]/.test(ch)?.88:/[il., ]/.test(ch)?.30:.56),0)),0)*size+36
-    return Math.max(80,Math.min(ui.initialTextWidth,Math.ceil(typeof measured==='number'&&Number.isFinite(measured)?measured:approximate)))
+    return Math.max(80,Math.ceil(typeof measured==='number'&&Number.isFinite(measured)?measured:approximate))
   }
   addAutoText(id:string,point:{x:number;y:number},doc:Document=textDocument('')){
     if(readStructured(doc))throw new Error('Auto width applies to prose')
@@ -254,6 +263,53 @@ export class Library {
     if(Object.keys(patch).some(k=>!['widthMode','textSize'].includes(k))||patch.widthMode!==undefined&&!['auto','manual'].includes(patch.widthMode)||patch.textSize!==undefined&&patch.textSize!==null&&!canvasSizes.includes(patch.textSize as typeof canvasSizes[number]))throw new Error('Invalid text style')
     const widthMode=patch.widthMode??row.widthMode??'manual',textSize=patch.textSize===undefined?row.textSize??null:patch.textSize,width=widthMode==='auto'?this.contentWidth(this.revisionContent(row.revisionId),textSize):row.width
     return this.mutate(row.workspaceId,()=>{this.db.prepare('UPDATE placements SET width=?,widthMode=?,textSize=? WHERE id=?').run(width,widthMode,textSize,id);return this.placement(id)})
+  }
+  // Q59: contextual Fit to text restores persistent automatic width until the
+  // owner resizes the box again. Manual neighbours keep their own widths.
+  fitText(id:string,width?:number){
+    const row=this.row(id)
+    if(row.kind!=='text'||readStructured(this.revisionContent(row.revisionId)))throw new Error('Fit to text applies to prose')
+    const view=this.readWorkspace(row.workspaceId),ui=readUISettings(this.getSetting('uiSettings',null))
+    const toBox=(p:Placement):SizingBox=>({id:p.id,x:p.x,y:p.y,width:p.width,height:estimatePortableHeight({...p,content:undefined} as never),widthMode:p.widthMode??'manual',locked:!!p.locked})
+    const peers=view.placements.filter(p=>p.id!==id&&p.kind==='text'&&!readStructured(p.content)&&p.sectionId===row.sectionId&&(p.groupPath??null)===(row.groupPath??null)&&p.groupId===row.groupId)
+    const intrinsic=this.contentWidth(this.revisionContent(row.revisionId),row.textSize)
+    const plan=applyTextWidthAction({box:toBox(this.unpack(row)),peers:peers.map(toBox),intrinsicWidth:intrinsic,preferences:{autoTextWidth:ui.autoTextWidth,columnWidthInheritance:ui.columnWidthInheritance,rowHeightAdaptation:ui.rowHeightAdaptation,manualWidthPrecedence:ui.manualWidthPrecedence,readabilityOptimization:ui.readabilityOptimization}},'fit-to-text',width)
+    return this.mutate(row.workspaceId,()=>{
+      this.db.prepare("UPDATE placements SET width=?,widthMode='auto' WHERE id=?").run(plan.width,id)
+      return this.placement(id)
+    })
+  }
+  // Q54: explicit, undoable normalization. Setting changes never move existing
+  // arrangements on their own; this action repairs only invalid gaps, refuses
+  // locked material and keeps a section envelope as an owner decision.
+  normalizeSpacing(workspaceId:string){
+    const view=this.readWorkspace(workspaceId)
+    const ui=readUISettings(this.getSetting('uiSettings',null)),policy=normalizeSpacingPolicy(spacingPolicy(ui))
+    if(!policy.enabled)throw new Error('Enable Fibonacci spacing before normalizing')
+    const heights=Object.fromEntries(view.placements.map(p=>[p.id,estimatePortableHeight(p)]))
+    const input={placements:view.placements.map(p=>({id:p.id,x:p.x,y:p.y,width:p.width,locked:!!p.locked,groupId:p.groupId,groupPath:p.groupPath??null,sectionId:p.sectionId??null})),sections:view.sections,heights}
+    const scopes:SpatialScope[]=[]
+    const walk=(scope:SpatialScope)=>{if(scope.skipped)return;scopes.push(scope);scope.children.forEach(walk)}
+    buildSpatialScopes(input).forEach(walk)
+    const deltas=new Map<string,{x:number;y:number}>()
+    for(const scope of scopes){
+      const plan=planNormalize(unitRects(scope),policy)
+      if(!plan.ok)throw new Error(describePlanFailure(plan))
+      const planned=new Map(plan.units.map(unit=>[unit.id,unit]))
+      for(const unit of scope.units){
+        const next=planned.get(unit.id)!
+        const dx=next.x-unit.x,dy=next.y-unit.y
+        if(!dx&&!dy)continue
+        if(unit.kind==='section')throw new Error('Move the section envelope deliberately before normalizing its neighbours')
+        for(const member of unit.members)deltas.set(member,{x:dx,y:dy})
+      }
+    }
+    if(!deltas.size)return true
+    return this.mutate(workspaceId,()=>{
+      const update=this.db.prepare('UPDATE placements SET x=x+?,y=y+? WHERE id=?')
+      for(const [id,delta] of deltas)update.run(delta.x,delta.y,id)
+      return true
+    })
   }
   edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number,measurement?:ReflowMeasurement):Placement&{layoutWarning?:string}{
     const row=this.row(id),serialized=validateDoc(doc)
@@ -369,8 +425,9 @@ export class Library {
     let next=rows.map(p=>({id:p.id,...geometry({x:anchor.x+(p.x-anchor.x)*scale+delta.x,y:anchor.y+(p.y-anchor.y)*scale+delta.y,width:p.width*scale})}))
     const selected=new Set(rows.map(p=>p.id))
     const ui=readUISettings(this.getSetting('uiSettings',null))
+    void bypassSpacing
     let finalHeights=heights
-    if(scale!==1&&rows.length>1&&heights&&ui.fibonacciSpacing&&!(bypassSpacing&&ui.optionSpacingBypass)){
+    if(scale!==1&&rows.length>1&&heights&&ui.fibonacciSpacing){
       const valid=(h:unknown):h is number=>typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000
       const visible=this.rows(rows[0].workspaceId).filter(p=>!p.deleted&&!this.ancestors(p.sectionId).some(s=>s.collapsed))
       const rects=visible.map(p=>({...p,height:valid(heights[p.id])?heights[p.id]:estimatePortableHeight(this.unpack(p)),locked:!!p.locked||groupLocked(p)||this.ancestors(p.sectionId).some(s=>s.locked)}))
@@ -585,7 +642,11 @@ export class Library {
     return (p:Row|Placement)=>pathOf(p).filter(g=>!outside.has(g.id))
   }
   private changeGroups(rows:Row[],change:(p:Row)=>ReturnType<typeof pathOf>){
-    return this.mutate(rows[0].workspaceId,()=>{
+    return this.mutate(rows[0].workspaceId,()=>this.applyGroupChange(rows,change))
+  }
+  private applyGroupChange(rows:Row[],change:(p:Row)=>ReturnType<typeof pathOf>){
+    {
+      const workspaceId=rows[0].workspaceId
       const update=this.db.prepare('UPDATE placements SET groupId=?,groupPath=? WHERE id=?')
       // Keep the ancestry of recoverable members consistent with live siblings.
       const roots=new Set(rows.map(p=>p.groupId))
@@ -598,7 +659,7 @@ export class Library {
         update.run(groupId,groupPath,p.id)
         return this.placement(p.id)
       })
-    })
+    }
   }
   flags(ids:string[],patch:{locked?:boolean;converted?:boolean;groupId?:string|null}){
     const rows=this.selection(ids)
@@ -607,7 +668,11 @@ export class Library {
       if(Object.keys(patch).length!==1)throw new Error('Change group separately')
       const members=this.collective(ids)
       this.assertWritable(members)
-      if(patch.groupId===null)return this.changeGroups(members,p=>pathOf(p).slice(1))
+      if(patch.groupId===null){
+        const groups=new Set(members.map(p=>pathOf(p)[0]?.id).filter((id):id is string=>!!id))
+        if([...groups].some(group=>this.groupConnections(rows[0].workspaceId,group).length))throw new Error('This group has a collective connection; choose which member inherits it')
+        return this.changeGroups(members,p=>pathOf(p).slice(1))
+      }
       const id=patch.groupId
       if(!id||this.rows(rows[0].workspaceId).some(p=>pathOf(p).some(g=>g.id===id)))throw new Error('Invalid group identity')
       return this.changeGroups(members,p=>[{id,locked:false},...pathOf(p)])
@@ -640,7 +705,21 @@ export class Library {
       return this.placement(r.id)
     }))
   }
-  group(ids:string[]){if(new Set(ids).size<2)throw new Error('Select at least two elements');return this.flags(ids,{groupId:randomUUID()})}
+  // Q21: grouping is one atomic transaction with external-edge consolidation.
+  group(ids:string[]){
+    if(new Set(ids).size<2)throw new Error('Select at least two elements')
+    const rows=this.collective(ids),workspaceId=rows[0].workspaceId
+    this.assertWritable(rows)
+    const groupId=randomUUID()
+    const memberIds=new Set(rows.map(p=>p.id)),all=this.rows(workspaceId).filter(p=>!p.deleted)
+    const inherited=new Set<string>()
+    for(const p of all)for(const group of pathOf(p))if(all.filter(q=>pathOf(q).some(g=>g.id===group.id)).every(q=>memberIds.has(q.id)))inherited.add(group.id)
+    return this.mutate(workspaceId,()=>{
+      this.applyGroupChange(rows,p=>[{id:groupId,locked:false},...pathOf(p)])
+      this.consolidateContainer(workspaceId,groupId,memberIds,inherited)
+      return rows.map(p=>this.placement(p.id))
+    })
+  }
   tidy(ids:string[],measured?:Record<string,number>,exact=false){
     const rows=exact?this.selection(ids):this.collective(ids),id=rows[0].workspaceId
     this.assertWritable(rows)
@@ -653,7 +732,7 @@ export class Library {
       const height=(r:Row)=>{const h=measured?.[r.id];return typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(this.unpack(r))}
       units.push({id:key,x,y,width:Math.max(...members.map(r=>r.x+r.width))-x,height:Math.max(...members.map(r=>r.y+height(r)))-y,locked:members.some(r=>r.locked||groupLocked(r))})
     }
-    const planned=tidyUnits(units)
+    const planned=tidyUnits(units,readUISettings(this.getSetting('uiSettings',null)).preferredGap)
     const deltas=new Map(planned.map(p=>{const old=units.find(u=>u.id===p.id)!;return [p.id,{x:p.x-old.x,y:p.y-old.y}]}))
     return this.mutate(id,()=>{
       const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
@@ -682,17 +761,90 @@ export class Library {
     if(!c)throw new Error('Connection not found');this.workspace(c.workspaceId);return c
   }
   private insertConnection(c:Connection){
-    const edge={...defaultConnectionStyle,...c};this.db.prepare('INSERT INTO connections('+edgeColumns+') VALUES('+edgeBindings+')').run(edge);return edge
+    const edge={...defaultConnectionStyle,fromKind:'placement' as const,toKind:'placement' as const,...c};this.db.prepare('INSERT INTO connections('+edgeColumns+') VALUES('+edgeBindings+')').run(edge);return edge
   }
   styleConnection(id:string,patch:Partial<ConnectionStyle>){
     const c=this.connection(id);if(Object.keys(patch).some(k=>!Object.keys(defaultConnectionStyle).includes(k)))throw new Error('Invalid connection patch');const next={...defaultConnectionStyle,...c,...patch}
     if(typeof next.label!=='string'||next.label.length>300||!['none','forward','both'].includes(next.direction)||!['curved','straight','orthogonal'].includes(next.route)||![next.fromAnchor,next.toAnchor].every(a=>['auto','top','right','bottom','left'].includes(a)))throw new Error('Invalid connection presentation')
     return this.mutate(c.workspaceId,()=>{this.db.prepare('UPDATE connections SET label=@label,direction=@direction,route=@route,fromAnchor=@fromAnchor,toAnchor=@toAnchor WHERE id=@id').run(next);return next})
   }
-  connect(fromId:string,toId:string,explanation=''){
-    const [a,b]=this.selection([fromId,toId]);if(!b||a.id===b.id)throw new Error('Select two different elements')
+  // Q8/Q21/Q60: a group or section is one typed connection endpoint. Member
+  // handles are not endpoints once the container exists.
+  private endpointExists(workspaceId:string,id:string,kind:ConnectionKind,allowDeleted=false):boolean{
+    if(kind==='placement'){const row=this.db.prepare('SELECT workspaceId,deleted FROM placements WHERE id=?').get(id) as {workspaceId:string;deleted:number}|undefined;return !!row&&row.workspaceId===workspaceId&&(allowDeleted||!row.deleted)}
+    if(kind==='section'){const row=this.sectionRow(id);return !!row&&row.workspaceId===workspaceId}
+    return this.rows(workspaceId).some(p=>!p.deleted&&pathOf(p).some(g=>g.id===id))
+  }
+  private endpointWorkspace(id:string,kind:ConnectionKind):string{
+    if(kind==='placement')return this.row(id,true).workspaceId
+    if(kind==='section')return this.sectionRow(id).workspaceId
+    const row=(this.db.prepare('SELECT workspaceId FROM placements WHERE deleted=0').all() as {workspaceId:string}[]).find(candidate=>this.rows(candidate.workspaceId).some(p=>!p.deleted&&pathOf(p).some(g=>g.id===id)))
+    if(!row)throw new Error('Connection endpoint not found')
+    return row.workspaceId
+  }
+  connect(fromId:string,toId:string,explanation='',fromKind:ConnectionKind='placement',toKind:ConnectionKind='placement'){
+    if(typeof fromId!=='string'||typeof toId!=='string'||fromId===toId)throw new Error('Select two different elements')
     if(typeof explanation!=='string'||explanation.length>10000)throw new Error('Invalid explanation')
-    return this.mutate(a.workspaceId,()=>this.insertConnection({id:randomUUID(),workspaceId:a.workspaceId,fromId:a.id,toId:b.id,explanation,originId:null}))
+    if(!['placement','group','section'].includes(fromKind)||!['placement','group','section'].includes(toKind))throw new Error('Invalid connection endpoint')
+    const workspaceId=this.endpointWorkspace(fromId,fromKind)
+    if(this.endpointWorkspace(toId,toKind)!==workspaceId)throw new Error('Connect elements in the same workspace')
+    const groupIds=new Set(this.rows(workspaceId).flatMap(p=>pathOf(p).map(g=>g.id))),sectionIds=new Set(this.sectionRows(workspaceId).map(s=>s.id))
+    for(const [id,kind] of [[fromId,fromKind],[toId,toKind]] as const){
+      if(kind==='placement'&&!this.endpointExists(workspaceId,id,kind))throw new Error('Connection endpoint not found')
+      if(kind==='group'&&!groupIds.has(id))throw new Error('Connection endpoint not found')
+      if(kind==='section'&&!sectionIds.has(id))throw new Error('Connection endpoint not found')
+    }
+    return this.mutate(workspaceId,()=>this.insertConnection({id:randomUUID(),workspaceId,fromId,toId,explanation,originId:null,fromKind,toKind}))
+  }
+  // External member edges become one container edge each; internal edges are
+  // preserved. Exactly identical duplicate edges are consolidated; distinct
+  // metadata is never discarded or invented.
+  private consolidateContainer(workspaceId:string,groupId:string,members:Set<string>,memberGroupIds:Set<string>=new Set()){
+    const groupMembers=memberGroupIds
+    const edges=this.db.prepare('SELECT * FROM connections WHERE workspaceId=?').all(workspaceId) as (Connection&{fromKind:ConnectionKind;toKind:ConnectionKind})[]
+    const seen=new Map<string,string>()
+    const update=this.db.prepare('UPDATE connections SET fromId=?,toId=?,fromKind=?,toKind=? WHERE id=?')
+    const remove=this.db.prepare('DELETE FROM connections WHERE id=?')
+    for(const edge of edges){
+      const fromKind=edge.fromKind??'placement',toKind=edge.toKind??'placement'
+      const fromMember=(fromKind==='placement'&&members.has(edge.fromId))||(fromKind==='group'&&groupMembers.has(edge.fromId))
+      const toMember=(toKind==='placement'&&members.has(edge.toId))||(toKind==='group'&&groupMembers.has(edge.toId))
+      if(!fromMember&&!toMember)continue
+      if(fromMember&&toMember)continue
+      const next={fromId:fromMember?groupId:edge.fromId,toId:toMember?groupId:edge.toId,fromKind:fromMember?'group':fromKind,toKind:toMember?'group':toKind}
+      if(next.fromKind===next.toKind&&next.fromId===next.toId){remove.run(edge.id);continue}
+      const signature=JSON.stringify([next.fromKind,next.fromId,next.toKind,next.toId,edge.explanation,edge.label,edge.direction,edge.route,edge.fromAnchor,edge.toAnchor])
+      if(seen.has(signature)){remove.run(edge.id);continue}
+      seen.set(signature,edge.id)
+      update.run(next.fromId,next.toId,next.fromKind,next.toKind,edge.id)
+    }
+  }
+  private groupConnections(workspaceId:string,groupId:string){
+    return (this.db.prepare('SELECT * FROM connections WHERE workspaceId=? AND ((fromKind=? AND fromId=?) OR (toKind=? AND toId=?))').all(workspaceId,'group',groupId,'group',groupId) as Connection[])
+  }
+  // Q43: removing a group asks which former member inherits a collective edge.
+  // It never duplicates the edge onto several members by itself.
+  ungroup(ids:string[],inheritorId?:string){
+    const rows=this.collective(ids),workspaceId=rows[0].workspaceId,selectedPath=this.selectedPaths(rows)
+    const groups=[...new Set(rows.map(p=>selectedPath(p)[0]?.id).filter((id):id is string=>!!id))]
+    if(groups.length!==1)throw new Error('Select exactly one group to ungroup')
+    const group=groups[0]
+    const edges=this.groupConnections(workspaceId,group)
+    const members=rows.filter(p=>pathOf(p).some(g=>g.id===group))
+    const candidates=members.map(p=>p.id)
+    if(edges.length){
+      if(!inheritorId)throw new Error('Choose which former member inherits the connection: '+candidates.join(', '))
+      if(!candidates.includes(inheritorId))throw new Error('The inheriting element must be a former member of this group')
+    }
+    if(inheritorId&&!edges.length)throw new Error('This group has no collective connection to inherit')
+    return this.mutate(workspaceId,()=>{
+      for(const edge of edges){
+        const patch=edge.fromKind==='group'&&edge.fromId===group?{fromId:inheritorId,fromKind:'placement'}:{toId:inheritorId,toKind:'placement'}
+        this.db.prepare('UPDATE connections SET fromId=?,fromKind=?,toId=?,toKind=? WHERE id=?').run('fromId' in patch?patch.fromId!:edge.fromId,'fromKind' in patch?patch.fromKind!:edge.fromKind??'placement','toId' in patch?patch.toId!:edge.toId,'toKind' in patch?patch.toKind!:edge.toKind??'placement',edge.id)
+      }
+      this.applyGroupChange(members,p=>pathOf(p).slice(1))
+      return members.map(p=>this.placement(p.id))
+    })
   }
   removeConnection(id:string){
     const c=this.connection(id);return this.mutate(c.workspaceId,()=>{this.db.prepare('INSERT OR REPLACE INTO removed_connections('+edgeColumns+') VALUES('+edgeBindings+')').run(c);this.db.prepare('DELETE FROM connections WHERE id=?').run(id);return true})

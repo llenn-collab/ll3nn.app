@@ -1,5 +1,5 @@
 import {groupLocked} from '../core/groups'
-import {nearestFibonacci} from '../core/arrangement'
+import {nearestSequence,type SpacingPolicy} from '../core/spatialGrammar'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
 import {toWorld,type Point,type Camera} from './camera'
@@ -22,8 +22,7 @@ export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction
  }return best
 }
 export type Guide={axis:'x'|'y';at:number}
-export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,bypass:boolean,fibonacci=false):{delta:Point;guides:Guide[]}{
- if(bypass)return {delta:raw,guides:[]}
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,policy:SpacingPolicy):{delta:Point;guides:Guide[]}{
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
  if(mode==='off'||gridSpacing>0)return {delta,guides}
@@ -41,10 +40,12 @@ export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,m
   let before=-Infinity,after=Infinity
   for(const r of nearby){if(r[other]>crossStart+moving[cross]+threshold*3||r[other]+r[cross]<crossStart-threshold*3)continue;const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
   if(Number.isFinite(before)&&Number.isFinite(after)&&after-before>=span)candidate(start,(before+after-span)/2)
-  if(fibonacci){
-   // Nearby non-overlapping edge gaps use world-unit Fibonacci values.
-   if(Number.isFinite(before)&&start>=before&&start-before<=89)candidate(start,before+nearestFibonacci(start-before))
-   if(Number.isFinite(after)&&after>=start+span&&after-start-span<=89)candidate(start+span,after-nearestFibonacci(after-start-span))
+  // Only when ordinary alignment found nothing does the strict policy pull an
+  // otherwise invalid neighbouring gap onto the configured sequence.
+  if(policy.enabled&&best>threshold){
+   const valid=(gap:number)=>gap>0&&gap>=policy.minGap&&gap<=policy.maxGap&&Math.abs(nearestSequence(gap,policy)-gap)<=.001
+   if(Number.isFinite(before)&&start>=before&&start-before<=policy.maxGap&&!valid(start-before))candidate(start,before+nearestSequence(start-before,policy))
+   if(Number.isFinite(after)&&after>=start+span&&after-start-span<=policy.maxGap&&!valid(after-start-span))candidate(start+span,after-nearestSequence(after-start-span,policy))
   }
   if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
  }

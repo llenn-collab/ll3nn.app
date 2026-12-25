@@ -6,7 +6,8 @@ test('auto text grows and shrinks within preference, manual resize is durable an
  try{
   const w=l.createWorkspace('Canvas','Text'),p=l.addAutoText(w.id,{x:40,y:50},textDocument('one'))
   expect(p.width).toBeLessThan(100);expect(p.widthMode).toBe('auto')
-  const grown=l.edit(p.id,textDocument('a'.repeat(500)));expect(grown.width).toBe(520)
+  // Q36: no fixed 520-unit cap; automatic prose width grows with its content.
+  const grown=l.edit(p.id,textDocument('a'.repeat(500)));expect(grown.width).toBeGreaterThan(520);expect(grown.width).toBeLessThan(100000)
   l.edit(p.id,textDocument('one'));expect(l.placement(p.id).width).toBe(p.width)
   l.arrange(p.id,{width:300});l.edit(p.id,textDocument('short'))
   expect(l.placement(p.id)).toMatchObject({widthMode:'manual',width:300,x:40,y:50})

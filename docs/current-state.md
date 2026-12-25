@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-25 · Wayfinder candidate — spacing, text sizing, connections, controls, planner
+
+Implemented on `arena/81286250-ll3nn-app` from main `0d2cbeec`: #17 strict hierarchical Fibonacci spacing (oracle, snapping and sequence-gap pull), #18 spacing settings/preferences with explicit undoable normalize, #19 context-aware adaptive text sizing without the 520 cap, #21 typed group/section connection endpoints with schema 9 and inheritance on ungroup, #22 canvas control state tables (one contextual Group/Ungroup, Fit alternation, section gear, move handle removed) and #28 the deterministic layout planner. Typecheck passes and 258 tests in 68 disposable-fixture suites pass. #25 and #27 remain blocked on matched native macOS captures and #26 on the release gate; nothing was installed, published or pointed at the production library. See [implementation record](v1.3-wayfinder-implementation.md).
+
 
 ## 2026-12-25 · Wayfinder #24 candidate — panel visibility
 

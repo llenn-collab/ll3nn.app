@@ -536,7 +536,8 @@ export class Library {
         const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:path.length?p.locked:0,...remap(membership(path),groups,randomUUID),sectionId:null,x:p.x+dx,y:p.y+dy}
         geometry(row);this.insertRow(row);copies.set(p.id,row.id)
       }
-      for(const c of this.readWorkspace(workspaceId).connections){const fromId=copies.get(c.fromId),toId=copies.get(c.toId);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),originId:null,fromId,toId})}
+      const endpoint=(key:string,kind:ConnectionKind|undefined)=>kind==='group'?groups.get(key):kind==='section'?undefined:copies.get(key)
+      for(const c of this.readWorkspace(workspaceId).connections){const fromId=endpoint(c.fromId,c.fromKind),toId=endpoint(c.toId,c.toKind);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),originId:null,fromId,toId})}
       return [...copies.values()].map(id=>this.placement(id))
     })
   }
@@ -679,7 +680,7 @@ export class Library {
     if(members.some(p=>p.workspaceId!==workspaceId))throw new Error('Select material in one workspace')
     this.assertWritable(members);if(parentId)this.checkSectionDestination(parentId,workspaceId)
     const section=this.validateSection({id:randomUUID(),workspaceId,parentId,title,x:g.x,y:g.y,width:g.width,height:g.height,color:'neutral',collapsed:0,locked:0})
-    return this.mutate(workspaceId,()=>{this.insertSection(section);for(const p of members)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(section.id,p.id);return unpackSection(section)})
+    return this.mutate(workspaceId,()=>{this.insertSection(section);for(const p of members)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(section.id,p.id);const memberIds=new Set(members.map(p=>p.id)),live=this.rows(workspaceId).filter(p=>!p.deleted),groups=new Set(members.flatMap(p=>pathOf(p).map(g=>g.id)).filter(g=>live.filter(p=>pathOf(p).some(x=>x.id===g)).every(p=>memberIds.has(p.id))));this.consolidateContainer(workspaceId,section.id,memberIds,groups,'section');return unpackSection(section)})
   }
   updateSection(id:string,patch:SectionPatch){
     const s=this.sectionRow(id);if(Object.keys(patch).some(k=>!['title','x','y','width','height','color','parentId','collapsed','locked'].includes(k))||['locked','collapsed'].some(k=>k in patch&&typeof patch[k as 'locked'|'collapsed']!=='boolean'))throw new Error('Invalid section patch');const next=this.validateSection({...s,...patch,locked:patch.locked===undefined?s.locked:Number(patch.locked),collapsed:patch.collapsed===undefined?s.collapsed:Number(patch.collapsed)})
@@ -879,7 +880,7 @@ export class Library {
   // External member edges become one container edge each; internal edges are
   // preserved. Exactly identical duplicate edges are consolidated; distinct
   // metadata is never discarded or invented.
-  private consolidateContainer(workspaceId:string,groupId:string,members:Set<string>,memberGroupIds:Set<string>=new Set()){
+  private consolidateContainer(workspaceId:string,groupId:string,members:Set<string>,memberGroupIds:Set<string>=new Set(),containerKind:ConnectionKind='group'){
     const groupMembers=memberGroupIds
     const edges=this.db.prepare('SELECT * FROM connections WHERE workspaceId=?').all(workspaceId) as (Connection&{fromKind:ConnectionKind;toKind:ConnectionKind})[]
     const seen=new Map<string,string>()
@@ -891,7 +892,7 @@ export class Library {
       const toMember=(toKind==='placement'&&members.has(edge.toId))||(toKind==='group'&&groupMembers.has(edge.toId))
       if(!fromMember&&!toMember)continue
       if(fromMember&&toMember)continue
-      const next={fromId:fromMember?groupId:edge.fromId,toId:toMember?groupId:edge.toId,fromKind:fromMember?'group':fromKind,toKind:toMember?'group':toKind}
+      const next={fromId:fromMember?groupId:edge.fromId,toId:toMember?groupId:edge.toId,fromKind:fromMember?containerKind:fromKind,toKind:toMember?containerKind:toKind}
       if(next.fromKind===next.toKind&&next.fromId===next.toId){remove.run(edge.id);continue}
       const signature=JSON.stringify([next.fromKind,next.fromId,next.toKind,next.toId,edge.explanation,edge.label,edge.direction,edge.route,edge.fromAnchor,edge.toAnchor])
       if(seen.has(signature)){remove.run(edge.id);continue}
@@ -1040,7 +1041,8 @@ export class Library {
         const {groupId,groupPath}=remap(p,groups,randomUUID)
         this.db.prepare('UPDATE placements SET locked=?,groupId=?,groupPath=?,sectionId=? WHERE id=?').run(Number(p.locked),groupId,groupPath,p.sectionId?sections.get(p.sectionId)??null:null,row.id)
       }
-      for(const c of source.connections){const fromId=ids.get(c.fromId),toId=ids.get(c.toId);if(fromId&&toId)this.insertConnection({...c,id:randomUUID(),workspaceId:fork.id,fromId,toId,originId:c.id})}
+      const endpoint=(key:string,kind:ConnectionKind|undefined)=>(kind==='group'?groups:kind==='section'?sections:ids).get(key)
+      for(const c of source.connections){const fromId=endpoint(c.fromId,c.fromKind),toId=endpoint(c.toId,c.toKind);if(!fromId||!toId)throw new Error('Cannot remap connection during fork');this.insertConnection({...c,id:randomUUID(),workspaceId:fork.id,fromId,toId,originId:c.id})}
       this.commitWorkspace(fork.id,'Fork starting point');return fork
     })()
   }
@@ -1053,11 +1055,13 @@ export class Library {
       const w=this.readWorkspace(id),sections=w.sections??[],wanted=new Set(sections.filter(s=>sectionIds.has(s.id)).map(s=>s.id))
       let changed=true;while(changed){changed=false;for(const s of sections)if(s.parentId&&wanted.has(s.parentId)&&!wanted.has(s.id)){wanted.add(s.id);changed=true}}
       const ids=new Set(w.placements.filter(p=>all||selected.has(p.id)||p.sectionId&&wanted.has(p.sectionId)).map(p=>p.id))
-      if(scope.outside==='include'){let more=true;while(more){more=false;for(const c of w.connections)if(ids.has(c.fromId)!==ids.has(c.toId)){ids.add(c.fromId);ids.add(c.toId);more=true}}}
+      const endpointMembers=(key:string,kind:ConnectionKind|undefined)=>kind==='group'?w.placements.filter(p=>pathOf(p).some(g=>g.id===key)).map(p=>p.id):kind==='section'?w.placements.filter(p=>p.sectionId===key||this.ancestors(p.sectionId).some(s=>s.id===key)).map(p=>p.id):[key]
+      const included=(key:string,kind:ConnectionKind|undefined)=>all||(kind==='section'&&wanted.has(key))||endpointMembers(key,kind).some(p=>ids.has(p))
+      if(scope.outside==='include'){let more=true;while(more){more=false;for(const c of w.connections){const a=included(c.fromId,c.fromKind),b=included(c.toId,c.toKind);if(a||b)for(const [key,kind] of [[c.fromId,c.fromKind],[c.toId,c.toKind]] as const){if(kind==='section'&&!wanted.has(key)){wanted.add(key);more=true}for(const p of endpointMembers(key,kind))if(!ids.has(p)){ids.add(p);more=true}}}}}
       const ps=w.placements.filter(p=>ids.has(p.id));for(const p of ps)if(p.sectionId)wanted.add(p.sectionId)
       for(const id of [...wanted])for(const a of this.ancestors(id))wanted.add(a.id)
-      views.set(id,{...w,placements:ps,sections:sections.filter(s=>all||wanted.has(s.id)),connections:w.connections.filter(c=>ids.has(c.fromId)&&ids.has(c.toId))})
-      if(scope.outside==='preserve')for(const c of w.connections)if(ids.has(c.fromId)!==ids.has(c.toId))refs.push({from:c.fromId,to:c.toId,kind:'edge',label:c.label||c.explanation})
+      views.set(id,{...w,placements:ps,sections:sections.filter(s=>all||wanted.has(s.id)),connections:w.connections.filter(c=>included(c.fromId,c.fromKind)&&included(c.toId,c.toKind))})
+      if(scope.outside==='preserve')for(const c of w.connections)if(included(c.fromId,c.fromKind)!==included(c.toId,c.toKind))refs.push({from:c.fromId,to:c.toId,kind:'edge',label:c.label||c.explanation})
       const scan=(n:import('./types').JsonNode,from:string)=>{if(n.type==='workspaceReference'&&typeof n.attrs?.targetId==='string'){const to=n.attrs.targetId;if(scope.outside==='include'&&!views.has(to)&&this.listWorkspaces().some(w=>w.id===to))visit(to,true);if(scope.outside!=='omit')refs.push({from,to,kind:'workspace',label:String(n.attrs.fallback??'')})}n.content?.forEach(c=>scan(c,from))}
       for(const p of ps)for(const rid of new Set([p.revisionId,p.sharedRevisionId]))scan(this.revisionContent(rid),p.id)
     }
@@ -1065,7 +1069,7 @@ export class Library {
     if([...selected].some(id=>![...views.values()].some(w=>w.placements.some(p=>p.id===id)))||[...sectionIds].some(id=>![...views.values()].some(w=>w.sections?.some(s=>s.id===id))))throw new Error('Selected material is outside export scope')
     const rewrite=(doc:Document):Document=>{if(scope.outside!=='omit')return doc;const walk=(n:import('./types').JsonNode):import('./types').JsonNode=>n.type==='workspaceReference'&&!views.has(String(n.attrs?.targetId))?{type:'text',text:String(n.attrs?.fallback||'Reference')}:({...n,...(n.content?{content:n.content.map(walk)}:{})});return walk(doc) as Document}
     for(const w of views.values())for(const p of w.placements){for(const rid of new Set([p.revisionId,p.sharedRevisionId]))if(!revisions.has(rid))revisions.set(rid,{id:rid,itemId:p.itemId,content:rewrite(this.revisionContent(rid))});p.content=revisions.get(p.revisionId)!.content;if(p.mediaHash&&!assets.has(p.mediaHash)){const m=this.media(p.mediaHash);if(!m)throw new Error('Missing offline original');assets.set(p.mediaHash,{hash:p.mediaHash,mime:m.mime,bytes:m.bytes.toString('base64')})}}
-    if(scope.outside==='preserve'){const included=new Set([...views.values()].flatMap(w=>w.placements.map(p=>p.id)));for(const row of this.db.prepare("SELECT value FROM metadata WHERE key LIKE 'portableOutsideRefs:%'").all() as {value:string}[])for(const ref of JSON.parse(row.value) as PortableDocument['outsideRefs'])if(included.has(ref.from)||included.has(ref.to))refs.push(ref)}
+    if(scope.outside==='preserve'){const included=new Set([...views.values()].flatMap(w=>[...(w.sections??[]).map(s=>s.id),...w.placements.flatMap(p=>[p.id,...pathOf(p).map(g=>g.id)])]));for(const row of this.db.prepare("SELECT value FROM metadata WHERE key LIKE 'portableOutsideRefs:%'").all() as {value:string}[])for(const ref of JSON.parse(row.value) as PortableDocument['outsideRefs'])if(included.has(ref.from)||included.has(ref.to))refs.push(ref)}
     const extensionsByWorkspace=Object.fromEntries([...views.keys()].map(id=>[id,this.getSetting<Record<string,unknown>>('portableExtensions:'+id,{})]))
     const values=Object.values(extensionsByWorkspace),extensions=values.every(v=>JSON.stringify(v)===JSON.stringify(values[0]))?values[0]:{workspaceExtensions:extensionsByWorkspace}
     return validatePortable({format:'ll3nn',version:1,scope:partial?'selection':scope.workspaceIds.length>1?'library':'workspace',workspaces:[...views.values()],revisions:[...revisions.values()],assets:[...assets.values()],outsideRefs:refs.filter(r=>r.kind==='edge'||!views.has(r.to)),extensions})
@@ -1088,7 +1092,8 @@ export class Library {
         const positions=plan.positions
         for(const s of w.sections??[]){const members=w.placements.filter(p=>p.sectionId===s.id);let g={x:s.x+offset.x,y:s.y+offset.y,width:s.width,height:s.height};if(mode!=='freeform'&&members.length){const x=Math.min(...members.map(p=>positions[p.id].x))-24,y=Math.min(...members.map(p=>positions[p.id].y))-44;g={x,y,width:Math.max(80,...members.map(p=>positions[p.id].x+p.width-x+24)),height:Math.max(60,...members.map(p=>positions[p.id].y+estimate(p)-y+24))}}this.insertSection(this.validateSection({...s,...g,id:sectionIds.get(s.id)!,workspaceId:id,parentId:s.parentId?sectionIds.get(s.parentId)!:null,locked:Number(s.locked),collapsed:Number(s.collapsed)}))}
         for(const p of w.placements)this.insertRow({...this.toRow(p),...positions[p.id],id:placementIds.get(p.id)!,workspaceId:id,itemId:itemIds.get(p.itemId)!,revisionId:revisionIds.get(p.revisionId)!,sharedRevisionId:revisionIds.get(p.sharedRevisionId)!,originId:p.originId?placementIds.get(p.originId)??null:null,originWorkspaceId:p.originWorkspaceId?workspaceIds.get(p.originWorkspaceId)??null:null,sectionId:p.sectionId?sectionIds.get(p.sectionId)!:null,...remap(p,groupIds,randomUUID),deletedAt:null})
-        for(const c of w.connections)this.insertConnection({...c,id:randomUUID(),workspaceId:id,fromId:placementIds.get(c.fromId)!,toId:placementIds.get(c.toId)!,originId:null})
+        const endpoint=(key:string,kind:ConnectionKind|undefined)=>(kind==='group'?groupIds:kind==='section'?sectionIds:placementIds).get(key)
+        for(const c of w.connections){const fromId=endpoint(c.fromId,c.fromKind),toId=endpoint(c.toId,c.toKind);if(!fromId||!toId)throw new Error('Cannot remap imported connection');this.insertConnection({...c,id:randomUUID(),workspaceId:id,fromId,toId,originId:null})}
       }
       if(pkg.extensions){const {anchorIds:_,workspaceExtensions,...extensions}=pkg.extensions
         for(const [source,destination] of workspaceIds){const scoped=workspaceExtensions&&typeof workspaceExtensions==='object'?(workspaceExtensions as Record<string,unknown>)[source]:undefined
@@ -1096,7 +1101,8 @@ export class Library {
           if(Object.keys(next).length)this.setSetting('portableExtensions:'+destination,{...this.getSetting('portableExtensions:'+destination,{}),...next})
         }
       }
-      if(pkg.outsideRefs.length)this.setSetting('portableOutsideRefs:'+randomUUID(),pkg.outsideRefs.map(r=>({...r,from:placementIds.get(r.from)??'unresolved:'+createHash('sha256').update(r.from).digest('hex'),to:placementIds.get(r.to)??workspaceIds.get(r.to)??'unresolved:'+createHash('sha256').update(r.to).digest('hex')})))
+      const remapReference=(key:string)=>placementIds.get(key)??groupIds.get(key)??sectionIds.get(key)??workspaceIds.get(key)??(key.startsWith('unresolved:')?key:'unresolved:'+createHash('sha256').update(key).digest('hex'))
+      if(pkg.outsideRefs.length)this.setSetting('portableOutsideRefs:'+randomUUID(),pkg.outsideRefs.map(r=>({...r,from:remapReference(r.from),to:remapReference(r.to)})))
     })()
     for(const [id,s] of before)this.record(id,s,this.snapshot(id))
     return {workspaceIds:[...workspaceIds.values()],placementIds:[...placementIds.values()]}

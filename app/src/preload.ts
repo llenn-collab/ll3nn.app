@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Command, CommandResult } from './core/commands'
 const api={
+  freeze:()=>ipcRenderer.invoke('developer:freeze'),
+  drafts:()=>ipcRenderer.invoke('developer:load'),
+  saveDrafts:(notes:unknown)=>ipcRenderer.invoke('developer:save',notes),
+  exportNotes:(notes:unknown)=>ipcRenderer.invoke('developer:export',notes),
   recordDiagnostic:(event:unknown)=>ipcRenderer.invoke('diagnostics:record',event),
   execute<C extends Command>(command:C):CommandResult<C>{
     const result=ipcRenderer.sendSync('library:execute',command)

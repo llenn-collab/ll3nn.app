@@ -1,3 +1,4 @@
+import {loadDrafts,saveDrafts,exportNotes} from './developerStore'
 import {recordDiagnostic} from './core/diagnostics'
 import {KnowledgeController} from './core/knowledgeController'
 import {writeFileSync,existsSync} from 'node:fs'
@@ -79,6 +80,21 @@ else{
     })
     const handle=(name:string,fn:(...args:any[])=>unknown)=>ipcMain.handle(name,(event,...args)=>{
       if(!authorized(event))throw new Error('Unauthorized renderer');return fn(...args)
+    })
+    const profile=app.getPath('userData')
+    handle('developer:freeze',async()=>{
+      if(!window?.isFocused())throw Error('Focus ll3nn first')
+      const frame=await window.webContents.capturePage()
+      if(frame.isEmpty())throw Error('Empty capture')
+      return frame.toDataURL()
+    })
+    handle('developer:load',()=>loadDrafts(profile))
+    handle('developer:save',(notes:unknown)=>saveDrafts(profile,notes))
+    handle('developer:export',async(notes:unknown)=>{
+      const choice=await dialog.showOpenDialog(window!,{title:'Export local Developer feedback',properties:['openDirectory','createDirectory']})
+      if(choice.canceled)return null
+      if(fixture)assertTestPath(choice.filePaths[0])
+      return exportNotes(choice.filePaths[0],notes)
     })
     handle('diagnostics:record',(event:unknown)=>recordDiagnostic(app.getPath('userData'),event))
     handle('knowledge:status',()=>knowledge.status())

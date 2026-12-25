@@ -1,3 +1,4 @@
+import type {Note} from './developer'
 import type {KnowledgeController} from './core/knowledgeController'
 import type { Command,CommandResult } from './core/commands'
 import type {Candidate,RecoveryStatus} from './core/libraryManager'
@@ -8,7 +9,12 @@ declare global{
   const MAIN_WINDOW_VITE_DEV_SERVER_URL:string|undefined
   const MAIN_WINDOW_VITE_NAME:string
   interface Window{
-    ll3nn:{recordDiagnostic(event:unknown):Promise<boolean>;knowledgeStatus():Promise<ReturnType<KnowledgeController['status']>>;
+    ll3nn:{
+      freeze():Promise<string>
+      drafts():Promise<Note[]>
+      saveDrafts(notes:Note[]):Promise<void>
+      exportNotes(notes:Note[]):Promise<string|null>
+      recordDiagnostic(event:unknown):Promise<boolean>;knowledgeStatus():Promise<ReturnType<KnowledgeController['status']>>;
       verifyKnowledgeRepo(repo:string):ReturnType<KnowledgeController['verify']>;
       generateKnowledgeKey(token:string):Promise<string>;
       configureKnowledge(token:string,key:string,confirmed:boolean,existing:boolean):ReturnType<KnowledgeController['configure']>;

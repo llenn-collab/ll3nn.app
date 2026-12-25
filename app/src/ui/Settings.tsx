@@ -59,7 +59,7 @@ export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{in
  ]
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean),matches=rows.filter(r=>terms.every(t=>(r.category+' '+r.title+' '+r.description+(r.title==='Color scheme'?' theme dark light system':'')).toLowerCase().includes(t)))
  const shown=terms.length?matches:rows.filter(r=>r.category===tab)
- const shortcutMatch=terms.length>0&&Object.entries(shortcutLabels).some(([id,label])=>terms.every(t=>(label+' '+ui.shortcuts[id as keyof typeof ui.shortcuts]).toLowerCase().includes(t)))
+ const shortcutMatch=terms.length>0&&(terms.every(t=>'developer mode mod+shift+d'.includes(t))||Object.entries(shortcutLabels).some(([id,label])=>terms.every(t=>(label+' '+ui.shortcuts[id as keyof typeof ui.shortcuts]).toLowerCase().includes(t))))
  const categoryMatches=groups.flatMap(g=>g.items.map(([name])=>name)).filter(name=>terms.length&&terms.every(t=>(name.toLowerCase()+(name==='Storage and recovery'?' backup restore':name==='GitHub synchronisation'?' sync remote':'')).includes(t)))
  const navigate=(name:Category)=>{setQuery('');setCompactSearch(false);setTab(name)}
  const themeRow=shown.find(r=>r.title==='Color scheme')

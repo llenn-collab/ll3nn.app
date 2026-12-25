@@ -36,7 +36,7 @@ export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{in
  const [compactSearch,setCompactSearch]=useState(false);const search=useRef<HTMLInputElement>(null);const page=useRef<HTMLElement>(null);useEffect(()=>{page.current?.scrollTo?.({top:0})},[tab,query])
  const row=<K extends keyof UISettings,>(category:Category,key:K,title:string,description:string,control:ReactNode):Row=>({category,title,description,control,changed:ui[key]!==defaultUISettings[key],reset:()=>onUI({[key]:defaultUISettings[key]})})
  const select=<K extends keyof UISettings,>(key:K,title:string,options:readonly (string|number)[],suffix='')=><SettingSelect label={title} value={String(ui[key])} options={options.map(n=>({value:String(n),label:String(n)+suffix}))} onChange={value=>onUI({[key]:typeof ui[key]==='number'?Number(value):value})}/>
- const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
+ const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders'|'fibonacciSpacing'|'optionSpacingBypass',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
  const rows:Row[]=[
   {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<ChromeButton className="secondary-button" onClick={()=>navigate('Storage and recovery')}>Storage</ChromeButton>},
   {category:'Appearance',title:'Color scheme',description:'Choose how ll3nn looks on this Mac.',control:<AppearanceModeTiles appearanceMode={theme} setMode={onTheme}/>},
@@ -48,7 +48,9 @@ export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{in
   row('Typography','codeFontSize','Code size','Menlo · code and technical output.',select('codeFontSize','Code size',codeSizes,'px')),
   row('Typography','justify','Justify prose','Justify suitable paragraphs; headings, lists and narrow boxes remain naturally aligned.',toggle('justify','Justify prose')),
   row('Canvas and interaction','initialTextWidth','Maximum initial text width','Auto-width text wraps at this world-space width.',<Input type="number" min={240} max={1000} value={ui.initialTextWidth} onChange={e=>onUI({initialTextWidth:Number(e.target.value)})} aria-label="Maximum initial text width"/>),
-  row('Canvas and interaction','snapMode','Alignment snapping','Attract edges, centers and equal spacing near alignment; hold Option to bypass.',select('snapMode','Alignment snapping',['off','subtle','standard','strong'])),
+  row('Canvas and interaction','snapMode','Alignment snapping','Attract edges, centers and equal spacing near alignment.',select('snapMode','Alignment snapping',['off','subtle','standard','strong'])),
+  row('Canvas and interaction','fibonacciSpacing','Fibonacci spacing','Constrain nearby gaps in world units; existing layouts remain unchanged.',toggle('fibonacciSpacing','Fibonacci spacing')),
+  row('Canvas and interaction','optionSpacingBypass','Option drag bypass','Allow Option-drag to bypass spacing constraints.',toggle('optionSpacingBypass','Option drag bypass')),
   row('Canvas and interaction','gridSnap','Rigid grid snapping','Snap independently to the world grid.',toggle('gridSnap','Rigid grid snapping')),
   row('Canvas and interaction','gridVisible','Show grid','Show or hide the dot grid independently of snapping.',toggle('gridVisible','Show grid')),
   row('Canvas and interaction','gridSpacing','Grid spacing','Set world-space spacing between dots.',select('gridSpacing','Grid spacing',gridSpacings,'px')),

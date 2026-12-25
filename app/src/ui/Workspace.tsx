@@ -119,7 +119,7 @@ export function Workspace(props:Props){
      const min=Math.max(...g.members!.map(p=>80/p.width)),max=Math.min(...g.members!.map(p=>100000/p.width))
      return {delta:{x:0,y:0},scale:Math.min(max,Math.max(min,1+(g.members!.length>1?(raw.x*r.width+raw.y*r.height)/(r.width*r.width+r.height*r.height):raw.x/r.width))),guides:[] as Guide[]}
    }
-   return {...snapMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0,e.altKey),scale:1}
+   return {...snapMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0,e.altKey&&props.ui.optionSpacingBypass,props.ui.fibonacciSpacing),scale:1}
  }
  const connectionPreview=(source:Placement,e:PointerEvent)=>{
    const point=toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera)

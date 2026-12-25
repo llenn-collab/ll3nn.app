@@ -64,7 +64,8 @@ export type Command =
   | {type:'reject';id:string;token:string}
   | {type:'search';query:string}
   | {type:'flags';ids:string[];patch:{locked?:boolean;converted?:boolean;groupId?:string|null}}
-  | {type:'group'|'tidy'|'breakSharing';ids:string[]}
+  | {type:'group'|'breakSharing';ids:string[]}
+  | {type:'tidy';ids:string[];measured?:Record<string,number>;exact?:boolean}
   | {type:'connect';fromId:string;toId:string;explanation?:string}
   | {type:'removeConnection';id:string}
   | {type:'removedConnections';id:string}
@@ -209,7 +210,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'search': value=l.search(command.query);break
     case 'flags': value=l.flags(command.ids,command.patch);break
     case 'group': value=l.group(command.ids);break
-    case 'tidy': value=l.tidy(command.ids);break
+    case 'tidy': value=l.tidy(command.ids,command.measured,command.exact);break
     case 'breakSharing': value=l.breakSharing(command.ids);break
     case 'connect': value=l.connect(command.fromId,command.toId,command.explanation);break
     case 'removedConnections': value=l.removedConnections(command.id);break

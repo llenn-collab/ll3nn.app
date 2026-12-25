@@ -1,5 +1,6 @@
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
 import {requestLanding} from './requestLanding'
+import {tidyUnits,type LayoutRect} from './arrangement'
 import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
@@ -600,26 +601,23 @@ export class Library {
     }))
   }
   group(ids:string[]){if(new Set(ids).size<2)throw new Error('Select at least two elements');return this.flags(ids,{groupId:randomUUID()})}
-  tidy(ids:string[]){
-    const rows=this.selection(ids);this.assertWritable([...rows,...this.groupProtection(rows)])
-    const selectedPath=this.selectedPaths(rows),units=new Map<string,Row[]>()
-    for(const p of rows){
-      const key=selectedPath(p)[0]?.id??p.id
-      if(!units.has(key))units.set(key,[])
-      units.get(key)!.push(p)
+  tidy(ids:string[],measured?:Record<string,number>,exact=false){
+    const rows=exact?this.selection(ids):this.collective(ids),id=rows[0].workspaceId
+    this.assertWritable(rows)
+    const buckets=new Map<string,Row[]>()
+    const selectedPath=exact?this.selectedPaths(rows):pathOf
+    for(const r of rows){const group=selectedPath(r)[0]?.id;const key=group?'group:'+group:'item:'+r.id;buckets.set(key,[...(buckets.get(key)??[]),r])}
+    const units:LayoutRect[]=[]
+    for(const [key,members] of buckets){
+      const x=Math.min(...members.map(r=>r.x)),y=Math.min(...members.map(r=>r.y))
+      const height=(r:Row)=>{const h=measured?.[r.id];return typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(this.unpack(r))}
+      units.push({id:key,x,y,width:Math.max(...members.map(r=>r.x+r.width))-x,height:Math.max(...members.map(r=>r.y+height(r)))-y,locked:members.some(r=>r.locked||groupLocked(r))})
     }
-    return this.mutate(rows[0].workspaceId,()=>{
-      const boxes=[...units.values()].map(items=>{
-        const x=Math.min(...items.map(p=>p.x)),y=Math.min(...items.map(p=>p.y))
-        return {items,x,y,width:Math.max(...items.map(p=>p.x+p.width-x)),height:Math.max(...items.map(p=>p.y+estimatePortableHeight(this.unpack(p))-y))}
-      })
-      const x=Math.min(...boxes.map(r=>r.x)),y=Math.min(...boxes.map(r=>r.y)),columns=Math.ceil(Math.sqrt(boxes.length))
-      const width=Math.max(...boxes.map(r=>r.width))+40,height=Math.max(180,...boxes.map(r=>r.height))+40
+    const planned=tidyUnits(units)
+    const deltas=new Map(planned.map(p=>{const old=units.find(u=>u.id===p.id)!;return [p.id,{x:p.x-old.x,y:p.y-old.y}]}))
+    return this.mutate(id,()=>{
       const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
-      boxes.forEach((box,i)=>{
-        const dx=x+i%columns*width-box.x,dy=y+Math.floor(i/columns)*height-box.y
-        for(const p of box.items)update.run(p.x+dx,p.y+dy,p.id)
-      })
+      for(const [key,members] of buckets){const d=deltas.get(key)!;if(d.x||d.y){this.assertWritable(members);for(const r of members)update.run(r.x+d.x,r.y+d.y,r.id)}}
       return rows.map(r=>this.placement(r.id))
     })
   }

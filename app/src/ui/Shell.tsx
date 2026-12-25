@@ -164,7 +164,13 @@ export function Shell(){
   }catch(e){setError({message:String(e),retry:()=>void run(),unsaved:false})}}
   void run()
  }
- const command=(c:Command)=>{if(edits.current.size)return;attempt(()=>{api().execute(c);refresh();if(c.type==='trash')setSelections(old=>({...old,[activeId!]:[]}));close()})}
+ const command=(c:Command)=>{if(edits.current.size)return;attempt(()=>{
+   if(c.type==='tidy'){
+    const measured:Record<string,number>={}
+    for(const el of document.querySelectorAll<HTMLElement>('.text-box[data-box-id]')){const id=el.dataset.boxId;if(id)measured[id]=el.getBoundingClientRect().height/camera.scale}
+    c={...c,measured,exact:true}
+   }
+   api().execute(c);refresh();if(c.type==='trash')setSelections(old=>({...old,[activeId!]:[]}));close()})}
  const navigate=(p:Placement)=>{if(edits.current.size)return;switchWorkspace(p.workspaceId);const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect();changeCamera(p.workspaceId,{x:(el?.width??800)/2-p.x-p.width/2,y:(el?.height??600)/2-p.y-50,scale:1});setSelections(old=>({...old,[p.workspaceId]:[p.id]}))}
  const searchItems=(query:string):PaletteItem[]=>api().execute({type:'search',query}).map(r=>({id:r.id,label:documentText(r.content).replace(/\s+/g,' ').slice(0,100)||r.locations[0].url||'Image',detail:r.kind==='draft'?'Draft · '+workspaces.find(w=>w.id===r.locations[0].workspaceId)?.name:r.locations.length+' location(s)',icon:'search',category:r.kind==='draft'?'Drafts':'Shared material',workspaceIds:r.locations.map(p=>p.workspaceId),action:()=>open({type:'searchPreview',result:r})}))
  const updateTheme=(value:Theme)=>{attempt(()=>{api().execute({type:'theme',value});setTheme(value)})}

@@ -9,12 +9,12 @@ export type SnapMode='off'|'subtle'|'standard'|'strong'
 export type UISettings={
  sizingBaseline?:number;detailsOpen:boolean;detailsWidth:number;shortcuts:Shortcuts;sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
  canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
- justify:boolean;reducedMotion:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
+ justify:boolean;reducedMotion:boolean;fibonacciSpacing:boolean;optionSpacingBypass:boolean;snapMode:SnapMode;gridSnap:boolean;initialTextWidth:number;syncReminders:boolean;
 }
 export const defaultUISettings:UISettings={
  sizingBaseline:2,detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
  canvasFontSize:14,codeFontSize:13,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,
- snapMode:'subtle',gridSnap:false,initialTextWidth:520,syncReminders:false
+ fibonacciSpacing:true,optionSpacingBypass:false,snapMode:'subtle',gridSnap:false,initialTextWidth:520,syncReminders:false
 }
 const clamp=(v:unknown,fallback:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):fallback
 const choice=(v:unknown,fallback:number,choices:readonly number[])=>typeof v==='number'&&choices.includes(v)?v:fallback
@@ -29,6 +29,7 @@ export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISetting
   canvasFontSize:choice(p.canvasFontSize,old.canvasFontSize,canvasSizes),codeFontSize:choice(p.codeFontSize,old.codeFontSize,codeSizes),
   appZoom:choice(p.appZoom,old.appZoom,appZooms),gridVisible:bool(p.gridVisible,old.gridVisible),gridSpacing:choice(p.gridSpacing,old.gridSpacing,gridSpacings),
   justify:bool(p.justify,old.justify),reducedMotion:bool(p.reducedMotion,old.reducedMotion),
+  fibonacciSpacing:bool(p.fibonacciSpacing,old.fibonacciSpacing),optionSpacingBypass:bool(p.optionSpacingBypass,old.optionSpacingBypass),
   snapMode:p.snapMode&&(['off','subtle','standard','strong'] as const).includes(p.snapMode)?p.snapMode:old.snapMode,
   gridSnap:bool(p.gridSnap,old.gridSnap),initialTextWidth:clamp(p.initialTextWidth,old.initialTextWidth,240,1000),syncReminders:bool(p.syncReminders,old.syncReminders)
  }

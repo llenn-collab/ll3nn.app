@@ -1,4 +1,5 @@
 import {groupLocked} from '../core/groups'
+import {nearestFibonacci} from '../core/arrangement'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
 import {toWorld,type Point,type Camera} from './camera'
@@ -21,7 +22,7 @@ export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction
  }return best
 }
 export type Guide={axis:'x'|'y';at:number}
-export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,bypass:boolean):{delta:Point;guides:Guide[]}{
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,bypass:boolean,fibonacci=false):{delta:Point;guides:Guide[]}{
  if(bypass)return {delta:raw,guides:[]}
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
@@ -40,6 +41,11 @@ export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,m
   let before=-Infinity,after=Infinity
   for(const r of nearby){if(r[other]>crossStart+moving[cross]+threshold*3||r[other]+r[cross]<crossStart-threshold*3)continue;const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
   if(Number.isFinite(before)&&Number.isFinite(after)&&after-before>=span)candidate(start,(before+after-span)/2)
+  if(fibonacci){
+   // Nearby non-overlapping edge gaps use world-unit Fibonacci values.
+   if(Number.isFinite(before)&&start>=before&&start-before<=89)candidate(start,before+nearestFibonacci(start-before))
+   if(Number.isFinite(after)&&after>=start+span&&after-start-span<=89)candidate(start+span,after-nearestFibonacci(after-start-span))
+  }
   if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
  }
  return {delta,guides}

@@ -148,3 +148,41 @@ These decisions supersede contradictory earlier scope statements. They specify i
 ## v0.5.0 owner direction · 24 December 2026
 
 The design interview remains closed through Q225. The subsequent canvas request calls for longer snapping reach, smoother movement and connections, a consistent T3 interface with clear homes for future controls, removal of untouched empty text boxes, image paste with Command-V and no offline success caption, a caret at the end of existing content, held Z plus horizontal drag to zoom, and consistent optical icon sizes. Keep one local app and checkpoint major implementations. The [interface map](../docs/interface-map.md) records engineering choices separately.
+
+## v1.1 owner direction · 25 December 2026
+
+Reassess the whole interface and everyday workflows, starting with Requests. The [v1.1 interview](../docs/v1.1-interview.md) tracks the upgrade board, reported problems and open proposals separately. Q1–225 remain closed.
+
+Q226 accepts direct review of a sole actionable request on a trial basis. Capture batches must be accessible out of order and accepting a whole batch must avoid repetitive per-item decisions. Use upstream T3 Code source directly on GitHub without cloning it locally.
+
+Q227–230 prioritize T3 Code fidelity and parity throughout. Follow the Reviews list and detail pattern for Requests in a dedicated view with the workspace sidebar and title bar retained. Restore canvas position, zoom and selection on return. Accept an ordinary capture batch in one click without confirmation, preserving individual review and conflict safeguards. Count pending batches in the badge and keep completed batches in History.
+
+Q231–234 unify Reviews and Requests under Incoming, Outgoing and History. Preserve workspace entry points and atomic Push decisions. Select all eligible capture items by default. Accept the selection in one action and leave deselected items pending unless explicitly rejected. Advance through pending batches, then offer return to the prior canvas or a jump to accepted material. New arrivals update the list and badge automatically without disrupting the active review, edits, selection or scroll position.
+
+T3 Code parity governs every visual detail and interaction state, including canvas elements at default scale. The owner reports that ll3nn at 100% looks substantially oversized. Correct scale throughout the app.
+
+Q235–238 place unarranged captures in nearby free space without disturbing existing work. Respect explicit drops. Use a tightly spaced grid with one more column than rows. Jumping to a batch selects it temporarily without creating a group or section. Delete rejected incoming items and retain pending ones.
+
+Q239–242 fill the smallest qualifying grid left to right in source order and compact each column independently. A single item stands alone. Remove rejected capture contents from Requests and History, retaining only outcome counts. Preserve original sources. Scale corrections must preserve existing authored positions, proportions and spatial relationships.
+
+The [Thread Details inventory](../docs/v1.1-interview.md#thread-details--full-owner-list-from-the-board) preserves the complete proposed action order and dividers. Q243–246 restrict Ownership to the immediate parent. Branch uses the existing workspace fork (Q85–87). Push opens a multi-destination picker for selected material and is disabled without selection. Group and Section have separate actions. A Group survives changes of selection and reopening until explicitly ungrouped.
+
+Q247–250 allow arbitrary group nesting and one-level ungrouping. Use ⌘G and ⇧⌘G. Click selects the group, double-click enters, ⌘-click selects a member directly, Escape steps out one level and clicking outside exits. Tidy treats a group as one object unless explicitly editing inside it. Corner resizing scales text, images, spacing and connections proportionally.
+
+Q251–254 require Tidy to infer the existing layout, preserve approximate position, align rough rows or columns, correct organised selections minimally and use the compact grid for scattered items. Group boundaries appear only during interaction. Unlocking restores member locks. Duplicates preserve nesting, formatting, dimensions, relative positions, individual locks and internal connections. External connections stay with the original.
+
+Q255–262 require one-drop Section membership, Fibonacci-constrained spacing and Option-hover measurements. Automatic text width yields to manual wrapping width, with a way to match neighbouring boxes. Preserve palette behaviour and improve action order only. Trial a table grid picker and spreadsheet paste. Developer mode is exclusive until disabled. Fit and hit testing must respect visible content. Move technical Details metadata into Developer mode. Provide Settings choices for distinctive features and personal preferences throughout v1.1. See [Round 9](../docs/v1.1-interview.md#round-9--owner-decisions).
+
+Q263–269 extend Fibonacci spacing to neighbouring elements after edits, resizing and scaling. Use pointer-based Section entry with expansion preview. ⌘-drag matches neighbouring text widths. The owner delegated palette ordering to the maintainer. Freeze the current UI for exclusive annotation by shortcut. Preferences apply app-wide with individual and global resets and no retroactive rearrangement. Tables support keyboard navigation and row creation per [Round 10](../docs/v1.1-interview.md#round-10--owner-decisions-and-delegated-ordering).
+
+Q270–276 preserve valid gaps during reflow, respect locks and flag collisions. Sections contract automatically when members leave. Tables support rectangular merges and splitting. Developer feedback exports as a previewable local package. Match T3 Contrast and Glass opacity through their underlying components. Add enters click-to-place mode with Escape to cancel. Option-hover measures selected or nearby elements in zoom-independent units. See [Round 11](../docs/v1.1-interview.md#round-11--owner-decisions).
+
+Q277–283 reject a compact empty Section target and separate camera history. Delete goes straight to Trash with Undo and lock protection. Pan minimally for the caret without changing zoom. Auto-size table columns up to a readable limit, respect manual widths and inherit workspace justification. Developer mode offers meaningful target refinement. Defer the kit accuracy and scale review until other workflows are settled.
+
+Q284–290 create Sections only from selected material. Removing the last member also removes the Section and its connections in one undoable action. Locked elements allow direct inspection but are excluded from marquee selection and modification. Fibonacci spacing defaults on. Spreadsheet paste expands the table and confirms only populated overwrites. Feedback captures the target by default, with explicit wider capture. Connections track visible edges and preserve chosen sides where possible.
+
+Q291–297 specify a single populated-Section deletion dialog with Unwrap, Delete with contents and Cancel. The deepest eligible expanded Section receives drops. Option-drag bypass is opt-in. Support drag reordering in tables, Groups and Sections. Retain Developer annotations across restarts and exports. Remove the Requests feedback feature, superseding the earlier return-feedback requirement, and preserve batch selection and scroll on switching. Transfer the selected Group intact or only the explicitly selected member.
+
+Q298–303 call for direct swaps that leave intervening items alone, alongside insertion. Q304 settles the gesture. Place actions absent from Thread Details in contextual right-click menus, including formatting and provisionally Connections. No floating toolbars. Do not revisit skipped items automatically. Table headers are optional. Developer annotations target individual controls and transient canvas guides.
+
+Q304–307 close the v1.1 interview. Centre drops swap, edges or gaps insert and open space allows free movement. Right-click preserves an existing selection when targeted and otherwise selects the clicked object. Prevent only moves that disturb locks. Apply the same gestures to table handles while protecting merges.

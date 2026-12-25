@@ -1,5 +1,9 @@
 # ll3nn · Current development handoff
 
+## 2026-12-25 · v1.1.0 release candidate
+
+The pushed `upgrade/v1.1` branch implements the candidate with schema 8. See [acceptance evidence](docs/v1.1-acceptance.md) and [Wayfinder](https://github.com/llenn-collab/ll3nn.app/issues/6). Six of eight child issues are closed (#7, #9, #11, #12, #13, #14). #10 and #8 remain open; do not install or declare release-ready until resolved. Original checkout and personal library remain untouched. The versioned development bundle is in `app/out/ll3nn-darwin-arm64/ll3nn v1.1.0.app`. Earlier checkpoints below are historical.
+
 ## 2026-12-25 · v1.1 Wayfinder #13
 
 Editable tables are implemented in this worktree. See [build notes](app/docs/build-notes.md#2026-12-25--wayfinder-13--editable-tables) for behavior and acceptance evidence. All 11 table tests and fixture typecheck passed. The full suite still needs a Unix-socket-capable runner for one agent test. Live Electron layout and drag checks remain open. No installation or publication.

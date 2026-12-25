@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-25 · v1.1.0 release candidate
+
+The pushed `upgrade/v1.1` branch implements the candidate with schema 8. See [acceptance evidence](v1.1-acceptance.md) and [Wayfinder](https://github.com/llenn-collab/ll3nn.app/issues/6). Six of eight child issues are closed (#7, #9, #11, #12, #13, #14). #10 and #8 remain open; do not install or declare release-ready until resolved. Original checkout and personal library remain untouched. The versioned development bundle is in `app/out/ll3nn-darwin-arm64/ll3nn v1.1.0.app`. Earlier checkpoints below are historical.
+
 ## v1.1 candidate · Wayfinder #13 · 25 December 2026
 
 New tables start with ordinary cells and support separate row and column headers, rectangular merges, keyboard editing, spreadsheet paste, automatic or manual widths and handle reordering. Legacy widths and headers remain readable. Native portable, undo/redo and reopen tests passed. Fixture verification passed 134 of 135 tests with one sandbox socket failure. See [build notes](../app/docs/build-notes.md#2026-12-25--wayfinder-13--editable-tables) for implementation choices and outstanding Electron checks.

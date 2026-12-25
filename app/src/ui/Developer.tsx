@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {crop,hit,shortcut,type Box,type Part,type Note} from '../developer'
 import {snapshot} from './developerTargets'
 import './developer.css'
+import {CatalogueInspector} from './t3/CatalogueInspector'
 
 type Frame={image:HTMLImageElement;parts:Part[];width:number;height:number;state:string}
 function screenshot(f:Frame,target:Box,area:Box){
@@ -29,6 +30,7 @@ async function reference(file:File){
 
 function Developer({frame:f,initial,close}:{frame:Frame;initial:Note[];close:()=>void}){
  const [notes,setNotes]=useState(initial),[index,select]=useState(-1)
+ const [showCatalogue,setShowCatalogue]=useState(false)
  const [parts,setParts]=useState<Part[]>([]),[part,setPart]=useState(0)
  const [scope,setScope]=useState('Target'),[selection,review]=useState<(Note|null)[]|null>(null)
  const [ruler,measure]=useState(false)
@@ -98,6 +100,8 @@ function Developer({frame:f,initial,close}:{frame:Frame;initial:Note[];close:()=
   <aside>
    <header><strong>Developer mode</strong><button disabled={busy} onClick={exit}>Exit</button></header>
    <small role="status">{status}</small>
+   <button type="button" aria-expanded={showCatalogue} disabled={busy||!!selection} onClick={()=>setShowCatalogue(v=>!v)}>{showCatalogue?"Hide source catalogue":"Inspect T3 source catalogue"}</button>
+   {showCatalogue&&<CatalogueInspector/>}
    <fieldset disabled={busy}>
    {selection?<><h3>Review export</h3>
     <p>Only the text and images below will be written to the folder you choose. Check for private details.</p>

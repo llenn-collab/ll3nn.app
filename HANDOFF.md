@@ -39,3 +39,7 @@ The isolated `upgrade/v1.1` worktree starts from main 8c70d58. See [Requests che
 
 Visible-bounds planning and targeted fixes are recorded in [Wayfinder #14 evidence](docs/v1.1-visible-bounds.md). Candidate typecheck, 123 tests, packaged native multi-zoom geometry and canvas smoke passed. No installation.
 The [v1.1 design interview](docs/v1.1-interview.md) closed at Q307. Start planning from [ll3nn v1.1 Wayfinder — interaction contracts and T3 parity](https://github.com/llenn-collab/ll3nn.app/issues/6). The [tracker record](https://github.com/llenn-collab/ll3nn.app/issues/6#issuecomment-8057847530) includes the interview and maintainer reference notes. Claim one unblocked child before investigation. The T3 parity baseline follows functional decisions. No app changes were made during the interview.
+
+## v1.3.0 Wayfinder #23 source catalogue implementation
+
+The pinned synthetic manifest and Developer Mode inspector are available. See [source catalogue and verifier](app/docs/t3-catalogue-v13.md). Prototype mapping and native matched-state comparison are separate #27/#25 work; no release, installation or production library changes.

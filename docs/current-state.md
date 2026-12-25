@@ -152,3 +152,7 @@ Q298 distinguishes swapping from insertion. [Round 16](v1.1-interview.md#round-1
 ## Planning handoff · 25 December 2026
 
 The [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) tracks planning after Q307. All eight prerequisite tickets start open. Q283 remains a parity investigation after functional decisions. Installation, schema and runtime evidence are unchanged.
+
+## v1.3.0 source catalogue implementation (#23)
+
+Pinned synthetic fixture manifest, source resolver replay, Developer Mode metadata inspector and local capture-pair validation infrastructure are implemented. See [catalogue evidence](../app/docs/t3-catalogue-v13.md). No visual parity, release or installation is claimed.

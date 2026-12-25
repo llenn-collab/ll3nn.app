@@ -5,7 +5,8 @@ import {DocumentView} from './DocumentView'
 import {MaterialView} from './MaterialView'
 import type {PushOptions} from '../core/review'
 import {Icon} from './Icon'
-export function PullDialog({workspaces,destination,geometry,initialSource,onClose,onConfirm}:{workspaces:Workspace[];destination:string;geometry:Geometry;initialSource?:Placement;onClose:()=>void;onConfirm:(source:Placement,g:Geometry)=>void}){
+export function PullDialog({workspaces,destination,geometry,initialSource,onClose,onConfirm}:{workspaces:Workspace[];destination:string;geometry:Geometry;initialSource?:Placement;onClose:()=>void;onConfirm:(source:Placement,g:Geometry,wholeGroup:boolean)=>void}){
+ const [wholeGroup,setWholeGroup]=useState(false)
  const choices=workspaces.filter(w=>w.id!==destination)
  const [sourceId,setSourceId]=useState(initialSource?.workspaceId??choices[0]?.id??'')
  const [version,setVersion]=useState(0)
@@ -16,10 +17,11 @@ export function PullDialog({workspaces,destination,geometry,initialSource,onClos
   <header className="modal-header"><strong>Pull material</strong><button className="icon-button" aria-label="Close pull" onClick={onClose}><Icon name="x"/></button></header>
   <div className="reuse-body"><nav className="reuse-nav"><span className="section-label">Source workspace</span>{choices.map(w=><button key={w.id} className={w.id===sourceId?'active':''} onClick={()=>{setSourceId(w.id);setPicked('')}}><Icon name={w.kind.toLowerCase()}/><span>{w.name}</span></button>)}</nav>
   <main className="reuse-main"><div className="review-heading"><div><h2>{source?.name??'No other workspaces'}</h2><small>{source?.kind} · Select an element to preview</small></div><button className="secondary-button" onClick={()=>setVersion(v=>v+1)}>Refresh</button></div>
-  {source?.placements.length?source.placements.map(box=><button key={box.id} className={'pull-option'+(picked===box.id?' active':'')} onClick={()=>setPicked(box.id)} aria-pressed={picked===box.id}><Icon name={box.kind==='text'?'text':box.kind}/><span>{documentText(box.content)||box.url||'Empty text box'}</span>{box.revisionId!==box.sharedRevisionId&&<small>Draft</small>}</button>):<p className="muted">This workspace has no material to pull.</p>}
+  {source?.placements.length?source.placements.map(box=><button key={box.id} className={'pull-option'+(picked===box.id?' active':'')} onClick={()=>{setPicked(box.id);setWholeGroup(false)}} aria-pressed={picked===box.id}><Icon name={box.kind==='text'?'text':box.kind}/><span>{documentText(box.content)||box.url||'Empty text box'}</span>{box.revisionId!==box.sharedRevisionId&&<small>Draft</small>}</button>):<p className="muted">This workspace has no material to pull.</p>}
+  {p?.groupId&&<label><input type="checkbox" checked={wholeGroup} onChange={e=>setWholeGroup(e.target.checked)}/> Pull entire group ({source?.placements.filter(q=>q.groupId===p.groupId).length} elements)</label>}
   {p&&<div className="review-card"><small>Selected preview · original position ({Math.round(p.x)}, {Math.round(p.y)})</small><MaterialView placement={p} workspaces={workspaces} onPreview={()=>{}} readonly/><small>Proposed placement: ({Math.round(geometry.x)}, {Math.round(geometry.y)}) · width {Math.round(p.width)}</small></div>}
   </main></div>
-  <footer className="dialog-footer"><span className="muted footer-hint">The source stays unchanged.</span><button className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={!p} onClick={()=>p&&onConfirm(p,{...geometry,width:p.width})}>Confirm Pull</button></footer>
+  <footer className="dialog-footer"><span className="muted footer-hint">The source stays unchanged.</span><button className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={!p} onClick={()=>p&&onConfirm(p,{...geometry,width:p.width},wholeGroup)}>Confirm Pull</button></footer>
  </section></div>
 }
 export function PushDialog({workspaces,view,selected,onClose,onConfirm}:{workspaces:Workspace[];view:WorkspaceView;selected:string[];onClose:()=>void;onConfirm:(destinations:string[],sourceIds:string[],options:PushOptions)=>void}){

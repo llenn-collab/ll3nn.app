@@ -33,7 +33,7 @@ const exe=path.join(active,'Contents/MacOS/ll3nn'),cli=path.join(active,'Content
 const result=JSON.parse(execFileSync(exe,[cli,process.env.LL3NN_TEST_LIBRARY,'list'],{env,encoding:'utf8'}))
 assert.equal(result[0].name,'Rollback fixture')
 const migrated=new Database(process.env.LL3NN_TEST_LIBRARY)
-assert.equal(migrated.pragma('user_version',{simple:true}),7);assert.equal(migrated.pragma('integrity_check',{simple:true}),'ok');migrated.close()
+assert.equal(migrated.pragma('user_version',{simple:true}),8);assert.equal(migrated.pragma('integrity_check',{simple:true}),'ok');migrated.close()
 rollback()
 assert.equal(hash(oldData),originalHash)
 const restored=new Database(oldData,{readonly:true});assert.equal(restored.pragma('user_version',{simple:true}),3);assert.equal(restored.prepare('SELECT name FROM workspaces').get().name,'Rollback fixture');restored.close()

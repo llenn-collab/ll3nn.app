@@ -56,6 +56,11 @@ test('section editor uses source-backed dialog and retains its save operation',(
  fireEvent.change(r.getByLabelText('Title'),{target:{value:'Updated'}})
  fireEvent.click(r.getByRole('button',{name:'Save section'}))
  expect(onCommand).toHaveBeenCalledWith(expect.objectContaining({type:'updateSection',id:'s',patch:expect.objectContaining({title:'Updated'})}))
+ fireEvent.click(r.getByRole('button',{name:'Delete section…'}))
+ expect(r.getByRole('button',{name:'Unwrap'})).toBeTruthy()
+ expect(r.getByRole('button',{name:'Cancel'})).toBeTruthy()
+ fireEvent.click(r.getByRole('button',{name:'Delete with contents'}))
+ expect(onCommand).toHaveBeenCalledWith({type:'deleteSection',id:'s',deleteContents:true})
 })
 test('material actions use source-backed dialog without bypassing confirmation',()=>{
  const onCommand=vi.fn()

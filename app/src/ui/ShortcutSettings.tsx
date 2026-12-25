@@ -10,7 +10,7 @@ import {EllipsisIcon,SearchIcon,PlusIcon,XIcon} from 'lucide-react'
 const groups:ReadonlyArray<{title:string;ids:ShortcutId[]}>= [
  {title:'Navigation',ids:['search','settings','review','recovery','focus']},
  {title:'Workspaces',ids:['newWorkspace','pull','push']},
- {title:'Canvas',ids:['newText','newTable','newChecklist','newCode','group','duplicate','connect','lock','trash']},
+ {title:'Canvas',ids:['newText','newTable','newChecklist','newCode','group','ungroup','duplicate','connect','lock','trash']},
  {title:'Editing',ids:['undo','redo']}
 ]
 function KeybindingPill({chord}:{chord:string}){

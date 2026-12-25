@@ -1,3 +1,4 @@
+import {groupLocked} from '../core/groups'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
 import {toWorld,type Point,type Camera} from './camera'
@@ -87,7 +88,7 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
  let changed=true;while(changed){changed=false;for(const s of all)if(s.parentId&&descendants.has(s.parentId)&&!descendants.has(s.id)){descendants.add(s.id);changed=true}}
  const items=view.placements.filter(p=>p.sectionId&&descendants.has(p.sectionId))
  const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
- if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
+ if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||groupLocked(p)||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
  const dx=screenDelta.x/scale,dy=screenDelta.y/scale
  const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
  const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()

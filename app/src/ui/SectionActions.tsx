@@ -15,7 +15,9 @@ export function SectionActions({section,view,onClose,onCommand}:{section:Section
  <div className="action-grid">{(['x','y','width','height'] as const).map(k=><label key={k}>{k}<Input nativeInput type="number" value={draft[k]} onChange={e=>setDraft({...draft,[k]:Number(e.target.value)})}/></label>)}</div>
  <Button disabled={section.locked} onClick={()=>onCommand({type:'updateSection',id:section.id,patch:draft})}>Save section</Button>
  <Button variant="outline" onClick={()=>onCommand({type:'updateSection',id:section.id,patch:{locked:!section.locked}})}>{section.locked?'Unlock section':'Lock section'}</Button>
- <Button variant="outline" disabled={section.locked} onClick={()=>onCommand({type:'deleteSection',id:section.id})}>Remove section, keep contents</Button>
- {confirm?<><p>Move all contained elements to the recycle bin and remove nested sections?</p><Button variant="outline" onClick={()=>onCommand({type:'deleteSection',id:section.id,deleteContents:true})}>Confirm move contents to bin</Button><Button variant="outline" onClick={()=>setConfirm(false)}>Cancel</Button></>:<Button variant="outline" disabled={section.locked} onClick={()=>setConfirm(true)}>Remove section and contents…</Button>}
+ {confirm?<><p>Unwrap to keep the contents, or move them to Trash.</p>
+ <Button variant="outline" onClick={()=>onCommand({type:'deleteSection',id:section.id})}>Unwrap</Button>
+ <Button variant="outline" onClick={()=>onCommand({type:'deleteSection',id:section.id,deleteContents:true})}>Delete with contents</Button>
+ <Button variant="outline" onClick={onClose}>Cancel</Button></>:<Button variant="outline" disabled={section.locked} onClick={()=>setConfirm(true)}>Delete section…</Button>}
  </ActionDialog>
 }

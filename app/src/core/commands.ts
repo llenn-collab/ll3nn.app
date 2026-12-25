@@ -40,12 +40,12 @@ export type Command =
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
-  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null}
+  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>}
   | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
   | {type:'updateSection';id:string;patch:SectionPatch}
   | {type:'deleteSection';id:string;deleteContents?:boolean}
   | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
-  | {type:'duplicateSelection';ids:string[]}
+  | {type:'duplicateSelection';ids:string[];exact?:boolean}
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
   | {type:'navigation'}
@@ -56,7 +56,7 @@ export type Command =
   | {type:'pinWorkspace';id:string}
   | {type:'arrange';id:string;geometry:Partial<Geometry>}
   | {type:'undo'|'redo';workspaceId:string}
-  | {type:'pull';sourceId:string;destination:string;geometry:Geometry;expectedRevisionId:string}
+  | {type:'pull';wholeGroup?:boolean;sourceId:string;destination:string;geometry:Geometry;expectedRevisionId:string}
   | {type:'push';sourceIds:string[];destinations:string[];options?:PushOptions}
   | {type:'proposals';workspaceId:string;direction?:'incoming'|'outgoing'|'all'}
   | {type:'review';id:string}
@@ -175,12 +175,12 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
-    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId);break
+    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights);break
     case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break
     case 'updateSection':value=l.updateSection(command.id,command.patch);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
-    case 'duplicateSelection':value=l.duplicateSelection(command.ids);break
+    case 'duplicateSelection':value=l.duplicateSelection(command.ids,command.exact);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
     case 'setCamera':{
       if(command.session!==l.sessionId)throw new Error('Library changed')
@@ -200,7 +200,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'arrange': value=l.arrange(command.id,command.geometry);break
     case 'undo': value=l.undo(command.workspaceId);break
     case 'redo': value=l.redo(command.workspaceId);break
-    case 'pull': value=l.pull(command.sourceId,command.destination,command.geometry,command.expectedRevisionId);break
+    case 'pull': value=l.pull(command.sourceId,command.destination,command.geometry,command.expectedRevisionId,command.wholeGroup);break
     case 'push': value=l.push(command.sourceIds,command.destinations,command.options);break
     case 'proposals': value=l.listProposals(command.workspaceId,command.direction);break
     case 'review': value=l.review(command.id);break

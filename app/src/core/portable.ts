@@ -1,3 +1,4 @@
+import {pathOf} from './groups'
 import {createHash,randomUUID} from 'node:crypto'
 import {textDocument,documentText,defaultConnectionStyle,type WorkspaceView,type Document,type JsonNode,type Placement,type Connection,type Geometry,type Section,type WorkspaceKind} from './types'
 import {readStructured,structuredDocument,parseCSV,writeCSV} from './structured'
@@ -58,11 +59,19 @@ export function validatePortable(input:unknown):PortableDocument{
   placements+=w.placements.length;if(placements>50000)fail(path,'too many placements')
   for(const [j,s] of w.sections!.entries()){const pp=path+'.sections['+j+']';if(!isObj(s)||s.workspaceId!==w.id||!text(s.title,300)||!s.title.trim()||!num(s.height,60,100000)||!['neutral','blue','green','amber','red','purple'].includes(s.color)||!bool(s.collapsed)||!bool(s.locked)||!nullableId(s.parentId))fail(pp,'invalid section');checkGeometry(s,pp);unique(recordIds,s.id,pp+'.id');sectionIds.set(s.id,s)}
   for(const s of sectionIds.values()){const seen=new Set([s.id]);let parent=s.parentId;while(parent){const p=sectionIds.get(parent);if(!p||seen.has(parent))fail(path+'.sections','invalid parent or cycle');seen.add(parent);parent=p!.parentId}}
+  const parents=new Map<string,string>()
   for(const [j,r] of w.placements.entries()){
    const pp=path+'.placements['+j+']'
    if(!isObj(r)||r.workspaceId!==w.id||!id(r.itemId)||!id(r.revisionId)||!id(r.sharedRevisionId)||!['text','image','link'].includes(r.kind)||!bool(r.locked)||!bool(r.converted)||r.deleted!==false||!nullableId(r.groupId)||!nullableId(r.sectionId)||!nullableId(r.originId)||!nullableId(r.originWorkspaceId))fail(pp,'invalid placement')
    unique(recordIds,r.id,pp+'.id');local.add(r.id);allPlacements.add(r.id);checkGeometry(r,pp)
    if(r.sectionId&&!sectionIds.has(r.sectionId))fail(pp,'missing section')
+   if(r.contentScale!==undefined&&(!Number.isFinite(r.contentScale)||r.contentScale<=0))fail(pp,'invalid scale')
+   let parent:string|null=null
+   for(const group of pathOf(r)){
+    const key=JSON.stringify([parent,group.locked])
+    if(!id(group.id)||parents.has(group.id)&&parents.get(group.id)!==key)fail(pp,'invalid group ancestry')
+    parents.set(group.id,key);parent=group.id
+   }
    if(r.textSize!=null&&![12,14,16,18,20,24,28,32].includes(r.textSize))fail(pp,'invalid text size')
    if(r.widthMode!==undefined&&!['auto','manual'].includes(r.widthMode))fail(pp,'invalid width mode')
    if(r.mediaHash!=null&&(!assets.has(r.mediaHash)||r.kind!=='image'))fail(pp,'missing or invalid asset')

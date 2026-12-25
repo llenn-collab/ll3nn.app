@@ -43,23 +43,23 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
  },[p.revisionId,editor])
  return <EditorContent editor={editor}/>
 }
-type Props=EditorProps & {layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextLocked?:boolean;onArm:()=>void}
+type Props=EditorProps & {hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextLocked?:boolean;onArm:()=>void}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
- const article=<article data-box-id={p.id} data-layout-key={props.layoutKey} className={'text-box'+(props.connectionTarget?' connection-target':'')+(p.widthMode==='auto'?' auto-width':'')+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width,fontSize:p.textSize??undefined}} onPointerDown={e=>{e.stopPropagation();if(active)return
+ const article=<article onPointerEnter={()=>props.onHover?.(p.id)} onPointerLeave={()=>props.onHover?.(null)} data-box-id={p.id} data-layout-key={props.layoutKey} className={'text-box'+(props.connectionTarget?' connection-target':'')+(p.widthMode==='auto'?' auto-width':'')+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width,fontSize:p.textSize?p.textSize*(p.contentScale??1):p.contentScale&&p.contentScale!==1?p.contentScale+'em':undefined}} onPointerDown={e=>{e.stopPropagation();if(active)return
     if(props.draggableBody&&!p.locked&&!e.shiftKey&&e.button===0&&!(e.target as HTMLElement).closest('a,button,input,textarea,select,[role=button]'))props.onDrag(e,'move')
-    else onSelect(e.shiftKey)}} onDoubleClick={e=>{e.stopPropagation();if(p.kind==='text'&&!p.locked)onActivate()}} aria-label={readStructured(p.content)?.kind??'Text box'}>
+    else onSelect(e.shiftKey,e.metaKey||e.ctrlKey)}} onDoubleClick={e=>{e.stopPropagation();if(!p.locked)onActivate()}} aria-label={readStructured(p.content)?.kind??'Text box'}>
   <button className="drag-handle" title={p.locked?'Locked':'Move box'} aria-label="Move box" onPointerDown={e=>{e.stopPropagation();if(!p.locked)onDrag(e,'move')}} tabIndex={selected?0:-1}><Icon name={p.locked?'lock':'move'} size={13}/></button>
   <button className="connect-handle" title="Connect to another element" aria-label="Connect element" onClick={e=>{if(e.detail===0)props.onArm()}} onPointerDown={e=>{e.stopPropagation();onDrag(e,'connect')}} tabIndex={selected?0:-1}><Icon name="link" size={13}/></button>
   {p.converted&&<span className="converted-marker" title="Converted element"/>}
   {active&&p.kind==='text'&&!p.locked?(readStructured(p.content)?<StructuredElement content={p.content} onEdit={doc=>props.onEdit(p.id,doc)}/>:<ActiveEditor {...props}/>):<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
   {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
-  {!p.locked&&<button aria-label="Resize box" title={p.groupId?"Resize group horizontally and scale positions":"Resize box width"} className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
+  {!p.locked&&!props.hideResize&&<button aria-label="Resize box" title="Resize box width" className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
  </article>
  if(active||!props.onContextCommand)return article
  const ids=props.contextIds??[p.id],locked=props.contextLocked??!!p.locked
  return <ContextMenu onOpenChange={open=>{if(open)props.onContextSelect?.()}}><ContextMenuTrigger render={article}/><ContextMenuPopup aria-label="Element actions">
- <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'duplicateSelection',ids})}><CopyIcon/>Duplicate</ContextMenuItem>
+ <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'duplicateSelection',exact:true,ids})}><CopyIcon/>Duplicate</ContextMenuItem>
  <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'flags',ids,patch:{locked:!locked}})}>{locked?<LockOpenIcon/>:<LockIcon/>}{locked?'Unlock':'Lock'}</ContextMenuItem>
  <ContextMenuItem onClick={props.onContext}><SlidersHorizontalIcon/>Material actions…</ContextMenuItem>
  <ContextMenuSeparator/><ContextMenuItem destructive onClick={()=>props.onContextCommand?.({type:'trash',ids})}><Trash2Icon/>Move to recycle bin</ContextMenuItem>

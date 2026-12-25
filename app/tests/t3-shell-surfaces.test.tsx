@@ -67,3 +67,30 @@ test('pinned workspaces occur once and search history only records completed sea
  expect(onOpen).toHaveBeenCalledWith('b')
  expect(r.getByRole('button',{name:'Recent searches'})).toBeTruthy()
 })
+
+import {textDocument,type Placement} from '../src/core/types'
+test('group selection, member scope, resize handle and wrapping require an explicit selection',()=>{
+ const onCamera=vi.fn(),onSelect=vi.fn(),onSection=vi.fn()
+ const placements:Placement[]=['first','second'].map((id,i)=>({id,workspaceId:w.id,itemId:id,revisionId:id,sharedRevisionId:id,originId:null,originWorkspaceId:null,kind:'text',x:i*300,y:30,width:200,locked:false,converted:false,deleted:false,groupId:'group',content:textDocument(id),url:null,mediaHash:null,crop:null}))
+ const view={...w,placements,connections:[]}
+ const props={editTarget:null,onDiscard:noop,ui:defaultUISettings,view,workspaces:[w],camera:{x:0,y:0,scale:1},onCamera,onAdd:()=>undefined,onEdit:noop,onTransform:noop,onSection:noop,onSectionActions:noop,onConnect:noop,onPreview:noop,onMention:noop,onSelect:noop,selected:[],onPull:noop,onPush:noop,onActions:noop,onCapture:noop,onDropMaterial:noop,onRefresh:noop}
+ function Canvas(){
+  const [selected,setSelected]=React.useState<string[]>([])
+  return <Workspace {...props} selected={selected} onSelect={ids=>{setSelected(ids);onSelect(ids)}} onSection={onSection} renderDetails={tools=>tools}/>
+ }
+ const r=render(<Canvas/>)
+ const wrap=r.getByTitle('Create section') as HTMLButtonElement
+ expect(wrap.disabled).toBe(true)
+ const first=r.container.querySelector('[data-box-id="first"]')!
+ first.setPointerCapture=vi.fn()
+ fireEvent.pointerDown(first,{button:0,pointerId:1})
+ expect(onSelect).toHaveBeenLastCalledWith(['first','second'])
+ expect(wrap.disabled).toBe(false)
+ expect(r.getByRole('button',{name:'Resize group'})).toBeTruthy()
+ fireEvent.doubleClick(first)
+ expect(onSelect).toHaveBeenLastCalledWith(['first'])
+ fireEvent.keyDown(first,{key:'Escape'})
+ expect(onSelect).toHaveBeenLastCalledWith(['first','second'])
+ fireEvent.pointerDown(first,{button:0,metaKey:true,pointerId:2})
+ expect(onSelect).toHaveBeenLastCalledWith(['first'])
+})

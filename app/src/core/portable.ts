@@ -136,7 +136,7 @@ export function layoutPositions(nodes:LayoutNode[],edges:Pick<Connection,'fromId
   placed.push(rect);result[n.id]={x:rect.x,y:rect.y}
  }return result
 }
-export function estimatePortableHeight(p:Placement){const v=readStructured(p.content);if(v?.kind==='table')return 80+v.rows.length*36;if(v?.kind==='checklist')return 70+v.items.length*32;if(v?.kind==='code')return 60+v.source.split('\n').length*22;if(p.kind==='image')return Math.max(160,p.width*.75);return Math.max(100,Math.ceil(documentText(p.content).length/Math.max(12,p.width/9))*24+40)}
+export function estimatePortableHeight(p:Pick<Placement,'content'|'kind'|'width'>){const v=readStructured(p.content);if(v?.kind==='table')return 80+v.rows.length*36;if(v?.kind==='checklist')return 70+v.items.length*32;if(v?.kind==='code')return 60+v.source.split('\n').length*22;if(p.kind==='image')return Math.max(160,p.width*.75);return Math.max(100,Math.ceil(documentText(p.content).length/Math.max(12,p.width/9))*24+40)}
 export function planPortableWorkspace(w:WorkspaceView,occupied:Placement[],offset:{x:number;y:number},mode:LayoutMode,anchors?:string[]){
  const explicit=anchors?new Set(anchors):null
  const existing=occupied.map(p=>({id:p.id,x:p.x,y:p.y,width:p.width,height:estimatePortableHeight(p)}))

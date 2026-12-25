@@ -1,3 +1,4 @@
+import {sanitizeRequests} from './requestRetention'
 import Database from 'better-sqlite3'
 import {randomUUID} from 'node:crypto'
 import { mkdirSync, existsSync, unlinkSync, renameSync, openSync, fsyncSync, closeSync, realpathSync } from 'node:fs'
@@ -38,6 +39,7 @@ export function openLibraryConnection(path:string){
       if(version<SCHEMA_VERSION)db.transaction(()=>{if(version===0)db.exec(schema);if(version<=1)db.exec(migration2);if(version<=2)db.exec(migration3);if(version<=3)db.exec(migration4);if(version<=4)db.exec(migration5);if(version<=5)db.exec(migration6);if(version<=6)db.exec(migration7);if(version<=7)db.exec(migration8)})()
       if(path!==':memory:')db.pragma('journal_mode = WAL')
       db.pragma('synchronous = FULL')
+      sanitizeRequests(db)
     }catch(e){try{db.close()}finally{writerLock?.close()}throw e}
   return {db,writerLock}
 }

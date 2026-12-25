@@ -1,3 +1,4 @@
+import {sanitizeRequests} from './requestRetention'
 import Database from 'better-sqlite3'
 import {createHash,randomUUID} from 'node:crypto'
 import {existsSync,fsyncSync,openSync,closeSync,linkSync,unlinkSync,readdirSync,statSync} from 'node:fs'
@@ -66,6 +67,9 @@ export function restore(source:string,destination:string){
  if(existsSync(destination))throw new Error('Destination already exists')
  verifyLibrary(source)
  const temp=destination+'.partial-'+randomUUID()
- try{const src=new Database(source,{readonly:true,fileMustExist:true});try{src.prepare('VACUUM INTO ?').run(temp)}finally{src.close()}const summary=verifyLibrary(temp);publish(temp,destination);return summary}
+ try{const src=new Database(source,{readonly:true,fileMustExist:true});try{src.prepare('VACUUM INTO ?').run(temp)}finally{src.close()}
+ const copy=new Database(temp)
+ try{sanitizeRequests(copy)}finally{copy.close()}
+ const summary=verifyLibrary(temp);publish(temp,destination);return summary}
  finally{if(existsSync(temp))unlinkSync(temp)}
 }

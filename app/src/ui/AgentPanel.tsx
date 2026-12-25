@@ -37,7 +37,7 @@ function RequestPreview({request,view}:{request:AgentRequest;view:WorkspaceView|
  }
  if(!shapes.length)return null
  const minX=Math.min(...shapes.map(s=>s.geometry.x))-30,minY=Math.min(...shapes.map(s=>s.geometry.y))-30,maxX=Math.max(...shapes.map(s=>s.geometry.x+s.geometry.width))+30,maxY=Math.max(...shapes.map(s=>s.geometry.y+60))+30
- return <div className="preview-card"><strong>Temporary destination preview</strong><p>Green additions · red removals · amber changes · muted existing placements. Estimated heights; live canvas remains unchanged.</p><svg role="img" aria-label="Proposed placement positions" viewBox={[minX,minY,Math.max(1,maxX-minX),Math.max(1,maxY-minY)].join(' ')} style={{width:'100%',height:180}}>{shapes.map(s=><g key={s.id}><rect x={s.geometry.x} y={s.geometry.y} width={s.geometry.width} height={60} fill={s.color} fillOpacity=".13" stroke={s.color} strokeWidth="2" rx="5"/><title>{s.label}</title><text x={s.geometry.x+8} y={s.geometry.y+24} fill="currentColor" fontSize="12">{s.label}</text></g>)}</svg></div>
+ return <div className="preview-card"><strong>Submitted positions before automatic batch layout</strong><p>Green additions · red removals · amber changes · muted existing placements. Estimated heights; live canvas remains unchanged.</p><svg role="img" aria-label="Proposed placement positions" viewBox={[minX,minY,Math.max(1,maxX-minX),Math.max(1,maxY-minY)].join(' ')} style={{width:'100%',height:180}}>{shapes.map(s=><g key={s.id}><rect x={s.geometry.x} y={s.geometry.y} width={s.geometry.width} height={60} fill={s.color} fillOpacity=".13" stroke={s.color} strokeWidth="2" rx="5"/><title>{s.label}</title><text x={s.geometry.x+8} y={s.geometry.y+24} fill="currentColor" fontSize="12">{s.label}</text></g>)}</svg></div>
 }
 const loadPushes=(ws:Workspace[])=>Array.from(new Map(ws.flatMap(w=>{try{return api().execute({type:'proposals',workspaceId:w.id,direction:'all'})}catch{return []}}).map(p=>[p.id,p])).values())
 const materialSummary=(c:NonNullable<AgentRequest['changes'][number]['command']>)=>JSON.stringify(c,(k,v)=>k==='bytes'?'[offline asset bytes]':v,2)
@@ -50,6 +50,7 @@ const initialDraft=(r:AgentRequest):Draft=>({version:r.version,decisions:ordinar
 const ordered=(rs:AgentRequest[])=>[...rs].sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id))
 const snapshot=()=>{const ws=api().execute({type:'list'});return {ws,requests:ordered(api().execute({type:'agentRequests'})),pushes:loadPushes(ws)}}
 type Row={key:string;time:number;request?:AgentRequest;proposal?:Proposal}
+const paused=(row:Row,ws:Workspace[])=>row.proposal?.paused||!!row.request?.workspaceId&&!ws.some(w=>w.id===row.request?.workspaceId)
 function rows(data:ReturnType<typeof snapshot>,tab:Tab,scope?:string):Row[]{
  const agents=tab==='outgoing'?[]:data.requests.filter(r=>(!scope||r.workspaceId===scope)&&(tab==='history'?r.status==='resolved':r.status==='pending')).map(r=>({key:'agent:'+r.id,time:r.createdAt,request:r}))
  const pushes=data.pushes.filter(p=>(!scope||(tab==='outgoing'?p.fromWorkspaceId===scope:tab==='history'?p.fromWorkspaceId===scope||p.toWorkspaceId===scope:p.toWorkspaceId===scope))&&(tab==='history'?p.status!=='pending':p.status==='pending')).map(p=>({key:'push:'+p.id,time:p.createdAt,proposal:p}))
@@ -58,7 +59,7 @@ function rows(data:ReturnType<typeof snapshot>,tab:Tab,scope?:string):Row[]{
 export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,initialProposalId}:{canResolve:()=>boolean;onClose:()=>void;onResolved:()=>void;onExisting?:(workspaceId:string,proposalId:string)=>void;onJump?:(workspaceId:string,ids:string[])=>void;workspaceId?:string;initialProposalId?:string}){
  const [data,setData]=useState(snapshot)
  const [tab,setTab]=useState<Tab>(()=>initialProposalId&&data.pushes.some(p=>p.id===initialProposalId&&p.status!=='pending')?'history':'incoming')
- const [key,setKey]=useState(()=>initialProposalId?'push:'+initialProposalId:rows(data,tab,workspaceId)[0]?.key??'')
+ const [key,setKey]=useState(()=>initialProposalId?'push:'+initialProposalId:rows(data,tab,workspaceId).find(row=>!paused(row,data.ws))?.key??'')
  const [drafts,setDrafts]=useState<Record<string,Draft>>({})
  const [error,setError]=useState('')
  const [jump,setJump]=useState<{workspaceId:string;ids:string[]}|null>(null)
@@ -67,14 +68,18 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
  const visible=rows(data,tab,workspaceId),active=visible.find(row=>row.key===key)
  const r=active?.request,p=active?.proposal
  const draft=r?(drafts[r.id]??initialDraft(r)):null
- const stale=!!r&&!!draft&&r.version!==draft.version
+ const stale=r?.status==='pending'&&!!draft&&r.version!==draft.version
  const update=(patch:Partial<Draft>)=>{if(r&&draft)setDrafts(old=>({...old,[r.id]:{...draft,...patch}}))}
- const choose=(row:Row|undefined)=>{setKey(row?.key??'');setError('');if(row?.request)setDrafts(old=>old[row.request!.id]?old:{...old,[row.request!.id]:initialDraft(row.request!)})}
+ const choose=(row:Row|undefined)=>{if(tab==='incoming'&&key&&key!==row?.key)skipped.current.add(key);setKey(row?.key??'');setError('');if(row?.request)setDrafts(old=>old[row.request!.id]?old:{...old,[row.request!.id]:initialDraft(row.request!)})}
  useEffect(()=>{const timer=setInterval(()=>{try{setData(snapshot())}catch(e){setError(String(e))}},2500);return()=>clearInterval(timer)},[])
  useEffect(()=>{if(r)setDrafts(old=>old[r.id]?old:{...old,[r.id]:initialDraft(r)})},[r?.id])
- useLayoutEffect(()=>{if(detail.current)detail.current.scrollTop=scrolls.current.get(key)??0},[key,tab])
- const changeTab=(next:Tab)=>{setTab(next);choose(rows(data,next,workspaceId)[0])}
- const advance=(updated:ReturnType<typeof snapshot>,completed:string)=>{skipped.current.add(completed);choose(rows(updated,'incoming',workspaceId).find(row=>!skipped.current.has(row.key)))}
+ useLayoutEffect(()=>{if(detail.current)detail.current.scrollTop=scrolls.current.get(tab+':'+key)??0},[key,tab])
+ const changeTab=(next:Tab)=>{
+  if(next===tab)return
+  setTab(next)
+  choose(rows(data,next,workspaceId).find(row=>next!=='incoming'||!paused(row,data.ws)&&!skipped.current.has(row.key)))
+ }
+ const advance=(updated:ReturnType<typeof snapshot>,completed:string)=>{skipped.current.add(completed);choose(rows(updated,'incoming',workspaceId).find(row=>!paused(row,updated.ws)&&!skipped.current.has(row.key)))}
  const name=(id:string)=>data.ws.find(w=>w.id===id)?.name??'Unavailable workspace'
  let currentView:WorkspaceView|null=null
  try{if(r?.workspaceId)currentView=api().execute({type:'read',id:r.workspaceId})}catch{}
@@ -85,9 +90,11 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
    if(!canResolve())throw new Error('Save or retry unsaved edits before resolving requests')
    const accept=mode==='apply'?selected:[],reject=mode==='reject-selected'?selected:pendingChanges(r).filter(c=>draft.decisions[c.id]==='reject').map(c=>c.id)
    const result=api().execute({type:'agentResolve',id:r.id,version:draft.version,accept,reject,feedback:'',create:draft.create,edits:Object.fromEntries(Object.entries(draft.edits).filter(([id])=>accept.includes(id)).map(([id,t])=>[id,textDocument(t)])),rebased:draft.rebased})
-   const ids=result.changes.filter(c=>accept.includes(c.id)&&c.status==='accepted'&&c.resultId).map(c=>c.resultId!)
+   const ids=result.changes.filter(c=>c.operation==='add'&&accept.includes(c.id)&&c.status==='accepted'&&c.resultId).map(c=>c.resultId!)
    if(result.workspaceId&&ids.length)setJump({workspaceId:result.workspaceId,ids})
-   setDrafts(old=>({...old,[r.id]:initialDraft(result)}))
+   const remaining=new Set(pendingChanges(result).map(c=>c.id))
+   const keep=<T,>(values:Record<string,T>)=>Object.fromEntries(Object.entries(values).filter(([id])=>remaining.has(id)))
+   setDrafts(old=>({...old,[r.id]:{...initialDraft(result),decisions:keep(draft.decisions),edits:keep(draft.edits),rebased:keep(draft.rebased)}}))
    const updated=snapshot();setData(updated);onResolved();advance(updated,'agent:'+r.id)
   }catch(e){setError(String(e))}
  }
@@ -95,17 +102,18 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
   <header className="modal-header"><strong>Requests</strong><Button variant="ghost" onClick={onClose}>Return to canvas</Button></header>
   <div className="reuse-body">
    <nav className="reuse-nav review-nav" aria-label="Request batches">
-    <div className="requests-tabs">{(['incoming','outgoing','history'] as const).map(t=><Button key={t} variant={tab===t?'secondary':'ghost'} size="sm" aria-pressed={tab===t} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}{t==='incoming'?' ('+rows(data,t,workspaceId).filter(row=>!row.proposal?.paused).length+')':''}</Button>)}</div>
-    {visible.map(row=>{const a=row.request,b=row.proposal,title=a?a.title:name(b!.fromWorkspaceId)+' → '+name(b!.toWorkspaceId),count=a?(a.status==='pending'?pendingChanges(a).length+' pending':a.changes.filter(c=>c.status==='accepted').length+' accepted · '+a.changes.filter(c=>c.status==='rejected').length+' rejected'):b!.changes.length+' changes · '+(b!.paused?'paused':b!.status);return <button key={row.key} className={'review-request'+(key===row.key?' active':'')} aria-pressed={key===row.key} onClick={()=>choose(row)}><span>{title}</span><small>{a?(a.workspaceId?name(a.workspaceId):a.newWorkspace?.name??'New workspace')+' · '+a.agentName:'Workspace Push'}</small><small>{count}</small><small>{new Date(row.time).toLocaleString()}</small>{a&&pendingChanges(a)[0]?.content&&<small className="truncate max-w-full">{documentText(pendingChanges(a)[0].content!).slice(0,80)}</small>}</button>})}
+    <div className="requests-tabs">{(['incoming','outgoing','history'] as const).map(t=><Button key={t} variant={tab===t?'secondary':'ghost'} size="sm" aria-pressed={tab===t} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}{t==='incoming'?' ('+rows(data,t,workspaceId).filter(row=>!paused(row,data.ws)).length+')':''}</Button>)}</div>
+    {visible.map(row=>{const a=row.request,b=row.proposal,title=a?a.title:name(b!.fromWorkspaceId)+' → '+name(b!.toWorkspaceId),count=a?(a.status==='pending'?pendingChanges(a).length+' pending':a.changes.filter(c=>c.status==='accepted').length+' accepted · '+a.changes.filter(c=>c.status==='rejected').length+' rejected'):(b!.rejectedCount??b!.changes.length)+' changes · '+(b!.paused?'paused':b!.status);return <button key={row.key} className={'review-request'+(key===row.key?' active':'')} aria-pressed={key===row.key} onClick={()=>choose(row)}><span>{title}</span><small>{a?(a.workspaceId?name(a.workspaceId):a.newWorkspace?.name??'New workspace')+' · '+a.agentName:'Workspace Push'}</small><small>{count}{a&&a.status==='pending'&&paused(row,data.ws)?' · paused':''}</small><small>{new Date(row.time).toLocaleString()}</small>{a&&pendingChanges(a)[0]?.content&&<small className="truncate max-w-full">{documentText(pendingChanges(a)[0].content!).slice(0,80)}</small>}</button>})}
     {!visible.length&&<p className="muted">No {tab} requests.</p>}
    </nav>
-   <div ref={detail} onScroll={e=>scrolls.current.set(key,e.currentTarget.scrollTop)} className="reuse-main review-main requests-detail">
-    {p?<ReviewDialog key={tab+':'+p.id} embedded canResolve={canResolve} initialDraft={pushDrafts.current.get(tab+':'+p.id)} onDraftChange={draft=>pushDrafts.current.set(tab+':'+p.id,draft)} initialDirection={tab==='outgoing'?'outgoing':'incoming'} workspaceId={tab==='outgoing'?p.fromWorkspaceId:p.toWorkspaceId} initialProposalId={p.id} workspaces={data.ws} onClose={onClose} onResolved={()=>{const updated=snapshot();setData(updated);onResolved();if(tab==='incoming'&&!updated.pushes.some(x=>x.id===p.id&&x.status==='pending'))advance(updated,'push:'+p.id)}} onError={setError}/>:r&&draft?<><div className="review-heading"><div><h2>{r.title}</h2><small>{r.workspaceId?name(r.workspaceId):r.newWorkspace?.name??'Unavailable destination'} · {r.agentName} · version {r.version}</small></div></div><p>{r.summary}</p>
+   <div ref={detail} onScroll={e=>scrolls.current.set(tab+':'+key,e.currentTarget.scrollTop)} className="reuse-main review-main requests-detail">
+    {p?<ReviewDialog key={tab+':'+p.id} embedded onAccepted={ids=>setJump({workspaceId:p.toWorkspaceId,ids})} canResolve={canResolve} initialDraft={pushDrafts.current.get(tab+':'+p.id)} onDraftChange={draft=>pushDrafts.current.set(tab+':'+p.id,draft)} initialDirection={tab==='outgoing'?'outgoing':'incoming'} workspaceId={tab==='outgoing'?p.fromWorkspaceId:p.toWorkspaceId} initialProposalId={p.id} workspaces={data.ws} onClose={onClose} onResolved={()=>{const updated=snapshot();setData(updated);onResolved();if(tab==='incoming'&&!updated.pushes.some(x=>x.id===p.id&&x.status==='pending'))advance(updated,'push:'+p.id)}} onError={setError}/>:r&&draft?<><div className="review-heading"><div><h2>{r.title}</h2><small>{r.workspaceId?name(r.workspaceId):r.newWorkspace?.name??'Unavailable destination'} · {r.agentName} · version {r.version}</small></div></div><p>{r.summary}</p>
+    {active&&paused(active,data.ws)&&<p role="alert">Review paused. Restore the destination to continue.</p>}
     {stale&&<div role="alert" className="warning">This batch changed. Review the new revision before accepting.<Button onClick={()=>setDrafts(old=>({...old,[r.id]:initialDraft(r)}))}>Review new revision</Button></div>}
     {r.workspaceId===null&&r.status==='pending'&&<label className="check-row"><input type="checkbox" checked={draft.create} onChange={e=>update({create:e.target.checked})}/>Approve proposed new workspace</label>}
     <RequestPreview request={r} view={currentView}/>
     {r.changes.some(c=>c.status==='rejected')&&<p className="muted">{r.changes.filter(c=>c.status==='rejected').length} rejected</p>}
-    {r.changes.filter(c=>!(c.status==='rejected'&&c.operation==='add')).map(c=>{const current=c.placementId?currentView?.placements.find(p=>p.id===c.placementId):undefined,changed=!!current&&c.baseRevisionId!==current.revisionId;return <article className="preview-card" key={c.id}>
+    {r.changes.filter(c=>c.status!=='rejected').map(c=>{const current=c.placementId?currentView?.placements.find(p=>p.id===c.placementId):undefined,changed=!!current&&c.baseRevisionId!==current.revisionId;return <article className="preview-card" key={c.id}>
       {ordinary(r)&&c.status==='pending'?<label className="check-row"><input type="checkbox" aria-label={'Select capture '+c.id} checked={draft.decisions[c.id]==='accept'} onChange={e=>update({decisions:{...draft.decisions,[c.id]:e.target.checked?'accept':'pending'}})}/><strong>Capture</strong></label>:<strong>{c.command?.type??c.operation} · {c.status}</strong>}
       {c.dependencies.length>0&&<p>Requires {c.dependencies.join(', ')}</p>}
       {c.command&&<details><summary>Proposed material operation</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{materialSummary(c.command)}</pre></details>}
@@ -115,10 +123,10 @@ export function AgentRequests({onClose,onResolved,canResolve,onJump,workspaceId,
       {!ordinary(r)&&<label>Decision<select value={draft.decisions[c.id]??'pending'} onChange={e=>update({decisions:{...draft.decisions,[c.id]:e.target.value as Decision}})}><option value="pending">Leave pending</option><option value="accept" disabled={changed&&(c.operation!=='edit'||draft.rebased[c.id]!==current?.revisionId)}>Accept</option><option value="reject">Reject / keep current</option></select></label>}
       {c.content&&<label>Optional owner wording<textarea value={draft.edits[c.id]??documentText(c.content)} onChange={e=>update({edits:{...draft.edits,[c.id]:e.target.value}})}/></label>}</>}
      </article>})}
-    </>:<div className="review-empty"><Icon name="inbox" size={30}/><span>{tab==='incoming'?'No further batches to review.':'Select a request to review.'}</span>{jump&&onJump&&<Button onClick={()=>onJump(jump.workspaceId,jump.ids)}>Jump to accepted material</Button>}</div>}
+    </>:<div className="review-empty"><Icon name="inbox" size={30}/><span>{tab==='incoming'?'No further batches to review.':'Select a request to review.'}</span>{jump&&onJump&&<Button disabled={!data.ws.some(w=>w.id===jump.workspaceId)} onClick={()=>onJump(jump.workspaceId,jump.ids)}>Jump to accepted material</Button>}</div>}
     {error&&<p role="alert" className="warning">{error}</p>}
    </div>
   </div>
-  {r&&draft&&r.status==='pending'&&<footer className="dialog-footer">{ordinary(r)?<><Button variant="outline" disabled={stale||!selected.length} onClick={()=>submit('reject-selected')}>Reject selected ({selected.length})</Button><Button disabled={stale||!selected.length} onClick={()=>submit('apply')}>Accept selected ({selected.length})</Button></>:<Button disabled={stale||!selected.length&&!pendingChanges(r).some(c=>draft.decisions[c.id]==='reject')&&!draft.create} onClick={()=>submit('apply')}>Apply decisions</Button>}</footer>}
+  {r&&draft&&r.status==='pending'&&active&&!paused(active,data.ws)&&<footer className="dialog-footer">{ordinary(r)?<><Button variant="outline" disabled={stale||!selected.length} onClick={()=>submit('reject-selected')}>Reject selected ({selected.length})</Button><Button disabled={stale||!selected.length} onClick={()=>submit('apply')}>Accept selected ({selected.length})</Button></>:<Button disabled={stale||!selected.length&&!pendingChanges(r).some(c=>draft.decisions[c.id]==='reject')&&!draft.create} onClick={()=>submit('apply')}>Apply decisions</Button>}</footer>}
  </section>
 }

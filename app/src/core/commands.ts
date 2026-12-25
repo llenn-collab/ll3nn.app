@@ -74,8 +74,8 @@ export type Command =
   | {type:'readCommit';id:string}
   | {type:'pullFromCommit';commitId:string;placementId:string;destination:string;geometry:Geometry}
   | {type:'fork';id:string;name:string;commitId?:string}
-  | {type:'updatePush';ids:string[]}
-  | {type:'withdraw';id:string}
+  | {type:'updatePush';ids:string[];versions:Record<string,number>}
+  | {type:'withdraw';id:string;version:number}
   | {type:'addReference';workspaceId:string;geometry:Geometry;url:string;kind:'image'|'link'}
   | {type:'importImage';workspaceId:string;geometry:Geometry;bytes:Uint8Array;mime:string}
   | {type:'repairOriginal';id:string;bytes:Uint8Array;mime:string;session:string}
@@ -223,8 +223,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'readCommit': value=l.readCommit(command.id);break
     case 'pullFromCommit': value=l.pullFromCommit(command.commitId,command.placementId,command.destination,command.geometry);break
     case 'fork': value=l.forkWorkspace(command.id,command.name,command.commitId);break
-    case 'updatePush': value=l.updatePush(command.ids);break
-    case 'withdraw': value=l.withdraw(command.id);break
+    case 'updatePush': value=l.updatePush(command.ids,command.versions);break
+    case 'withdraw': value=l.withdraw(command.id,command.version);break
     case 'addReference': value=l.addReference(command.workspaceId,command.geometry,command.url,command.kind);break
     case 'importImage': value=l.importImage(command.workspaceId,command.geometry,Buffer.from(command.bytes),command.mime);break
     case 'repairOriginal':value=l.repairOriginal(command.id,Buffer.from(command.bytes),command.mime,command.session);break

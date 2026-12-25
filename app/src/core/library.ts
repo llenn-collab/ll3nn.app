@@ -1,4 +1,5 @@
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
+import {requestLanding} from './requestLanding'
 import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
@@ -874,7 +875,7 @@ export class Library {
     return p
   }
   private unpackProposal(row:Omit<Proposal,'changes'|'dependencies'>&{changes:string;dependencies:string}):Proposal{
-    const p={...row,changes:JSON.parse(row.changes),dependencies:JSON.parse(row.dependencies)} as Proposal;return {...p,paused:this.paused(p)}
+    const p={...row,changes:JSON.parse(row.changes),dependencies:JSON.parse(row.dependencies)} as Proposal;return {...p,paused:this.paused(p),...(p.status==='rejected'?{rejectedCount:this.getSetting('rejectedPush:'+p.id,0)}:{})}
   }
   proposal(id:string):Proposal{
     const row=this.db.prepare('SELECT * FROM proposals WHERE id=?').get(id) as Parameters<Library['unpackProposal']>[0]|undefined
@@ -935,9 +936,11 @@ export class Library {
       return this.createProposal(from,to,changes,dependencies)
     }))()
   }
-  updatePush(ids:string[]):Proposal[]{
+  updatePush(ids:string[],versions?:Record<string,number>):Proposal[]{
     return this.db.transaction(()=>[...new Set(ids)].flatMap(id=>{
-      const p=this.proposal(id);if(p.status!=='pending')return [];this.assertProposalActive(p)
+      const p=this.proposal(id)
+      if(versions&&(versions[id]!==p.version||p.status!=='pending'))throw new Error('Request changed; review again')
+      if(p.status!=='pending')return [];this.assertProposalActive(p)
       const changes=p.changes.map(c=>{
         if(isPlacementChange(c)){
           const current=this.placement(c.source.id,c.operation==='remove')
@@ -951,7 +954,7 @@ export class Library {
       return [this.proposal(id)]
     }))()
   }
-  withdraw(id:string){const p=this.proposal(id);this.assertProposalActive(p);if(p.status!=='pending')throw new Error('Only pending requests may be withdrawn');this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE id=?").run(Date.now(),id);return this.proposal(id)}
+  withdraw(id:string,version?:number){const p=this.proposal(id);if(version!==undefined&&version!==p.version)throw new Error("Request changed; review again");this.assertProposalActive(p);if(p.status!=='pending')throw new Error('Only pending requests may be withdrawn');this.db.prepare("UPDATE proposals SET status='withdrawn',resolvedAt=? WHERE id=?").run(Date.now(),id);return this.proposal(id)}
   breakSharing(ids:string[]){const rows=this.selection(ids);this.assertWritable(rows);return this.mutate(rows[0].workspaceId,()=>rows.map(r=>this.detach(r)))}
   review(id:string):ProposalReview{
     const p=this.proposal(id)
@@ -995,6 +998,10 @@ export class Library {
       if(r.token!==token)throw new Error('Review changed; compare again')
       if(r.blocked.length)throw new Error(r.blocked.join('; '))
       if(r.dependencyChanged&&!acknowledgeDependencies)throw new Error('Review revised prerequisites before accepting')
+      const additions=p.changes.filter(isPlacementChange).filter(c=>!c.targetId&&c.operation==='upsert'&&choices[c.id]?.mode!=='current')
+      const positions=requestLanding(this,p.toWorkspaceId,additions.map(c=>c.source))
+      const landing=new Map(additions.map((c,i)=>[c.id,positions[i]]))
+      const acceptedIds:string[]=[]
       for(const c of p.changes){
         if(!isPlacementChange(c))continue
         const comparison=r.changes.find(x=>x.id===c.id)!
@@ -1022,7 +1029,8 @@ export class Library {
         }else{
           if(c.targetId)throw new Error('Destination placement was removed; choose current or submit a new addition')
           if(this.targetFor(c.source,p.toWorkspaceId))throw new Error('A matching placement now exists; submit a new review')
-          placed=this.placeSnapshot({...c.source,revisionId,content:this.revisionContent(revisionId)},p.toWorkspaceId,{x:c.source.x+32,y:c.source.y+32,width:c.source.width},groups)
+          placed=this.placeSnapshot({...c.source,revisionId,content:this.revisionContent(revisionId)},p.toWorkspaceId,landing.get(c.id)!,groups)
+          acceptedIds.push(placed.id)
         }
         const sender=this.maybeRow(c.source.id)
         if(choice?.mode==='combined'){
@@ -1050,7 +1058,7 @@ export class Library {
         }else this.insertConnection({...defaultConnectionStyle,...c.source,id:randomUUID(),workspaceId:p.toWorkspaceId,fromId:endpoints[0],toId:endpoints[1],explanation:c.source.explanation,originId:c.source.id})
       }
       this.db.prepare("UPDATE proposals SET status='accepted',resolvedAt=? WHERE id=?").run(Date.now(),id)
-      return this.proposal(id)
+      return {...this.proposal(id),acceptedIds}
     },undefined,s=>({...s,placements:s.placements.map(row=>{
       const state=adopted.get(row.id);if(!state)return row
       const revisionId=row.itemId===state.itemId?row.revisionId:this.revision(state.itemId,this.revisionContent(row.revisionId))
@@ -1069,7 +1077,8 @@ export class Library {
         const row=this.maybeRow(c.targetId)
         if(row&&row.itemId===c.source.itemId)this.detach(row)
       }
-      this.db.prepare("UPDATE proposals SET status='rejected',resolvedAt=? WHERE id=?").run(Date.now(),id)
+      this.setSetting("rejectedPush:"+id,p.changes.length)
+      this.db.prepare("UPDATE proposals SET status='rejected',changes='[]',resolvedAt=? WHERE id=?").run(Date.now(),id)
       return this.proposal(id)
     })()
   }

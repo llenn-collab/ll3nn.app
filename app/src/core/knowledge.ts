@@ -1,3 +1,4 @@
+import {sanitizeRequests} from './requestRetention'
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes,randomUUID} from 'node:crypto'
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync,linkSync,openSync,closeSync,fsyncSync} from 'node:fs'
 import {join,dirname,isAbsolute} from 'node:path'
@@ -18,7 +19,7 @@ type Manifest={format:'ll3nn-knowledge';version:1;schema:number;createdAt:number
 export type KnowledgeBundle={schema:number;serial:number;createdAt:number;counts:Record<string,number>;files:Map<string,Buffer>}
 const hash=(b:Buffer|string)=>createHash('sha256').update(b).digest('hex')
 const safePath=(p:string)=>typeof p==='string'&&p.length<=240&&/^[A-Za-z0-9_.\/-]+$/.test(p)&&!p.startsWith('/')&&!p.split('/').some(s=>!s||s==='.'||s==='..')
-export const portableMeta=(key:string)=>['uiSettings','theme','trashRetention','initialized','activeWorkspace','navigation','cameras','portableExtensions'].includes(key)||key.startsWith('portableOutsideRefs:')||key.startsWith('portableExtensions:')
+export const portableMeta=(key:string)=>['uiSettings','theme','trashRetention','initialized','activeWorkspace','navigation','cameras','portableExtensions'].includes(key)||key.startsWith('rejectedPush:')||key.startsWith('portableOutsideRefs:')||key.startsWith('portableExtensions:')
 export const preferenceSignature=(l:Library)=>hash(asJSON((l.db.prepare('SELECT * FROM metadata ORDER BY key').all() as Row[]).filter(r=>portableMeta(String(r.key))).map(canonical)))
 const asJSON=(v:unknown)=>Buffer.from(JSON.stringify(v,null,2)+'\n')
 const canonical=(r:Row)=>Object.fromEntries(Object.keys(r).sort().map(k=>[k,r[k]]))
@@ -116,6 +117,7 @@ export function restoreKnowledge(bundle:KnowledgeBundle,destination:string){
    }
    const assets=JSON.parse(bundle.files.get('assets/index.json')?.toString()??'null');if(!Array.isArray(assets)||assets.length!==bundle.counts.originals)throw new Error('Original inventory mismatch')
    for(const a of assets){if(!/^[a-f0-9]{64}$/.test(a.hash)||a.path!=='assets/'+a.hash+'.bin'||typeof a.mime!=='string')throw new Error('Invalid original record');const b=bundle.files.get(a.path);if(!b||hash(b)!==a.hash)throw new Error('Original checksum mismatch');l.db.prepare('INSERT INTO originals VALUES(?,?,?)').run(a.hash,a.mime,b)}
+   sanitizeRequests(l.db)
    l.setSetting('changeSerial',bundle.serial)
   })()
   l.db.pragma('wal_checkpoint(TRUNCATE)')

@@ -6,7 +6,7 @@ import {DocumentView} from './DocumentView'
 import {Icon} from './Icon'
 import {WordDiff} from './WordDiff'
 export type PushReviewDraft={review:ProposalReview|null;choices:Resolutions;ack:boolean;message:string}
-export function ReviewDialog({workspaceId,initialProposalId,workspaces,onClose,onResolved,onError,embedded=false,initialDirection='incoming',canResolve=()=>true,initialDraft,onDraftChange}:{workspaceId:string;initialProposalId?:string;workspaces:Workspace[];onClose:()=>void;onResolved:()=>void;onError:(message:string)=>void;embedded?:boolean;initialDirection?:'incoming'|'outgoing';canResolve?:()=>boolean;initialDraft?:PushReviewDraft;onDraftChange?:(draft:PushReviewDraft)=>void}){
+export function ReviewDialog({workspaceId,initialProposalId,workspaces,onClose,onResolved,onError,embedded=false,initialDirection='incoming',canResolve=()=>true,onAccepted,initialDraft,onDraftChange}:{workspaceId:string;initialProposalId?:string;workspaces:Workspace[];onClose:()=>void;onResolved:()=>void;onError:(message:string)=>void;embedded?:boolean;initialDirection?:'incoming'|'outgoing';canResolve?:()=>boolean;onAccepted?:(ids:string[])=>void;initialDraft?:PushReviewDraft;onDraftChange?:(draft:PushReviewDraft)=>void}){
  const [direction,setDirection]=useState<'incoming'|'outgoing'>(initialDirection)
  const [proposals,setProposals]=useState(()=>window.ll3nn.execute({type:'proposals',workspaceId,direction:'all'}))
  const [review,setReview]=useState<ProposalReview|null>(()=>initialDraft?initialDraft.review:initialProposalId?window.ll3nn.execute({type:'review',id:initialProposalId}):null)
@@ -22,14 +22,30 @@ export function ReviewDialog({workspaceId,initialProposalId,workspaces,onClose,o
   try{
    if(!canResolve())throw new Error('Save or retry unsaved edits before resolving requests')
    const cmd=mode==='accept'?{type:'accept' as const,id:review.proposal.id,token:review.token,choices,acknowledgeDependencies:ack}:{type:'reject' as const,id:review.proposal.id,token:review.token}
-   window.ll3nn.execute(cmd);update();load(review.proposal.id)
+   const result=window.ll3nn.execute(cmd)
+   if(result.acceptedIds?.length)onAccepted?.(result.acceptedIds)
+   update();load(review.proposal.id)
   }catch(e){setMessage(e instanceof Error?e.message:String(e))}
  }
  const choose=(id:string,choice:Resolution)=>setChoices(old=>({...old,[id]:choice}))
  const preview=(label:string,doc:Document|null,variant='')=><div className={'review-card '+variant}><small>{label}</small>{doc?<DocumentView content={doc} workspaces={workspaces} onPreview={()=>{}}/>:<p className="muted">No placement</p>}</div>
- const actionable=review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='incoming'
- const outgoing=review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='outgoing'
- const outgoingAction=(all:boolean,withdraw=false)=>{if(!review)return;try{if(!canResolve())throw new Error('Save or retry unsaved edits before resolving requests');const p=review.proposal;if(withdraw)window.ll3nn.execute({type:'withdraw',id:p.id});else window.ll3nn.execute({type:'updatePush',ids:all?proposals.filter(x=>x.fromWorkspaceId===workspaceId&&x.status==='pending'&&!x.paused&&JSON.stringify(x.changes.map(c=>[c.operation,c.source.id]).sort())===JSON.stringify(p.changes.map(c=>[c.operation,c.source.id]).sort())).map(x=>x.id):[p.id]});update();load(p.id)}catch(e){setMessage(String(e))}}
+ const stale=review?.proposal.status==='pending'&&window.ll3nn.execute({type:'review',id:review.proposal.id}).token!==review.token
+ const actionable=!stale&&review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='incoming'
+ const outgoing=!stale&&review?.proposal.status==='pending'&&!review.proposal.paused&&direction==='outgoing'
+ const outgoingAction=(all:boolean,withdraw=false)=>{
+  if(!review)return
+  try{
+   if(!canResolve())throw new Error('Save or retry unsaved edits before resolving requests')
+   const p=review.proposal
+   if(withdraw)window.ll3nn.execute({type:'withdraw',id:p.id,version:p.version})
+   else{
+    const signature=(x:Proposal)=>JSON.stringify(x.changes.map(c=>[c.operation,c.source.id]).sort())
+    const batches=all?proposals.filter(x=>x.fromWorkspaceId===workspaceId&&x.status==='pending'&&!x.paused&&signature(x)===signature(p)):[p]
+    window.ll3nn.execute({type:'updatePush',ids:batches.map(x=>x.id),versions:Object.fromEntries(batches.map(x=>[x.id,x.version]))})
+   }
+   update();load(p.id)
+  }catch(e){setMessage(String(e))}
+ }
  return <div className={embedded?"embedded-review":"overlay"} onMouseDown={e=>{if(!embedded&&e.target===e.currentTarget)onClose()}}><section className={embedded?"embedded-review-inner":"review-dialog"} role={embedded?"region":"dialog"} aria-modal={embedded?undefined:true} aria-label="Workspace Push review">
   {!embedded&&<header className="modal-header"><strong>Reviews</strong><button className="icon-button" aria-label="Close reviews" onClick={onClose}><Icon name="x"/></button></header>}
   <div className="reuse-body">
@@ -38,7 +54,7 @@ export function ReviewDialog({workspaceId,initialProposalId,workspaces,onClose,o
     {!shown.length&&<p className="muted">No {direction} requests.</p>}
    </nav>}
    <main className="reuse-main review-main">
-    {review?<><div className="review-heading"><div><h2>{name(review.proposal.fromWorkspaceId)} → {name(review.proposal.toWorkspaceId)}</h2><small>Revision {review.proposal.version} · {review.proposal.status}</small></div><button className="secondary-button" onClick={()=>load(review.proposal.id)}>Refresh review</button></div>
+    {review?<><div className="review-heading"><div><h2>{name(review.proposal.fromWorkspaceId)} → {name(review.proposal.toWorkspaceId)}</h2><small>Revision {review.proposal.version} · {review.proposal.status}</small></div>{stale&&<button className="secondary-button" onClick={()=>load(review.proposal.id)}>Review changed batch</button>}</div>
     {review.blocked.length>0&&<div role="alert" className="warning">{review.blocked.join(' · ')}</div>}
     {review.dependencyChanged&&<div className="warning">A prerequisite changed. Compare this request against the revised prerequisite. {actionable&&<label className="check-row"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/> I have reviewed the revised prerequisite</label>}</div>}
     {review.changes.map(c=><section className="review-change" key={c.id}><h3>{c.label}</h3>

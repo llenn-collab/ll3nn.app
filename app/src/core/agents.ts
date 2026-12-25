@@ -1,3 +1,5 @@
+import {redactRequest} from './requestRetention'
+import {requestLanding} from './requestLanding'
 import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import type {Library} from './library'
 import type {Document,Geometry,WorkspaceKind} from './types'
@@ -15,12 +17,7 @@ type Staged=AgentChange&{status:Status;materialBase?:string;resultId?:string;ori
 export type Submission={type:'submit'|'validate';requestId:string;title:string;summary?:string;workspaceId:string|null;newWorkspace?:{kind:WorkspaceKind;name:string};changes:AgentChange[]}
 export type AgentRequest={id:string;agentId:string;agentName:string;requestId:string;version:number;title:string;summary:string;workspaceId:string|null;newWorkspace?:{kind:WorkspaceKind;name:string};changes:Staged[];feedback:string;status:'pending'|'resolved';createdAt:number;updatedAt:number}
 export type AgentCommand={type:'list'|'capabilities'|'schema'}|{type:'element'|'neighbors';id:string}|{type:'media';hash:string}|{type:'export';workspaceIds:string[];placementIds?:string[]}|{type:'layout';workspaceId:string;source:string;offset:{x:number;y:number};layout?:LayoutMode}|{type:'read';workspaceId:string}|{type:'search';query:string}|{type:'status';id:string}|{type:'requests'}|Submission|{type:'revise';id:string;version:number;changes:AgentChange[]}
-// Keep only the decision identity needed for dependency and idempotency checks.
-function withoutRejectedCapturePayload(r:AgentRequest):AgentRequest{
- return {...r,changes:r.changes.map(c=>c.status==='rejected'&&c.operation==='add'
-  ?{id:c.id,operation:c.operation,dependencies:c.dependencies,status:c.status}:c)}
-}
-const readRequest=(body:string)=>withoutRejectedCapturePayload(JSON.parse(body) as AgentRequest)
+const readRequest=(body:string)=>redactRequest(JSON.parse(body) as AgentRequest)
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const validId=(v:unknown):v is string=>typeof v==='string'&&/^[\w.:-]{1,200}$/.test(v)
 const validString=(v:unknown,max=300):v is string=>typeof v==='string'&&v.length<=max
@@ -41,7 +38,7 @@ export class AgentService{
  private grantById(id:string){const g=this.l.db.prepare('SELECT * FROM agent_grants WHERE id=?').get(id) as GrantRow|undefined;if(!g||g.revoked)throw new Error('Agent permission revoked or unavailable');return grantView(g)}
  private auth(token:string){if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw new Error('Invalid capability');const g=this.l.db.prepare('SELECT * FROM agent_grants WHERE tokenHash=?').get(digest(token)) as GrantRow|undefined;if(!g||g.revoked)throw new Error('Permission denied');return grantView(g)}
  private scope(g:Grant,id:string){if(!g.workspaceIds.includes(id))throw new Error('Workspace outside permission scope');return this.l.workspace(id)}
- pendingCount(){return (this.l.db.prepare("SELECT count(*) n FROM agent_requests WHERE json_extract(body,'$.status')='pending'").get() as {n:number}).n}
+ pendingCount(){return (this.l.db.prepare("SELECT count(*) n FROM agent_requests WHERE json_extract(body,'$.status')='pending' AND (json_extract(body,'$.workspaceId') IS NULL OR json_extract(body,'$.workspaceId') IN (SELECT id FROM workspaces WHERE trashedAt IS NULL AND purgedAt IS NULL))").get() as {n:number}).n}
  requests(){return (this.l.db.prepare('SELECT body FROM agent_requests ORDER BY updatedAt DESC,id').all() as {body:string}[]).map(r=>readRequest(r.body))}
  request(id:string){const row=this.l.db.prepare('SELECT body FROM agent_requests WHERE id=?').get(id) as {body:string}|undefined;if(!row)throw new Error('Request not found');return readRequest(row.body)}
  private own(g:Grant,id:string){const r=this.request(id);if(r.agentId!==g.id)throw new Error('Request outside permission scope');return r}
@@ -75,7 +72,7 @@ export class AgentService{
   const visit=(id:string)=>{if(visiting.has(id))throw new Error('Dependency cycle');if(visited.has(id))return;visiting.add(id);for(const d of graph.get(id)??[])visit(d);visiting.delete(id);visited.add(id)};for(const id of ids)visit(id)
   return changes
  }
- private save(r:AgentRequest){r=withoutRejectedCapturePayload(r);this.l.db.prepare('UPDATE agent_requests SET version=?,body=?,updatedAt=? WHERE id=?').run(r.version,JSON.stringify(r),r.updatedAt,r.id);return r}
+ private save(r:AgentRequest){r=redactRequest(r);this.l.db.prepare('UPDATE agent_requests SET version=?,body=?,updatedAt=? WHERE id=?').run(r.version,JSON.stringify(r),r.updatedAt,r.id);return r}
  dispatch(token:string,c:AgentCommand):unknown{
   const g=this.auth(token);if(!c||typeof c.type!=='string')throw new Error('Invalid agent command')
   switch(c.type){
@@ -133,6 +130,7 @@ export class AgentService{
   const original=this.request(id)
   return this.l.atomicApproved(original.workspaceId,()=>{
     const r=this.request(id);if(r.version!==version||r.status!=='pending')throw new Error('Request changed; review again')
+    if(r.workspaceId)this.l.workspace(r.workspaceId)
     const g=accept.length||create?this.grantById(r.agentId):null;if(!validString(feedback,10000)||!Array.isArray(accept)||!Array.isArray(reject))throw new Error('Invalid decision')
     const chosen=new Set([...accept,...reject]);if(chosen.size!==accept.length+reject.length||[...chosen].some(id=>!r.changes.some(c=>c.id===id&&c.status==='pending')))throw new Error('Invalid decision scope')
     if(r.workspaceId===null){if(!create){if(accept.length)throw new Error('Approve workspace creation first');if(!r.changes.length&&reject.length===0&&feedback){r.feedback=feedback;r.version++;r.updatedAt=Date.now();return this.save(r)}}else{requireLevel(g!,4);const w=this.l.createWorkspace(r.newWorkspace!.kind,r.newWorkspace!.name);r.workspaceId=w.id;g!.workspaceIds.push(w.id);this.l.db.prepare('UPDATE agent_grants SET workspaceIds=? WHERE id=?').run(JSON.stringify(g!.workspaceIds),g!.id)}}
@@ -147,6 +145,9 @@ export class AgentService{
      requireLevel(g!,materialLevels[scoped.command.type])
      if(scoped.base!==c.materialBase)throw new Error('Stale material base; revise request')
     }}
+    const additions=r.changes.filter(c=>accepted.has(c.id)&&c.operation==='add')
+    const positions=requestLanding(this.l,r.workspaceId!,additions.map(c=>({width:c.geometry!.width,kind:'text',content:edits[c.id]??c.content!})))
+    const landing=new Map(additions.map((c,i)=>[c.id,positions[i]]))
     const apply=(cid:string)=>{
       if(done.has(cid))return;const c=byId.get(cid)!;if(!c||c.status!=='pending'||!accepted.has(cid))throw new Error('Dependency must be accepted first')
       for(const d of c.dependencies)apply(d)
@@ -159,7 +160,7 @@ export class AgentService{
       requireLevel(g!,c.operation==='trash'?3:c.operation==='edit'||c.operation==='arrange'?2:1)
       const doc=edits[cid]??c.content;if(doc)validatePortableContent(doc)
       if(c.operation==='material')c.resultId=applyMaterial(this.l,c.command!)
-      else if(c.operation==='add')c.resultId=this.l.add(ws,c.geometry!,doc!).id
+      else if(c.operation==='add')c.resultId=this.l.add(ws,landing.get(cid)!,doc!).id
       else if(c.operation==='edit')c.resultId=this.l.edit(c.placementId!,doc!,false,rebased[cid]??c.baseRevisionId).id
       else if(c.operation==='arrange')c.resultId=this.l.arrange(c.placementId!,c.geometry!).id
       else if(c.operation==='trash')this.l.trash([c.placementId!])

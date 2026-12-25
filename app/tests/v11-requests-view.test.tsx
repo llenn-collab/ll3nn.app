@@ -118,3 +118,61 @@ test('switching Push batches retains unsubmitted conflict choices and wording',(
   expect(l.proposal(pr.id).status).toBe('pending')
  }finally{l.close()}
 })
+
+test('trashed targets pause both kinds, exclude the badge and resume after restore',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const a=l.createWorkspace('Canvas','Source'),b=l.createWorkspace('Canvas','Target')
+  const svc=new AgentService(l),g=svc.grant('Writer',[b.id],'Create')
+  const r=svc.dispatch(g.token,{type:'submit',requestId:'paused',title:'Paused batch',workspaceId:b.id,changes:[{id:'x',operation:'add',geometry:{x:0,y:0,width:200},content:textDocument('capture'),dependencies:[]}]}) as AgentRequest
+  const [p]=l.push([l.add(a.id,{x:0,y:0,width:120},textDocument('push')).id],[b.id])
+  l.trashWorkspace(b.id,l.workspaceTrashImpact(b.id).token)
+  expect(svc.pendingCount()).toBe(0)
+  expect(()=>svc.resolve(r.id,1,[],['x'],'')).toThrow(/Trash/)
+  expect(()=>l.reject(p.id,l.review(p.id).token)).toThrow(/Trash/)
+  vi.stubGlobal('ll3nn',{execute:(c:Command)=>execute(l,c)})
+  const ui=render(<AgentRequests canResolve={()=>true} onClose={()=>{}} onResolved={()=>{}}/>)
+  expect(ui.getByRole('button',{name:'Incoming (0)'})).toBeTruthy()
+  fireEvent.click(ui.getByRole('button',{name:/Paused batch/}))
+  expect(ui.queryByRole('button',{name:/Accept selected/})).toBeNull()
+  l.restoreWorkspace(b.id)
+  expect(svc.pendingCount()).toBe(1)
+  expect(l.proposal(p.id).paused).toBe(false)
+ }finally{l.close()}
+})
+
+test('Push jump selects only new independent placements, no manual refresh',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const a=l.createWorkspace('Canvas','Source'),b=l.createWorkspace('Canvas','Destination')
+  const ids=[0,1].map(i=>l.add(a.id,{x:i*200,y:0,width:120},textDocument(String(i))).id)
+  l.push(ids,[b.id])
+  vi.stubGlobal('ll3nn',{execute:(c:Command)=>execute(l,c)})
+  const jump=vi.fn(),ui=render(<AgentRequests canResolve={()=>true} onClose={()=>{}} onResolved={()=>{}} onJump={jump}/>)
+  expect(ui.queryByRole('button',{name:/Refresh/})).toBeNull()
+  fireEvent.click(ui.getByRole('button',{name:'Accept reviewed revision'}))
+  fireEvent.click(ui.getByRole('button',{name:'Jump to accepted material'}))
+  const ps=l.readWorkspace(b.id).placements
+  expect(jump).toHaveBeenCalledWith(b.id,ps.map(p=>p.id))
+  expect(ps.every(p=>!p.groupId&&!p.sectionId)).toBe(true)
+ }finally{l.close()}
+})
+
+test('manually skipped batches stay pending and partial decisions keep unsubmitted wording',()=>{
+ const l=openLibrary(':memory:')
+ try{
+  const w=l.createWorkspace('Canvas','Destination'),svc=new AgentService(l),g=svc.grant('Writer',[w.id],'Create')
+  for(const title of ['First','Second'])svc.dispatch(g.token,{type:'submit',requestId:title,title,workspaceId:w.id,changes:['left','right'].map(id=>({id,operation:'add' as const,geometry:{x:0,y:0,width:200},content:textDocument(id),dependencies:[]}))})
+  vi.stubGlobal('ll3nn',{execute:(c:Command)=>execute(l,c)})
+  const ui=render(<AgentRequests canResolve={()=>true} onClose={()=>{}} onResolved={()=>{}}/>)
+  const next=ui.queryByRole('heading',{name:'First',hidden:true})?.textContent==='First'?'Second':'First'
+  fireEvent.click(ui.getByRole('button',{name:new RegExp(next+'.*2 pending')}))
+  fireEvent.change(ui.getAllByRole('textbox')[1],{target:{value:'keep my wording'}})
+  fireEvent.click(ui.getByRole('checkbox',{name:'Select capture right'}))
+  fireEvent.click(ui.getByRole('button',{name:'Accept selected (1)'}))
+  expect(ui.getByText('No further batches to review.')).toBeTruthy()
+  fireEvent.click(ui.getByRole('button',{name:/1 pending/}))
+  expect(ui.getByDisplayValue('keep my wording')).toBeTruthy()
+  expect((ui.getByRole('checkbox',{name:'Select capture right'}) as HTMLInputElement).checked).toBe(false)
+ }finally{l.close()}
+})

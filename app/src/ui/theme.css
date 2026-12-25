@@ -298,9 +298,9 @@ html[data-reduced-motion=true] *,html[data-reduced-motion=true] *::before,html[d
 .overlay{top:calc(52px * var(--app-zoom,1))}
 .canvas-section{position:absolute;pointer-events:none!important;border:1px solid var(--stroke);border-radius:10px;background:color-mix(in srgb,var(--panel) 25%,transparent);box-sizing:border-box}
 .canvas-section-header{height:32px;display:flex;align-items:center;gap:6px;padding:0 7px;pointer-events:auto;font-size:13px;color:var(--muted-ink)}
-.canvas-section .section-connect,.canvas-section .section-settings{position:static;opacity:1;padding:2px;height:20px;min-height:0;border:0;background:transparent;color:inherit;cursor:pointer}
+.canvas-section .section-connect{position:static;opacity:1;padding:2px;height:20px;min-height:0;border:0;background:transparent;color:inherit;cursor:pointer}
 .canvas-section .section-connect{margin-left:auto;cursor:crosshair}
-.canvas-section .section-settings:hover,.canvas-section .section-connect:hover{background:color-mix(in srgb,var(--foreground) 8%,transparent);border-radius:4px}
+.canvas-section .section-connect:hover{background:color-mix(in srgb,var(--foreground) 8%,transparent);border-radius:4px}
 .container-connect{position:absolute;right:6px;top:6px;opacity:1;z-index:4;pointer-events:auto!important}
 .canvas-section-header span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .canvas-section-header button{border:0;background:transparent;color:inherit;padding:4px 7px}

@@ -460,7 +460,7 @@ body{font-size:.875rem;line-height:1.25rem}
 }
 @container (max-width: 600px) {
   .titlebar-right {gap:0}
-  .titlebar-right [aria-label="Enter or exit fullscreen"],.breadcrumb svg {display:none}
+  .titlebar-right [aria-label="Enter or exit fullscreen"] {display:none}
 }
 @media (forced-colors:active) {
   .canvas-viewport:focus-visible {outline:2px solid Highlight;outline-offset:-2px}
@@ -568,3 +568,24 @@ body{font-size:.875rem;line-height:1.25rem}
 .filter-active-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--foreground)}
 .requests-view[data-list-only=true] .review-request{min-height:56px}
 .requests-header:has(strong){justify-content:space-between}
+
+
+/* Native titlebar, measured in the pinned T3 reference (not canvas zoom).
+   The inset is physical macOS points; the hit box and breadcrumb scale with the interface. */
+.titlebar{border-bottom:0;box-shadow:inset 0 -1px var(--stroke);gap:0;padding-right:13px}
+.ll3nn-sidebar-titlebar,.titlebar-right{--native-titlebar-control-size:1.75rem}
+.ll3nn-sidebar-titlebar[data-collapsed=true]{width:calc(var(--native-titlebar-inset,90px) + var(--native-titlebar-control-size));border-right:0;background:transparent}
+.titlebar .titlebar-sidebar-toggle,.titlebar-right .icon-button{width:var(--native-titlebar-control-size)!important;height:var(--native-titlebar-control-size)!important;flex:none}
+.titlebar .breadcrumb{margin-left:1.25rem;margin-right:.75rem;gap:.75rem}
+.ll3nn-sidebar-titlebar[data-collapsed=true]+.breadcrumb{margin-left:.75rem}
+.titlebar .breadcrumb-project,.titlebar .breadcrumb-workspace{font-size:.875rem;line-height:1.25rem}
+.titlebar .breadcrumb-project>[data-slot=project-monogram],.titlebar .breadcrumb-project>svg{width:.875rem;height:.875rem;flex:none}
+.titlebar .breadcrumb-project>span:last-child{text-box:trim-both cap alphabetic}
+.titlebar .breadcrumb-workspace,.titlebar .breadcrumb-separator{text-box:trim-both cap alphabetic;padding-block:.375rem}
+.titlebar .breadcrumb-separator{font-size:.875rem;line-height:1.25rem;flex:none;color:var(--muted-foreground)}
+.titlebar .titlebar-right{height:100%;-webkit-app-region:no-drag}
+.titlebar :is(button,a,input,select,[role=button]),.titlebar :is(button,a,input,select,[role=button]) *{-webkit-app-region:no-drag}
+@container (max-width:639px){
+ .ll3nn-sidebar-titlebar,.titlebar-right{--native-titlebar-control-size:2rem}
+ .titlebar .breadcrumb{margin-left:.75rem;margin-right:.5rem;gap:.5rem}
+}

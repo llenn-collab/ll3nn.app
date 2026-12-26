@@ -42,10 +42,10 @@
 **Files:** app/src/ui/SectionActions.tsx, app/src/ui/t3/SettingSelect.tsx only if swatch support required, app/src/ui/theme.css, app/src/ui/t3/upstream.css, app/src/core/titlebarGeometry.ts, app/src/main.ts if required, app/src/ui/Shell.tsx. Tests app/tests/v13-native-titlebar.test.ts, v13-native-header-evidence.test.ts, v13-contextual-controls-regression.test.tsx; create post-v13-chrome.test.tsx.
 **Interfaces:** retain SectionPatch API; SectionActionFields sends title,color,parentId only. nativeTitlebarTrafficLights(zoomPercent) uses 40 px height. ProjectIdentity existing component reused.
 
-- [ ] Test popover has Title, Color (swatch + text), Parent section, Save, Delete; no x/y/width/height/lock button; ancestor cycle excluded; locked Save/Delete unavailable; confirmation unwrap/delete contents retained. Assert nativeTitlebarTrafficLights(100)={x:16,y:13}, 125={x:16,y:18}; titlebar token resolves 40px and header monogram computed color equals sidebar in theme fixtures (scope override, not other icons).
-- [ ] npm test -- tests/post-v13-chrome.test.tsx tests/v13-native-titlebar.test.ts tests/v13-contextual-controls-regression.test.tsx; expect red.
-- [ ] Simplify fields and destructive tone; adjust native/titlebar shared token (including env override path), use project identity color without generic SVG override. Preserve native inset, drag and panel toggles.
-- [ ] Run same tests plus tests/v13-native-header-evidence.test.ts and tests/v13-panels-shell.test.tsx; typecheck. Capture real fixture Mac topbar at 75/100/125/150%, dark/light, collapsed/open, inspect native traffic light and hit targets before release. Commit "simplify section settings and compact native titlebar".
+- [x] Test popover has Title, Color (swatch + text), Parent section, Save, Delete; no x/y/width/height/lock button; ancestor cycle excluded; locked Save/Delete unavailable; confirmation unwrap/delete contents retained. Assert nativeTitlebarTrafficLights(100)={x:16,y:13}, 125={x:16,y:18}; titlebar token resolves 40px and header monogram computed color equals sidebar in theme fixtures (scope override, not other icons).
+- [x] npm test -- tests/post-v13-chrome.test.tsx tests/v13-native-titlebar.test.ts tests/v13-contextual-controls-regression.test.tsx; expect red.
+- [x] Simplify fields and destructive tone; adjust native/titlebar shared token (including env override path), use project identity color without generic SVG override. Preserve native inset, drag and panel toggles.
+- [x] Run same tests plus tests/v13-native-header-evidence.test.ts and tests/v13-panels-shell.test.tsx; typecheck. Capture real fixture Mac topbar at 75/100/125/150%, dark/light, collapsed/open, inspect native traffic light and hit targets before release. Commit "simplify section settings and compact native titlebar".
 
 ### Task 3: General defaults using existing routes
 

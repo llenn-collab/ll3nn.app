@@ -1,5 +1,7 @@
 # Working documentation change log
 
+Post-v1.3 Chrome Task 2 verified on isolated branch: Section Title/Color swatch/Parent/Save/Delete only; 40 CSS px header and exact project monogram color. RED 3, GREEN full 306/306 (81 suites), typecheck, signed package, 16/16 real native synthetic header cases. Existing navigation unchanged.
+
 Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut and setting removed; Option-only measurements with integer labels and release/blur cleanup. RED 2 intended failures; GREEN 6 targeted tests; TypeScript and full 302/302 (80 suites) passed. No production install or library access.
 
 - 2026-12-27 — Repository cleanup: removed 21 obsolete plans/checkpoints/rejected HTML specimens; consolidated current documentation, retired Fibonacci-only tests and preserved the ordinary movement/undo regression. Historical accepted release and owner records remain. Typecheck and 299/299 tests across 79 suites passed using the disposable fixture launcher; documentation links and diff whitespace checks passed. No production source or data changes.

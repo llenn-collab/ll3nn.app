@@ -84,7 +84,8 @@ test('group selection, member scope, resize handle and wrapping require an expli
  expect(wrap.disabled).toBe(true)
  const first=r.container.querySelector('[data-box-id="first"]')!
  first.setPointerCapture=vi.fn()
- fireEvent.pointerDown(first,{button:0,pointerId:1})
+ fireEvent.pointerDown(first,{button:0,pointerId:1,clientX:0,clientY:0})
+ fireEvent.pointerUp(first,{button:0,pointerId:1,clientX:0,clientY:0})
  expect(onSelect).toHaveBeenLastCalledWith(['first','second'])
  expect(wrap.disabled).toBe(false)
  expect(r.getByRole('button',{name:'Resize group'})).toBeTruthy()

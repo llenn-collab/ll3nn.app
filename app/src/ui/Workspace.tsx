@@ -26,8 +26,11 @@ type PreviewPlacement=Partial<Placement>&{visibleHeight?:number}
 type LayoutPointer=Pick<PointerEvent,'clientX'|'clientY'|'metaKey'|'ctrlKey'|'altKey'>
 type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
 export function Workspace(props:Props){
- const {view,workspaces,camera,onCamera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
+ const {view,workspaces,camera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
  const canvas=useRef<HTMLDivElement>(null),gesture=useRef<Gesture|null>(null)
+ const capture=useRef<{element:Element;id:number}|null>(null)
+ const capturePointer=(element:Element|null,id:number)=>{if(element){element.setPointerCapture(id);capture.current={element,id}}}
+ const releasePointer=()=>{const held=capture.current;capture.current=null;if(held?.element.hasPointerCapture?.(held.id))held.element.releasePointerCapture(held.id)}
  const heights=useRef(new Map<string,{width:number;height:number;key:string}>()),[boundsEpoch,setBoundsEpoch]=useState(0),[marquee,setMarquee]=useState<{x:number;y:number;width:number;height:number}|null>(null)
  const layoutKey=(p:Placement)=>JSON.stringify([p.revisionId,p.contentScale,p.textSize,p.crop,p.mediaHash,p.kind,props.ui.canvasFontSize,props.ui.codeFontSize,props.ui.justify])
  const measured=(p:Placement)=>{const m=heights.current.get(p.id);return m&&m.key===layoutKey(p)&&Math.abs(m.width-p.width)<.75?m:undefined}
@@ -36,13 +39,16 @@ export function Workspace(props:Props){
  const measureMounted=(scale:number)=>{for(const node of canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[])measureNode(node,scale)}
  const fitTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const cancelFit=()=>{if(fitTimer.current!==null){clearTimeout(fitTimer.current);fitTimer.current=null}}
+ // Manual camera commands always invalidate an outstanding delayed Fit correction.
+ const onCamera=(c:Camera)=>{cancelFit();props.onCamera(c)}
  useEffect(()=>cancelFit,[])
 
  const [active,setActive]=useState<string|null>(null),[preview,setPreview]=useState<Map<string,PreviewPlacement>|null>(null),[size,setSize]=useState({w:1200,h:800}),[editor,setEditor]=useState<Editor|null>(null)
  const [sectionSelection,setSectionSelection]=useState<string|null>(null)
  const [fitState,setFitState]=useState<{mode:FitMode;selection:string[]}|null>(null)
  const fitSelectionKey=JSON.stringify([view.id,sectionSelection,[...selected].sort()])
- useEffect(()=>{setFitState(null)},[fitSelectionKey])
+ const fitKeyRef=useRef(fitSelectionKey);fitKeyRef.current=fitSelectionKey
+ useEffect(()=>{cancelFit();setFitState(null)},[fitSelectionKey])
  useEffect(()=>{if(selected.length)setSectionSelection(null)},[selected.length])
  const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<ConnectEndpoint|null>(null),[textMode,setTextMode]=useState<false|'text'|'image'|'link'>(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
@@ -61,12 +67,12 @@ export function Workspace(props:Props){
  },[])
  useEffect(()=>{const id=props.editTarget;if(id&&view.placements.some(p=>p.id===id&&!protectedItem(p))){setActive(id);canvas.current?.focus({preventScroll:true})}},[props.editTarget])
  const cameraRef=useRef(camera);cameraRef.current=camera
- useEffect(()=>{const el=canvas.current!;let previous:{w:number;h:number}|null=null;const observer=new ResizeObserver(entries=>{const r=entries[0].contentRect,next={w:r.width,h:r.height};if(next.w<=0||next.h<=0)return;if(previous&&(previous.w!==next.w||previous.h!==next.h)){const c=recenterCamera(cameraRef.current,previous,next);cameraRef.current=c;latest.current.onCamera(c)}previous=next;setSize(next)});observer.observe(el);return ()=>observer.disconnect()},[])
+ useEffect(()=>{const el=canvas.current!;let previous:{w:number;h:number}|null=null;const observer=new ResizeObserver(entries=>{const r=entries[0].contentRect,next={w:r.width,h:r.height};if(next.w<=0||next.h<=0)return;if(previous&&(previous.w!==next.w||previous.h!==next.h)){cancelFit();const c=recenterCamera(cameraRef.current,previous,next);cameraRef.current=c;latest.current.onCamera(c)}previous=next;setSize(next)});observer.observe(el);return ()=>observer.disconnect()},[])
  useEffect(()=>{
    const el=canvas.current!
    const wheel=(e:WheelEvent)=>{
     if((e.target as HTMLElement).closest('.text-editor,.structured-element input,.structured-element textarea,.table-scroll,.code-frame pre')&&!e.metaKey&&!e.ctrlKey)return
-    e.preventDefault();const current=cameraRef.current
+    e.preventDefault();cancelFit();const current=cameraRef.current
     if(e.metaKey||e.ctrlKey){const b=el.getBoundingClientRect();latest.current.onCamera(zoomAt(current,{x:e.clientX-b.left,y:e.clientY-b.top},current.scale*Math.exp(-e.deltaY*.003)))}
     else latest.current.onCamera({...current,x:current.x-e.deltaX,y:current.y-e.deltaY})
    }
@@ -103,7 +109,7 @@ export function Workspace(props:Props){
       if(!r.height)return
       const right=Math.min(b.right,el.parentElement?.querySelector('[data-thread-details-card]')?.getBoundingClientRect().left??b.right)
       const margin=36,dx=r.right>right-margin?right-margin-r.right:r.left<b.left+margin?b.left+margin-r.left:0,dy=r.bottom>b.bottom-margin?b.bottom-margin-r.bottom:r.top<b.top+margin?b.top+margin-r.top:0
-      if(dx||dy){const c=cameraRef.current;latest.current.onCamera({...c,x:c.x+dx,y:c.y+dy})}
+      if(dx||dy){cancelFit();const c=cameraRef.current;latest.current.onCamera({...c,x:c.x+dx,y:c.y+dy})}
      })
    }
    document.addEventListener('selectionchange',keepCaret);document.addEventListener('input',keepCaret)
@@ -114,16 +120,16 @@ export function Workspace(props:Props){
  const [sectionPreview,setSectionPreview]=useState<Map<string,Partial<Section>>|null>(null)
  const startSection=(e:PointerEvent,s:Section,mode:'move'|'resize')=>{
   if(e.button!==0)return
-  e.stopPropagation();e.preventDefault();setSectionSelection(s.id);onSelect([]);setActive(null);canvas.current?.focus()
-  try{sectionDrag(view,s.id,{x:0,y:0},camera.scale,mode)}catch{props.onSection({type:'updateSection',id:s.id,patch:{x:s.x}});return}
+  setLayoutCue(null);e.stopPropagation();e.preventDefault();cancelFit();setSectionSelection(s.id);onSelect([]);setActive(null);canvas.current?.focus()
+  try{sectionDrag(view,s.id,{x:0,y:0},camera.scale,mode)}catch(error){setLayoutCue({text:String(error),blocked:true});return}
   setActive(null);onSelect([]);canvas.current?.focus({preventScroll:true})
   sectionGesture.current={id:s.id,start:{x:e.clientX,y:e.clientY},scale:camera.scale,mode,view,heights:spatialInput(view,measuredHeights()).heights}
-  canvas.current?.setPointerCapture(e.pointerId)
+  capturePointer(canvas.current,e.pointerId)
  }
  const moveSection=(e:PointerEvent,finish=false,cancel=false)=>{
   const g=sectionGesture.current;if(!g)return false
   const delta={x:e.clientX-g.start.x,y:e.clientY-g.start.y}
-  if(finish){sectionGesture.current=null;if(canvas.current?.hasPointerCapture(e.pointerId))canvas.current.releasePointerCapture(e.pointerId);setSectionPreview(null);setPreview(null)}
+  if(finish){sectionGesture.current=null;releasePointer();setSectionPreview(null);setPreview(null)}
   if(cancel){setLayoutCue(null);return true}
   try{
    const plan=sectionDrag(g.view,g.id,delta,g.scale,g.mode,spacingPolicy(props.ui),g.heights)
@@ -144,7 +150,7 @@ export function Workspace(props:Props){
  const measuredHeights=()=>Object.fromEntries(view.placements.flatMap(p=>measured(p)?[[p.id,measured(p)!.height]]:[]))
  const start=(e:PointerEvent,kind:Gesture['kind'],box?:Placement)=>{
    if(e.button!==0&&e.button!==1)return
-   e.preventDefault();setSectionSelection(null);cancelFit();measureMounted(camera.scale);canvas.current?.focus({preventScroll:true})
+   setLayoutCue(null);e.preventDefault();setSectionSelection(null);cancelFit();measureMounted(camera.scale);canvas.current?.focus({preventScroll:true})
    const direct=kind==='move'&&(e.metaKey||e.ctrlKey)
    if(box&&(direct||!pathOf(box).some(g=>g.id===inside)))setInside(direct?pathOf(box).at(-1)?.id??null:null)
    if(kind==='marquee')setInside(null)
@@ -152,11 +158,11 @@ export function Workspace(props:Props){
    const members=box&&(kind==='move'||kind==='resize')?view.placements.filter(p=>ids.includes(p.id)):undefined
    if(kind==='marquee'||kind==='pan')setActive(null)
    else if(box){setActive(null);onSelect(kind==='connect'?[box.id]:ids)}
-   if(members?.some(protectedItem)){onTransform(ids,{x:0,y:0},{x:0,y:0},1);return}
+   if(members?.some(protectedItem)){setLayoutCue({text:'Unlock protected material before arranging',blocked:true});return}
    const r=members?.length?bounds(members.map(rect)):undefined
    gesture.current={kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,heights:members?Object.fromEntries(view.placements.filter(p=>!hidden(p)).map(p=>[p.id,height(p)])):undefined,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
-   if(kind==='move'&&e.currentTarget.tagName==='ARTICLE')e.currentTarget.setPointerCapture(e.pointerId)
-   else canvas.current?.setPointerCapture(e.pointerId)
+   if(kind==='move'&&e.currentTarget.tagName==='ARTICLE')capturePointer(e.currentTarget,e.pointerId)
+   else capturePointer(canvas.current,e.pointerId)
  }
  const transform=(g:Gesture,e:LayoutPointer)=>{
    const raw={x:(e.clientX-g.start.x)/g.camera.scale,y:(e.clientY-g.start.y)/g.camera.scale},r=g.rect!
@@ -324,7 +330,7 @@ export function Workspace(props:Props){
  const end=(e:PointerEvent,cancel=false)=>{
    if(moveSection(e,true,cancel))return
    const g=gesture.current;if(!g)return;gesture.current=null
-   if(canvas.current?.hasPointerCapture(e.pointerId))canvas.current.releasePointerCapture(e.pointerId)
+   releasePointer()
    const moved=Math.hypot(e.clientX-g.start.x,e.clientY-g.start.y)>3
    if(!cancel&&g.kind==='marquee'){
     const b=canvas.current!.getBoundingClientRect(),a=toWorld(g.start,b,g.camera),z=toWorld({x:e.clientX,y:e.clientY},b,g.camera),left=Math.min(a.x,z.x),top=Math.min(a.y,z.y),right=Math.max(a.x,z.x),bottom=Math.max(a.y,z.y)
@@ -370,7 +376,11 @@ export function Workspace(props:Props){
  const keyDown=(e:KeyboardEvent<HTMLDivElement>)=>{
    if(e.nativeEvent.isComposing)return
    const editing=(e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')
-   if(e.key==='Escape'){if(sectionSelection){setSectionSelection(null);e.preventDefault();e.stopPropagation();return}if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active){
+   if(e.key==='Escape'){
+    if(gesture.current||sectionGesture.current){
+     gesture.current=null;sectionGesture.current=null;releasePointer();setMarquee(null);setSectionPreview(null);setPreview(null);setGuides([]);setWire(null);setMembership(null);setLayoutCue(null);e.preventDefault();e.stopPropagation();return
+    }
+    if(sectionSelection){setLayoutCue(null);setSectionSelection(null);e.preventDefault();e.stopPropagation();return}if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active){
      const p=view.placements.find(q=>selected.includes(q.id))
      if(inside&&p){
        const path=pathOf(p),parent=path[path.findIndex(g=>g.id===inside)-1]?.id??null
@@ -378,7 +388,7 @@ export function Workspace(props:Props){
      }else onSelect([])
    }canvas.current?.focus({preventScroll:true})}return}
    if(sectionSelection&&!editing&&['Delete','Backspace'].includes(e.key)){e.preventDefault();e.stopPropagation();const s=sections.find(s=>s.id===sectionSelection);if(s&&!sectionLocked(sections,s.id))props.onSectionActions(s.id,true);return}
-   if(editing||(e.target as HTMLElement).closest('button')||e.metaKey||e.ctrlKey)return
+   if(editing||(e.target as HTMLElement).closest('button')||e.metaKey||e.ctrlKey||document.querySelector('[role=dialog],dialog[open]'))return
    if(e.key===' '){e.preventDefault();setSpace(true);return}
    if(!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();fitSelection();return}
    if(!e.altKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')onCamera(zoomAt(camera,toolCenter(),1));else zoom(e.key==='-'?1/1.2:1.2);return}
@@ -448,6 +458,8 @@ export function Workspace(props:Props){
   cancelFit();measureMounted(camera.scale)
   const items=view.placements.filter(p=>selection?selected.includes(p.id):!hidden(p))
   const frames=selection?(selectedFrame?[{...selectedFrame,height:selectedFrame.collapsed?44:selectedFrame.height}]:[]):visibleSections.map(s=>({...s,height:s.collapsed?44:s.height}))
+  if(!items.length&&!frames.length)return false
+  const key=fitSelectionKey
   const calculate=()=>fitCamera([...items.map(projected),...frames],toolSize())
   const first=calculate(),needsMeasure=items.some(p=>!hidden(p)&&!measured(p))
   onCamera(first)
@@ -456,18 +468,19 @@ export function Workspace(props:Props){
   if(needsMeasure)fitTimer.current=setTimeout(()=>{
    fitTimer.current=null
    const current=cameraRef.current
-   if(latest.current.view!==view||Math.abs(current.x-first.x)>.01||Math.abs(current.y-first.y)>.01||Math.abs(current.scale-first.scale)>.00001)return
+   if(fitKeyRef.current!==key||latest.current.view!==view||Math.abs(current.x-first.x)>.01||Math.abs(current.y-first.y)>.01||Math.abs(current.scale-first.scale)>.00001)return
    measureMounted(current.scale)
    latest.current.onCamera(calculate())
   },120)
-
+  return true
  }
  const projected=(p:Placement)=>{const s=hidden(p);return s?{...s,...sectionPreview?.get(s.id),height:Math.min(s.height,44)}:rect(p)}
  const createSection=()=>{const members=view.placements.filter(p=>selected.includes(p.id));if(!members.length)return;const r=bounds(members.map(rect));props.onSection({type:'createSection',workspaceId:view.id,title:'Section',parentId:members.every(p=>p.sectionId===members[0].sectionId)?members[0].sectionId:null,geometry:{x:r.x-24,y:r.y-44,width:Math.max(260,r.width+48),height:Math.max(160,r.height+68)},ids:members.map(p=>p.id)});onSelect([])}
  // Q25: Fit alternates between selection and canvas without clearing the selection.
  const fitCandidate=()=>{const selection=[...(selectedFrame?[sectionSelection!]:[]),...selected];return {selection,mode:nextFitMode({selection,previous:fitState})}}
- const fitSelection=()=>{const {selection,mode}=fitCandidate();fit(mode==='selection'&&selection.length>0);setFitState({mode,selection})}
+ const fitSelection=()=>{const {selection,mode}=fitCandidate();if(fit(mode==='selection'&&selection.length>0))setFitState({mode,selection})}
  const fitLabel=()=>fitCandidate().mode==='selection'?'Fit selection':'Fit canvas'
+ const canFit=()=>view.placements.some(p=>!hidden(p))||visibleSections.length>0
  const visibleEdge=(a:Point,b:Point)=>Math.max(a.x,b.x)*camera.scale+camera.x>=0&&Math.min(a.x,b.x)*camera.scale+camera.x<=size.w&&Math.max(a.y,b.y)*camera.scale+camera.y>=0&&Math.min(a.y,b.y)*camera.scale+camera.y<=size.h
  const selectedFrame=sections.find(s=>s.id===sectionSelection)
  const selectedIds=new Set(selected)
@@ -513,7 +526,7 @@ export function Workspace(props:Props){
    {guides.map(g=><div key={g.axis} className={'snap-guide '+g.axis} style={g.axis==='x'?{left:g.at*camera.scale+camera.x}:{top:g.at*camera.scale+camera.y}}/>)}
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}
   </div>}/><ContextMenuPopup aria-label="Canvas actions">
-   <ContextMenuItem onClick={()=>fitSelection()}>Fit</ContextMenuItem>
+   <ContextMenuItem disabled={!canFit()} onClick={()=>fitSelection()}>{fitLabel()}</ContextMenuItem>
    <ContextMenuItem onClick={()=>zoom(1.2)}>Zoom in</ContextMenuItem><ContextMenuItem onClick={()=>zoom(1/1.2)}>Zoom out</ContextMenuItem>
    <ContextMenuItem onClick={()=>onCamera(zoomAt(camera,toolCenter(),1))}>Reset zoom</ContextMenuItem>
    <ContextMenuItem onClick={()=>onCamera({...toolCenter(),scale:camera.scale})}>Return to origin</ContextMenuItem>
@@ -522,7 +535,7 @@ export function Workspace(props:Props){
   {(armed||textMode)&&<div className="canvas-mode" role="status">{armed?'Choose a connection target (arrows + Enter or click). Esc to cancel.':'Click to place '+textMode+', or press Enter to place at the center. Esc to cancel.'}</div>}
   {props.renderDetails?.(<div data-slot="canvas-tools" className="flex flex-col" role="group" aria-label="Canvas tools">
    <ThreadDetailsSection headingId="details-arrange" title="Arrange" showHeading={false}><div className="flex flex-col">
-    <ThreadDetailsControl data-slot="thread-details-control" onClick={()=>fitSelection()} title={fitLabel()} aria-label={fitLabel()}><ScanIcon/> {fitLabel()}</ThreadDetailsControl>
+    <ThreadDetailsControl data-slot="thread-details-control" disabled={!canFit()} onClick={()=>fitSelection()} title={fitLabel()} aria-label={fitLabel()}><ScanIcon/> {fitLabel()}</ThreadDetailsControl>
     <Menu><MenuTrigger render={<ThreadDetailsControl data-slot="thread-details-control" aria-label="Add"/>}><PlusIcon/>Add<ChevronDownIcon className="ms-auto size-3"/></MenuTrigger><MenuPopup align="end"><MenuItem onClick={()=>{setTextMode('text');canvas.current?.focus()}}><TypeIcon/>Text</MenuItem><MenuItem onClick={()=>{setTextMode('image');canvas.current?.focus()}}><ImagePlusIcon/>Image</MenuItem><MenuItem onClick={()=>{setTextMode('link');canvas.current?.focus()}}><Link2Icon/>Hyperlink</MenuItem></MenuPopup></Menu>
     <ThreadDetailsControl data-slot="thread-details-control" disabled={groupUi.disabled} title={groupUi.reason} onClick={()=>groupUi.kind==='ungroup'?props.onSection({type:'ungroup',ids:selected}):props.onSection({type:'group',ids:selected})}><GroupIcon/>{groupUi.label}</ThreadDetailsControl>
     {selectedFrame?<ThreadDetailsControl data-slot="thread-details-control" title={sectionGear({collapsed:selectedFrame.collapsed,locked:sectionLocked(sections,selectedFrame.id)}).label} aria-label={'Section settings for '+selectedFrame.title} onClick={()=>props.onSectionActions(selectedFrame.id)}><SquareDashedIcon/><span className="truncate">Section · {selectedFrame.title}</span><SettingsIcon className="ms-auto size-3"/></ThreadDetailsControl>:<ThreadDetailsControl data-slot="thread-details-control" title="Create section" disabled={!selected.length||selectedBoxes.some(protectedItem)} onClick={createSection}><SquareDashedIcon/>Section</ThreadDetailsControl>}

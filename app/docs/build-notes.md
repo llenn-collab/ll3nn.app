@@ -1,5 +1,9 @@
 # ll3nn Mac v1 execution ledger
 
+## 2026-12-26 · macOS application icon candidate
+
+The owner-supplied ICNS is packaged by Electron Forge from `app/assets/ll3nn.icns`, without transformation. A regression test fails without the custom icon configuration and passes with it. On macOS arm64, typecheck and all 214 tests in 64 suites passed. The packaged v1.2.0 bundle's Info.plist icon resource matches the supplied ICNS byte-for-byte (SHA-256 0e81ce1c1af1d2fb8a413522cc7ecd97172a24990cd4510269c7e52eb2e72981); strict code-signature verification passed. Bundle identifier and versioned display name remain unchanged. No installation, production library access, version bump or Wayfinder release sign-off.
+
 ## 2026-12-25 · Wayfinder #24 candidate — panel visibility
 
 Implemented the single per-library canvas panel choice (sidebar, details, neither), keyboard switch and pointer toggle, temporary Requests/empty-library fallback, legacy preference migration and configurable shortcuts. Verified on an isolated macOS arm64 worktree with typecheck, 203/203 tests in 60 suites, a signed versioned package and synthetic native panel regression in dark/light themes including restart and workspace navigation. Release v1.3.0 and other Wayfinder gates remain open; no production data or installation touched. See [panel acceptance evidence](../../docs/v1.3-panel-acceptance.md).

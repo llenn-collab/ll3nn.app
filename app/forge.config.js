@@ -2,10 +2,11 @@ const cachedZipDir=process.env.LL3NN_ELECTRON_ZIP_DIR;
 module.exports = {
   packagerConfig: {
     ...(cachedZipDir?{electronZipDir:cachedZipDir}:{}),
+    icon: require('node:path').join(__dirname, 'assets', 'll3nn.icns'),
     asar: true, appBundleId: 'local.ll3nn.memory',
     appCategoryType: 'public.app-category.productivity',
     extraResource: ['THIRD-PARTY-NOTICES.txt'],
-    ignore: [/^\/tests($|\/)/, /^\/src($|\/)/, /^\/migrations($|\/)/, /^\/docs($|\/)/],
+    ignore: [/^\/assets\/ll3nn\.icns$/, /^\/tests($|\/)/, /^\/src($|\/)/, /^\/migrations($|\/)/, /^\/docs($|\/)/],
   },
   hooks: {
     packageAfterCopy: async (_config, buildPath) => {

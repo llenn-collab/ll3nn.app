@@ -23,10 +23,10 @@ describe('release C reliability',()=>{
  })
  it('nudges a group once and undoes in one step',()=>{
   const l=new Library(':memory:'),w=l.createWorkspace('Canvas','A')
-  const a=l.add(w.id,g),b=l.add(w.id,{...g,x:300})
+  const a=l.add(w.id,g),b=l.add(w.id,{...g,x:294})
   l.group([a.id,b.id]);l.arrangeSelection([a.id,b.id],'nudge',10,5)
-  expect(l.placement(a.id).x).toBe(10);expect(l.placement(b.id).x).toBe(310)
-  l.undo(w.id);expect(l.placement(a.id).x).toBe(0);expect(l.placement(b.id).x).toBe(300)
+  expect(l.placement(a.id).x).toBe(10);expect(l.placement(b.id).x).toBe(304)
+  l.undo(w.id);expect(l.placement(a.id).x).toBe(0);expect(l.placement(b.id).x).toBe(294)
   l.flags([b.id],{locked:true});expect(()=>l.arrangeSelection([a.id],'nudge',1,0)).toThrow();l.close()
  })
 })
@@ -48,6 +48,8 @@ it('persists camera and navigation without modifying authored serial; rejects st
 })
 it('search reaches beyond 100 and cached corpus updates on change',()=>{
  const l=new Library(':memory:'),a=l.createWorkspace('Canvas','A')
+ // Search corpus deliberately shares a position; spacing is not the subject.
+ l.setSetting('uiSettings',{fibonacciSpacing:false})
  for(let i=0;i<105;i++)l.add(a.id,g,textDocument('needle'))
  expect(l.search('needle')).toHaveLength(105)
  const p=l.readWorkspace(a.id).placements[104];l.edit(p.id,textDocument('different'))

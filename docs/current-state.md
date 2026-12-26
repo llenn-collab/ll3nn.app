@@ -1,5 +1,8 @@
 # Current implementation and verification status
 
+Task 6 — Table picker and contextual settings complete: 322/322 tests, typecheck, packaged native fixture and screenshot review passed; centered 8×8 picker, revision-checked dimensions, confirmation, protected-selection gate, Trash/Undo. No production install.
+
+
 Post-v1.3 Tables Task 2 verified: cell-only grid with selected/edit modes, caret, native row insertion/newline, bounded confirmed paste, content-driven widths/heights and read-only locked state. Full 320/320 (85 suites), TypeScript, signed packaged native fixture; real long row 176.39 vs 32.5px, 360px column, no clipping. Legacy route unchanged.
 
 Post-v1.3 Tables Task 1 verified: explicit simple format and pure bounded cell operations; legacy metadata and native portable history intact. TypeScript, 19 targeted, full 316/316 (84 suites). New renderer is Task 2; no install.

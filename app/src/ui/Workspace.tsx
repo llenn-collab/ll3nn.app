@@ -1,12 +1,13 @@
 import {Popover,PopoverTrigger,PopoverPopup} from './t3/popover'
 import {SectionActionFields} from './SectionActions'
+import {TableSettings} from './TableSettings'
 import {THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} from './t3/threadDetailsPanelStyles'
 import type {MembershipTarget} from '../core/membership'
 import {createConnectionGraph,projected as projectConnection} from '../core/connectionGraph'
 import {frame,groupLocked,pathOf,selectionUnit} from '../core/groups'
 import {measureGaps,sharedColumn,resizeColumn,dropTarget,planDrop,planCollectiveScale,type LayoutRect,type LayoutChange,type DropMode,type ReflowMeasurement} from '../core/arrangement'
-import {readStructured} from '../core/structured'
-import {ScanIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ArrowUpRightIcon,GroupIcon,GitBranchIcon,LockIcon,LockOpenIcon,Trash2Icon,PlusIcon,ChevronDownIcon,SettingsIcon} from 'lucide-react'
+import {readStructured,structuredDocument} from '../core/structured'
+import {ScanIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ArrowUpRightIcon,GroupIcon,GitBranchIcon,LockIcon,LockOpenIcon,Trash2Icon,PlusIcon,ChevronDownIcon,SettingsIcon,Table2Icon} from 'lucide-react'
 import {Menu,MenuTrigger,MenuPopup,MenuItem} from './t3/menu'
 import {ThreadDetailsSection} from './t3/ThreadDetailsSection'
 import {ContextMenu,ContextMenuTrigger,ContextMenuPopup,ContextMenuItem,ContextMenuSeparator} from './t3/ContextMenu'
@@ -23,7 +24,7 @@ import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
 import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,membershipDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
-type Props={sectionIds?:string[];onSectionSelect?:(ids:string[])=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
+type Props={sectionIds?:string[];onSectionSelect?:(ids:string[])=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void|boolean;onCreateTable?:()=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type PreviewPlacement=Partial<Placement>&{visibleHeight?:number}
 type LayoutPointer=Pick<PointerEvent,'clientX'|'clientY'|'metaKey'|'ctrlKey'|'altKey'>
 type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
@@ -52,11 +53,12 @@ export function Workspace(props:Props){
  const sectionSelection=sectionIds.length===1?sectionIds[0]:null
  const setSectionSelection=(id:string|null)=>setSectionIds(id?[id]:[])
  const [sectionPopover,setSectionPopover]=useState(false)
+ const [tablePopover,setTablePopover]=useState<Placement|null>(null)
  useEffect(()=>setSectionPopover(false),[sectionSelection])
  const [fitState,setFitState]=useState<{mode:FitMode;selection:string[]}|null>(null)
  const fitSelectionKey=JSON.stringify([view.id,[...sectionIds].sort(),[...selected].sort()])
  const fitKeyRef=useRef(fitSelectionKey);fitKeyRef.current=fitSelectionKey
- useEffect(()=>{cancelFit();setFitState(null)},[fitSelectionKey])
+ useEffect(()=>{cancelFit();setFitState(null);setTablePopover(null)},[fitSelectionKey])
  useEffect(()=>{if(selected.length)setSectionSelection(null)},[selected.length])
  const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<ConnectEndpoint|null>(null),[textMode,setTextMode]=useState<false|'text'|'image'|'link'>(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
@@ -363,6 +365,7 @@ export function Workspace(props:Props){
     if(gesture.current||sectionGesture.current){
      gesture.current=null;sectionGesture.current=null;releasePointer();setMarquee(null);setSectionPreview(null);setPreview(null);setGuides([]);setWire(null);setMembership(null);setLayoutCue(null);e.preventDefault();e.stopPropagation();return
     }
+    if(tablePopover){setTablePopover(null);e.preventDefault();e.stopPropagation();return}
     if(sectionIds.length){if(sectionPopover){setSectionPopover(false);e.preventDefault();e.stopPropagation();return}setLayoutCue(null);setSectionSelection(null);e.preventDefault();e.stopPropagation();return}if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active){
      const p=view.placements.find(q=>selected.includes(q.id))
      if(inside&&p){
@@ -483,6 +486,10 @@ export function Workspace(props:Props){
  })
  const hoverBox=hover&&view.placements.find(p=>p.id===hover)
  const selectedBoxes=view.placements.filter(p=>selectedIds.has(p.id)&&!hidden(p))
+ const tableCandidate=selected.length===1&&selectedBoxes.length===1?selectedBoxes[0]:undefined
+ const tableContent=tableCandidate&&readStructured(tableCandidate.content)
+ const selectedTable=tableContent?.kind==='table'&&tableContent.format==='simple'?tableCandidate:undefined
+ const tableOpen=!!selectedTable&&tablePopover?.id===selectedTable.id&&tablePopover.revisionId===selectedTable.revisionId&&!protectedItem(selectedTable)
  const groupUi=sectionIds.length?sectionStructuralSelection(view,sectionIds):structuralSelection(view,selected)
  const applyGroup=()=>{
   if(groupUi.disabled)return
@@ -530,6 +537,11 @@ export function Workspace(props:Props){
       <span aria-hidden className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}/>
       <Popover open={sectionPopover} onOpenChange={setSectionPopover}><PopoverTrigger render={<ThreadDetailsControl data-slot="section-gear" part="secondary" aria-label={'Section settings for '+selectedFrame.title} title={sectionGear({collapsed:selectedFrame.collapsed,locked:sectionLocked(sections,selectedFrame.id)}).label}/>}><SettingsIcon/></PopoverTrigger><PopoverPopup aria-label="Section settings" width="md" align="end" side="left" className="max-h-[80vh] overflow-auto"><SectionActionFields key={selectedFrame.id} section={selectedFrame} view={view} onClose={()=>setSectionPopover(false)} onCommand={c=>{props.onSection(c);setSectionPopover(false)}}/></PopoverPopup></Popover>
     </div>:<ThreadDetailsControl data-slot="thread-details-control" title="Create section" disabled={!selected.length||selectedBoxes.some(protectedItem)} onClick={createSection}><SquareDashedIcon/>Section</ThreadDetailsControl>}
+    {selectedTable&&tableContent?.kind==='table'?<div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
+      <ThreadDetailsControl part="primary" disabled={protectedItem(selectedTable)} onClick={()=>{setInside(pathOf(selectedTable).at(-1)?.id??null);onSelect([selectedTable.id]);setActive(selectedTable.id);requestAnimationFrame(()=>{const el=[...document.querySelectorAll<HTMLElement>('[data-box-id]')].find(el=>el.dataset.boxId===selectedTable.id);el?.querySelector<HTMLTextAreaElement>('textarea')?.focus()})}}><Table2Icon/>Table · {tableContent.rows.length} × {tableContent.widths.length}</ThreadDetailsControl>
+      <span aria-hidden className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}/>
+      <Popover open={tableOpen} onOpenChange={open=>setTablePopover(open?selectedTable:null)}><PopoverTrigger render={<ThreadDetailsControl part="secondary" aria-label="Table settings" disabled={protectedItem(selectedTable)}/>}><SettingsIcon/></PopoverTrigger><PopoverPopup aria-label="Table settings" width="sm" side="left" align="end">{tableOpen&&tablePopover&&<TableSettings key={tablePopover.revisionId} placement={tablePopover} onClose={()=>setTablePopover(null)} onSave={table=>props.onSection({type:'edit',id:tablePopover.id,content:structuredDocument(table),expectedRevisionId:tablePopover.revisionId})} onDelete={()=>props.onSection({type:'trash',ids:[tablePopover.id]})}/>}</PopoverPopup></Popover>
+    </div>:<ThreadDetailsControl disabled={!props.onCreateTable} onClick={props.onCreateTable}><Table2Icon/>Table</ThreadDetailsControl>}
    </div></ThreadDetailsSection>
    <ThreadDetailsSection headingId="details-lineage" title="Lineage" showHeading={false}><div className="flex flex-col">
     <ThreadDetailsControl data-slot="thread-details-control" disabled={selectedBoxes.length!==1||!selectedBoxes[0]?.originWorkspaceId} onClick={()=>{const id=selectedBoxes[0]?.originWorkspaceId;if(id)props.onOwnership?.(id,selectedBoxes[0].originId)}}><Link2Icon/><span className="truncate">Ownership{selectedBoxes.length===1?' · '+(workspaces.find(w=>w.id===selectedBoxes[0].originWorkspaceId)?.name??'Original'):''}</span></ThreadDetailsControl>

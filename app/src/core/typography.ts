@@ -1,4 +1,4 @@
-import type {Placement} from './types'
+import type {Placement,JsonNode} from './types'
 import {readStructured} from './structured'
 
 export const storedTextRoles=['heading','subheading','body','quotation','conclusion','question','insight','exception','principle'] as const
@@ -131,4 +131,26 @@ export function resolveRoleStyle(effective:EffectiveTypography,role:TextRole,the
  }
  const {colorLight,colorDark,...style}=effective.special[role]
  return {...style,size:style.size??(role==='code'?effective.codeSize:effective.baseSize),color:theme==='dark'?colorDark:colorLight}
+}
+
+export function validateRoleAssignment(value:unknown):RoleAssignment{
+ if(!object(value)||Object.keys(value).some(k=>k!=='role'&&k!=='language'))throw Error('Invalid role assignment')
+ const role=value.role
+ if(role!=='code'&&(typeof role!=='string'||!(storedTextRoles as readonly string[]).includes(role)))throw Error('Invalid role assignment')
+ if(value.language!==undefined&&(role!=='code'||typeof value.language!=='string'||!/^[\w+#.-]{1,40}$/.test(value.language)))throw Error('Invalid role language')
+ return value as RoleAssignment
+}
+export function validateRoleMeasurement(value:unknown):RoleMeasurement{
+ if(!object(value)||Object.keys(value).some(k=>k!=='before'&&k!=='after'))throw Error('Invalid role measurements')
+ for(const key of ['before','after']){const record=value[key];if(!object(record)||Object.entries(record).some(([id,n])=>!validId(id)||!bounded(n,0.01,100000)))throw Error('Invalid role measurements')}
+ return value as RoleMeasurement
+}
+export function richCodeConversion(node:JsonNode):boolean{
+ return !['doc','paragraph','text','hardBreak'].includes(node.type)||!!node.marks?.length||!!node.content?.some(richCodeConversion)
+}
+export function resolvePlacementStyle(effective:EffectiveTypography,p:Pick<Placement,'kind'|'content'|'textRole'|'textSize'|'contentScale'>,theme:'light'|'dark'):ResolvedRoleStyle|null{
+ const role=effectiveRole(p)
+ if(!role)return null
+ const style=resolveRoleStyle(effective,role,theme)
+ return {...style,size:(role!=='code'&&p.textSize!=null?p.textSize:style.size)*(p.contentScale??1)}
 }

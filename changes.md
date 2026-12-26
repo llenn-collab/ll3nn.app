@@ -1,5 +1,8 @@
 # Working documentation change log
 
+Task 9 — role assignment and Special presentation: 338/338 tests across 90 suites; 19 targeted, typecheck and diff check passed. Batch Undo, content-preserving ordinary roles, deliberate Code conversion, inherited rendering and inline formatting gate. Final code/settings UI and rhythm integration pending.
+
+
 Task 8 — typography profile resolution: 331/331 tests across 88 suites; typecheck, scoped override validation and diff check passed. Golden-ratio size defaults, directional spacing matrices and project/workspace isolation; UI integration pending.
 
 

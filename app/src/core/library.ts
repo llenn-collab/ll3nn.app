@@ -7,8 +7,8 @@ import {openLibraryConnection} from './libraryConnection'
 import {validatePortable,planPortableWorkspace,estimatePortableHeight,type PortableDocument,type PortableScope,type LayoutMode} from './portable'
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
-import {readStructured} from './structured'
-import {normalizeStoredRole} from './typography'
+import {readStructured,structuredDocument} from './structured'
+import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,type RoleAssignment,type RoleMeasurement} from './typography'
 import {readUISettings,canvasSizes} from './preferences'
 import {planTextWidth,type SizingBox} from './textSizing'
 import { History } from './history'
@@ -238,6 +238,10 @@ export class Library {
     if(!entries.length||entries.length>1000)throw new Error('Invalid independent capture batch')
     return this.mutate(id,()=>entries.map(e=>this.placement(this.insertNewPlacement(id,e.geometry,e.content).id)))
   }
+  private typography(workspaceId:string){
+    const ui=readUISettings(this.getSetting('uiSettings',null)),nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
+    return resolveTypography(ui,nav.membership?.[workspaceId]??null,workspaceId)
+  }
   private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
     // Q36: no fixed universal cap. Intrinsic measurement wins when the renderer
     // supplied one; otherwise the glyph estimate is the intrinsic width.
@@ -245,12 +249,13 @@ export class Library {
     const approximate=documentText(doc).split('\n').reduce((max,line)=>Math.max(max,Array.from(line).reduce((n,ch)=>n+(/[^\u0000-\u00ff]/.test(ch)?1: /[MW@#]/.test(ch)?.88:/[il., ]/.test(ch)?.30:.56),0)),0)*size+36
     return Math.max(80,Math.ceil(typeof measured==='number'&&Number.isFinite(measured)?measured:approximate))
   }
-  private contextualTextWidth(workspaceId:string,p:Pick<Placement,'id'|'x'|'y'|'width'|'widthMode'|'textSize'|'locked'|'groupId'|'groupPath'|'sectionId'>,doc:Document,measured?:number,heights?:Record<string,number>,explicitAuto=false){
+  private contextualTextWidth(workspaceId:string,p:Pick<Placement,'id'|'x'|'y'|'width'|'widthMode'|'textSize'|'textRole'|'contentScale'|'locked'|'groupId'|'groupPath'|'sectionId'>,doc:Document,measured?:number,heights?:Record<string,number>,explicitAuto=false){
     const ui=readUISettings(this.getSetting('uiSettings',null))
     const toBox=(q:typeof p,content:Document):SizingBox=>({id:q.id,x:q.x,y:q.y,width:q.width,height:heights?.[q.id]??estimatePortableHeight({kind:'text',width:q.width,content}),widthMode:q.widthMode??'manual',locked:!!q.locked})
     const peers=this.readWorkspace(workspaceId).placements.filter(q=>q.id!==p.id&&q.kind==='text'&&!readStructured(q.content)&&(q.sectionId??null)===(p.sectionId??null)&&(q.groupPath??null)===(p.groupPath??null)&&q.groupId===p.groupId).map(q=>toBox(q,q.content))
     const box=toBox(p,doc)
-    const intrinsic=this.contentWidth(doc,p.textSize,measured)
+    const style=resolvePlacementStyle(this.typography(workspaceId),{...p,kind:'text',content:doc},'light')
+    const intrinsic=this.contentWidth(doc,style?.size??p.textSize,measured)
     return planTextWidth({box,peers,intrinsicWidth:intrinsic,rowHeight:box.height,maxGap:121393,preferences:{...ui,autoTextWidth:explicitAuto||ui.autoTextWidth}}).width
   }
   private recontextualizeText(id:string,heights?:Record<string,number>){
@@ -270,7 +275,7 @@ export class Library {
     if(this.freshEmptyText.get(id)!==expectedRevisionId)return false
     this.freshEmptyText.delete(id)
     const p=this.maybeRow(id)
-    if(!p||p.revisionId!==expectedRevisionId||p.sharedRevisionId!==expectedRevisionId||p.locked||p.groupId||p.sectionId||p.originId||p.converted||p.kind!=='text'||JSON.stringify(this.revisionContent(p.revisionId))!==JSON.stringify(textDocument('')))return false
+    if(!p||p.revisionId!==expectedRevisionId||p.sharedRevisionId!==expectedRevisionId||p.locked||p.groupId||p.sectionId||p.originId||p.converted||p.textRole!=null||p.kind!=='text'||JSON.stringify(this.revisionContent(p.revisionId))!==JSON.stringify(textDocument('')))return false
     this.workspace(p.workspaceId)
     const used=this.db.prepare('SELECT 1 FROM placements WHERE id<>? AND (itemId=? OR originId=?) LIMIT 1').get(id,p.itemId,id)
       ||this.db.prepare('SELECT 1 FROM connections WHERE fromId=? OR toId=? LIMIT 1').get(id,id)
@@ -301,6 +306,30 @@ export class Library {
         this.db.prepare("UPDATE placements SET width=?,widthMode='auto' WHERE id=?").run(geometry({...row,width:next}).width,id)
       return this.placement(id)
     })
+  }
+  setTextRole(ids:string[],assignment:RoleAssignment,measurement?:RoleMeasurement):Placement[]{
+    const {role,language}=validateRoleAssignment(assignment)
+    if(measurement!==undefined)validateRoleMeasurement(measurement)
+    const rows=this.selection(ids);this.assertWritable(rows)
+    const placements=rows.map(r=>this.unpack(r))
+    if(placements.some(p=>effectiveRole(p)===null))throw Error('Select text or code boxes only')
+    const result=this.mutate(rows[0].workspaceId,()=>{
+      for(const p of placements){
+        const current=readStructured(p.content)
+        const doc=role==='code'?structuredDocument(current?.kind==='code'?{...current,language:language??current.language}:{kind:'code',source:documentText(p.content),language:language??'text',wrap:true,numbers:false,collapsed:false}):current?.kind==='code'?textDocument(current.source):p.content
+        let revisionId=p.revisionId,sharedRevisionId=p.sharedRevisionId
+        if(JSON.stringify(doc)!==JSON.stringify(p.content)){
+          revisionId=this.revision(p.itemId,doc)
+          const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(p.itemId) as {n:number}
+          if(shared.n===1&&p.revisionId===p.sharedRevisionId)sharedRevisionId=revisionId
+        }
+        this.db.prepare('UPDATE placements SET textRole=?,textSize=NULL,revisionId=?,sharedRevisionId=? WHERE id=?').run(role==='code'?null:role,revisionId,sharedRevisionId,p.id)
+        if(role!=='code')this.recontextualizeText(p.id,measurement?.after)
+      }
+      return placements.map(p=>this.placement(p.id))
+    },undefined,undefined,measurement?.after)
+    for(const p of placements)this.freshEmptyText.delete(p.id)
+    return result
   }
   edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number,measurement?:ReflowMeasurement):Placement&{layoutWarning?:string}{
     const row=this.row(id),serialized=validateDoc(doc)

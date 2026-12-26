@@ -1,3 +1,4 @@
+import type {RoleAssignment,RoleMeasurement} from './typography'
 import {ConnectionConflictError,type ConnectionMergeDecision} from './connectionGraph'
 import {validateRendererCommand} from './commandBoundary'
 import type {LayoutChange,ReflowMeasurement} from './arrangement'
@@ -48,6 +49,7 @@ export type Command =
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
+  | {type:'setTextRole';ids:string[];assignment:RoleAssignment;measurement?:RoleMeasurement}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null;width?:number}}
   | {type:'fitText';id:string;width?:number}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
@@ -135,7 +137,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'|'snoozeWorkspace'}?Navigation:
-  C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
+  C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'|'setTextRole'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
@@ -191,6 +193,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
+    case 'setTextRole':value=l.setTextRole(command.ids,command.assignment,command.measurement);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
     case 'fitText':value=l.fitText(command.id,command.width);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break

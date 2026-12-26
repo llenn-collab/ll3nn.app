@@ -615,3 +615,16 @@ body{font-size:.875rem;line-height:1.25rem}
 .simple-table-scroll textarea{height:auto;field-sizing:content;resize:none;overflow:hidden;outline:none;border-radius:0;color:inherit}
 .simple-table-scroll td[data-selected=true]{box-shadow:inset 0 0 0 1px var(--accent)}
 .simple-table-scroll textarea[data-editing=true]{box-shadow:inset 0 0 0 1px var(--accent);background:var(--surface)}
+
+/* Whole-box typography is inherited; decorative markers never enter document text. */
+.role-appearance{--role-color:var(--role-color-light);color:var(--role-color)}
+html[data-theme=dark] .role-appearance{--role-color:var(--role-color-dark)}
+.role-content{opacity:var(--role-opacity);min-width:0}
+.role-appearance .document-view,.role-appearance .text-editor{font-size:inherit;line-height:inherit}
+.role-appearance .document-view p,.role-appearance .text-editor p{min-height:1em;line-height:inherit}
+.role-special{display:flex;align-items:flex-start;gap:8px}
+.role-special .role-content{flex:1}
+.role-special[data-pastel=true]{background:color-mix(in srgb,var(--role-color) 9%,transparent);border-radius:6px;padding:6px 8px}
+[data-role-marker]{display:block;flex:none;user-select:none;pointer-events:none;font-weight:600;line-height:1.3;min-width:1em;text-align:center}
+[data-role-marker]::before{content:attr(data-role-marker)}
+.role-appearance[data-text-role=code] .code-frame pre,.role-appearance[data-text-role=code] .code-editor,.role-appearance[data-text-role=code] code{font-size:var(--code-font-size);line-height:inherit}

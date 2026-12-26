@@ -1,3 +1,4 @@
+import {validateRoleAssignment,validateRoleMeasurement} from './typography'
 import type {Command} from './commands'
 type Rule=(value:unknown)=>boolean
 const string:Rule=v=>typeof v==='string'
@@ -10,6 +11,7 @@ const bytes:Rule=v=>v instanceof Uint8Array
 const nullable=(rule:Rule):Rule=>v=>v===null||rule(v)
 const oneOf=(...values:string[]):Rule=>v=>typeof v==='string'&&values.includes(v)
 type Fields={required?:Record<string,Rule>;optional?:Record<string,Rule>}
+const validated=(validate:(v:unknown)=>unknown):Rule=>v=>{try{validate(v);return true}catch{return false}}
 const fields=(required:Record<string,Rule>={},optional:Record<string,Rule>={}):Fields=>({required,optional})
 const id=fields({id:string}),ids=fields({ids:strings}),workspace=fields({workspaceId:string}),empty=fields()
 const validators={
@@ -22,6 +24,7 @@ const validators={
  listTrashedWorkspaces:empty,workspaceTrashImpact:id,trashWorkspace:fields({id:string,token:string}),restoreWorkspace:id,read:id,
  create:fields({kind:oneOf('Canvas','Universe'),name:string},{projectId:nullable(string)}),rename:fields({id:string,name:string}),add:fields({workspaceId:string,geometry:object,content:object}),
  discardEmptyText:fields({id:string,expectedRevisionId:string}),addAutoText:fields({workspaceId:string,point:object,content:object}),
+ setTextRole:fields({ids:strings,assignment:validated(validateRoleAssignment)},{measurement:validated(validateRoleMeasurement)}),
  setTextStyle:fields({id:string,patch:object}),fitText:fields({id:string},{width:number}),edit:fields({id:string,content:object},{groupTyping:boolean,expectedRevisionId:string,measuredWidth:number,measurement:object}),librarySession:empty,
  captureBatch:fields({workspaceId:string,geometry:object,entries:array,requestId:string,session:string}),applyLayout:fields({changes:array},{heights:object}),arrangeSelection:fields({ids:strings,mode:oneOf('nudge','left','top','distribute')},{dx:number,dy:number}),
  transformSelection:fields({ids:strings,anchor:object,delta:object,scale:number},{sectionId:nullable(string),exact:boolean,heights:object,scaledHeights:object,bypassSpacing:boolean,connectionChoices:array,membershipTarget:nullable(object)}),

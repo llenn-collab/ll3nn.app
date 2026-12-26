@@ -1,4 +1,4 @@
-import {groupLocked} from '../core/groups'
+import {groupLocked,pathOf} from '../core/groups'
 import {resolveMovement,type MovementMode} from '../core/movement'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
@@ -99,4 +99,15 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
   for(const p of items)placements.set(p.id,{x:p.x+dx,y:p.y+dy})
  }else sections.set(id,patch)
  return {patch,sections,placements}
+}
+
+export function membershipDropTarget(view:import('../core/types').WorkspaceView,screen:Point,viewport:{left:number;top:number},camera:Camera,selected:readonly string[],heights:Record<string,number>):import('../core/membership').MembershipTarget{
+ const point=toWorld(screen,viewport,camera),sections=view.sections??[],section=sectionTarget(sections,point),ids=new Set(selected)
+ const groups=new Map<string,{id:string;depth:number;members:typeof view.placements}>()
+ for(const p of view.placements){
+  if((p.sectionId??null)!==(section?.id??null)||sectionProjection(sections,p.sectionId))continue
+  pathOf(p).forEach((g,depth)=>{const prior=groups.get(g.id);if(prior)prior.members.push(p);else groups.set(g.id,{id:g.id,depth,members:[p]})})
+ }
+ const candidate=[...groups.values()].filter(g=>!g.members.every(p=>ids.has(p.id))).map(g=>({...g,rect:bounds(g.members.map(p=>({...p,height:heights[p.id]??80})))})).filter(({rect:r})=>point.x>=r.x-6&&point.x<=r.x+r.width+6&&point.y>=r.y-6&&point.y<=r.y+r.height+6).sort((a,b)=>b.depth-a.depth||a.rect.width*a.rect.height-b.rect.width*b.rect.height||a.id.localeCompare(b.id))[0]
+ return candidate?{kind:'group',id:candidate.id}:section?{kind:'section',id:section.id}:null
 }

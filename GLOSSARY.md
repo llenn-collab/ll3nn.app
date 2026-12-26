@@ -16,6 +16,12 @@ Automatic wrapping width informed by the text, typography and visual row or colu
 **Project monogram**
 A name-derived visual identity shared by all representations of a project; it does not identify individual threads.
 
+**Membership target**
+The typed direct container (group, section or root) receiving material. A complete moved group carries its nested members; a direct member can leave its old owner.
+
+**Material-only transfer**
+Pull an individual element or Push individual material revisions/removals for review without transmitting source group, section, lock or connection state. Destination ownership stays local.
+
 **Request**
 A proposal awaiting or recording a decision at a destination. A capture batch can be reviewed item by item. A workspace Push is decided as a whole at each destination.
 

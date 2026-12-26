@@ -14,7 +14,7 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 | Product decisions | [product brief](../bundle/product.md), [v1.3 interview](v1.3-interview.md), [glossary](../GLOSSARY.md) |
 | Architecture | [architecture brief](../bundle/architecture.md), app/src/core (headless domain and SQLite), app/src/ui (React renderer), app/src (Electron/CLI adapters) |
 | Movement | app/src/core/movement.ts, app/src/ui/spatial.ts, [revised contract and verification](v1.3-fibonacci-movement.md) |
-| Connection lifecycle | app/src/core/connectionGraph.ts, library.ts, [coverage](v1.3-connection-lifecycle.md) |
+| Membership and connection lifecycle | app/src/core/membership.ts, connectionGraph.ts, library.ts, [revised contract](v1.3-unified-membership.md) |
 | UI reference | app/src/ui/t3, design-reference, app/docs/t3-source-map.md |
 | Tests / migration | app/tests, app/migrations, app/scripts; use disposable fixture launcher |
 | Release / icon | app/package.json, app/forge.config.js, app/assets/ll3nn.icns, [release gates](v1.3-release-gate.md) |
@@ -22,17 +22,16 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 
 ## Wayfinder acceptance map
 
-PR 1 implements the owner-approved replacement of the global solver. Its closure issues are #17, #18, #19 and #28; with previously closed #23–25, acceptance of this PR yields seven of eleven child issues closed.
+PR 1 replaced the global solver and closed #17, #18, #19 and #28. PR 2 implements unified membership, deterministic local connection ownership and material-only transfer for #21. With previously closed #23–25, acceptance of PR 2 yields eight of eleven child issues closed.
 
 | Issue | Next gate |
 |---|---|
-| #21 | PR 2: unified membership and deterministic connection ownership, last-member transfer, element-only Push/Pull, safe history |
 | #22 | PR 3: consistent contextual actions and selection, grouping sibling sections, section gear, native checks |
 | #27 | PR 3: complete T3 design kit and interactive Developer Mode catalogue; shared project identity |
 | #26 | PR 4: integrated package, migration/rollback, native checks and explicit production-install authorization |
 | #16 | Parent integration and acceptance map; stays open until all gates met |
 
-Architecture 01's global solver is superseded, not deferred. The previous solver tests are historical; current verification is 295 tests across 78 files, TypeScript, package and both packaged workspace interaction checks. See [movement acceptance](v1.3-fibonacci-movement.md). Architecture 02–08 remain workstreams as applicable, not separate closure counts. Historical source integration evidence is in [integration status](v1.3-integration-status.md).
+Architecture 01's global solver is superseded, not deferred. The previous solver tests are historical; current verification is 295 tests across 78 files, TypeScript, package and both packaged workspace interaction checks. See [movement acceptance](v1.3-fibonacci-movement.md). Architecture 02 is implemented under the revised membership/transfer contract; 03–08 remain workstreams as applicable, not separate closure counts. PR 2 verification: 299/299 tests (78 suites), typecheck, package and both packaged workspace interaction checks. Historical source integration evidence is in [integration status](v1.3-integration-status.md).
 
 ## Branch policy
 

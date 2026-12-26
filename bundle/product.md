@@ -10,6 +10,10 @@ access_tier: private
 
 The [revised movement contract](../docs/v1.3-fibonacci-movement.md) supersedes earlier requirements for global Fibonacci gap compliance, normalization, solver-driven reflow and spacing settings. Fibonacci is an optional per-workspace drag mode; free placement remains the default. Adaptive text sizing remains accepted, including manual width recovery. Earlier interview text is historical where it conflicts with this amendment.
 
+## Owner amendment · PR 2
+
+The [unified membership contract](../docs/v1.3-unified-membership.md) supersedes the earlier connection merge and inheritance dialogs, whole-group Pull and connection-bearing Push. Group/section membership changes use the same typed ownership graph. Connections remain local, with deterministic ownership and recoverable archives. Push and Pull transfer individual material only; destination arrangement and relationships remain local.
+
 ## Purpose and boundaries · Q1–7
 
 ll3nn lets the owner capture, arrange and connect thoughts without imposing a way to express or organize them.

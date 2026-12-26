@@ -71,15 +71,14 @@ it('moving a root section translates its complete subtree without neighbour move
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before)
  }finally{l.close()}
 })
-it('Pull of a whole group places its envelope without changing its inner offsets',()=>{
+it('Pull of grouped material creates only the requested element',()=>{
  const {l,w}=setup()
  try{
   const source=l.createWorkspace('Canvas','Source'),b=l.add(source.id,box(0)),c=l.add(source.id,box(113))
   l.group([b.id,c.id]);l.add(w.id,box(0))
-  const copy=l.pull(b.id,w.id,box(117),b.revisionId,true)
+  const copy=l.pull(b.id,w.id,box(117),b.revisionId)
   expect(copy.x).toBe(117)
-  const peer=l.readWorkspace(w.id).placements.find(p=>p.originId===c.id)!
-  expect(peer.x-copy.x).toBe(113);expect(peer.groupId).toBe(copy.groupId)
+  expect(l.readWorkspace(w.id).placements.find(p=>p.originId===c.id)).toBeUndefined();expect(copy.groupId).toBeNull()
  }finally{l.close()}
 })
 it('a direct one-item capture uses requested coordinates and its receipt reports committed geometry',()=>{

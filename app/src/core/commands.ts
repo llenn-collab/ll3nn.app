@@ -12,7 +12,7 @@ import {defaultUISettings,readUISettings,updateUISettings,type UISettings} from 
 export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
 export type MembershipCommand =
-  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean;connectionChoices?:ConnectionMergeDecision[];membershipTarget?:import('./membership').MembershipTarget}
   | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null;connectionChoices?:ConnectionMergeDecision[]}
   | {type:'updateSection';id:string;patch:SectionPatch;heights?:Record<string,number>;connectionChoices?:ConnectionMergeDecision[]}
   | {type:'deleteSection';id:string;deleteContents?:boolean;inheritance?:Record<string,import('./types').ConnectEndpoint|null>;connectionChoices?:ConnectionMergeDecision[]}
@@ -197,7 +197,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'applyLayout':value=l.applyLayout(command.changes,command.heights);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
-    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing,command.connectionChoices);break
+    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing,command.connectionChoices,command.membershipTarget);break
     case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId,command.connectionChoices);break
     case 'updateSection':value=l.updateSection(command.id,command.patch,command.heights,command.connectionChoices);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true,command.inheritance,command.connectionChoices);break

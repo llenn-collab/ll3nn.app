@@ -60,21 +60,23 @@ test('explicit member edits wrap independently, group transforms scale contents 
  l.undo(w);expect(l.placement(b).x).toBe(300)
  expect(l.duplicateSelection([b],true).map(p=>p.groupId)).toEqual([null])
 })
-test('whole group pull and reviewed push remap nested structure, offsets and internal links, member pull is independent',()=>{
- const {l,a,b,c,d}=f=setup()
+test('Pull and reviewed Push transfer individual material and leave source hierarchy local',()=>{
+ const {l,w,a,b,c,d}=f=setup()
  l.group([a,b]);l.group([a,c]);l.connect(a,c);l.connect(a,d)
+ const before=l.readWorkspace(w)
  const dest=l.createWorkspace('Canvas','Pull').id,other=l.createWorkspace('Canvas','Push').id
- l.pull(a,dest,box,l.placement(a).revisionId,true)
+ expect(()=>l.pull(a,dest,box,l.placement(a).revisionId,true)).toThrow(/individual material/)
+ l.pull(a,dest,box,l.placement(a).revisionId)
  const [proposal]=l.push([a,b,c],[other])
  l.accept(proposal.id,l.review(proposal.id).token)
+ expect(l.readWorkspace(dest).placements).toHaveLength(1)
+ expect(l.readWorkspace(other).placements).toHaveLength(3)
  for(const id of [dest,other]){
-  const v=l.readWorkspace(id),sorted=v.placements.sort((a,b)=>a.x-b.x)
-  expect(sorted.map(p=>pathOf(p).length)).toEqual([2,2,1])
-  expect(sorted[2].x-sorted[0].x).toBe(600)
-  expect(sorted[0].groupId).not.toBe(l.placement(a).groupId)
-  expect(v.connections).toHaveLength(1)
+  const v=l.readWorkspace(id)
+  expect(v.placements.every(p=>!p.groupId&&!p.groupPath&&!p.sectionId&&!p.locked)).toBe(true)
+  expect(v.connections).toEqual([])
  }
- expect(l.pull(b,dest,box,l.placement(b).revisionId).groupId).toBeNull()
+ expect(l.readWorkspace(w)).toEqual(before)
 })
 test('portable preserves old flat IDs as inner units and validates paths',()=>{
  const {l,w,a,b,c}=f=setup()
@@ -151,14 +153,15 @@ test('restoring a trashed member cannot bypass a group lock or revive a removed 
  expect(l.placement(a).groupId).toBe(l.placement(b).groupId)
  expect(pathOf(l.placement(a))).toHaveLength(1)
 })
-test('a member move keeps the group in its Section and target growth ignores unrelated overflow',()=>{
+test('a direct member exits its group and target growth ignores unrelated overflow',()=>{
  const {l,w,a,b,c}=f=setup()
  l.group([a,b])
  const s=l.createSection(w,'Source',box,[a,b])
  const target=l.createSection(w,'Target',{...box,x:400},[c])
  l.transformSelection([a],zero,{x:1,y:0},1,target.id,true)
- expect(l.placement(a).sectionId).toBe(s.id)
- l.transformSelection([a],zero,zero,1,target.id)
+ expect(l.placement(a).sectionId).toBe(target.id)
+ expect(l.placement(a).groupId).toBeNull()
+ expect(l.placement(b).sectionId).toBe(s.id)
  // The existing frame ends at x=600; the incoming left edge is x=1-24.
  // The unrelated overflow (c ends at x=800) must not expand the target.
  const grown=l.readWorkspace(w).sections!.find(q=>q.id===target.id)!

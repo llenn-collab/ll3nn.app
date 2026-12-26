@@ -53,22 +53,9 @@ type Graph=ReturnType<typeof createConnectionGraph>
 export function ownerFingerprint(o:OwnerSnapshot|undefined){
  return o?JSON.stringify([endpointKey(o.endpoint),o.parents.map(endpointKey),o.members.map(p=>[p.id,p.itemId,p.originId,p.groupId,p.groupPath??null,p.sectionId??null])]):null
 }
-export function resolveTransferredOwner(owner:OwnerSnapshot,graph:Graph,resolvePlacement:(p:GraphPlacement)=>string|undefined,mappedId?:string):string{
- if(owner.endpoint.kind==='placement'){
-  const id=owner.members[0]&&resolvePlacement(owner.members[0])
-  if(!id||!graph.has({kind:'placement',id}))throw new Error('Accept or include both connection endpoints first')
-  return id
- }
- const ids=owner.members.map(resolvePlacement)
- if(!ids.length||ids.some(id=>!id)||new Set(ids).size!==ids.length)throw new Error('Transfer every member of the typed connection owner first')
- const wanted=new Set(ids)
- const candidates=graph.owners.filter(o=>o.endpoint.kind===owner.endpoint.kind&&o.members.length===wanted.size&&o.members.every(p=>wanted.has(p.id))&&(!mappedId||o.endpoint.id===mappedId))
- if(candidates.length!==1)throw new Error('Choose an unambiguous destination '+owner.endpoint.kind+' for the connection')
- return candidates[0].endpoint.id
-}
 // Immediate child in the deepest common scope. Existing internal edges are not
 // rewritten unless a membership transition creates a new crossing.
-function projected(graph:Graph,from:ConnectEndpoint,to:ConnectEndpoint):[ConnectEndpoint,ConnectEndpoint]{
+export function projected(graph:Graph,from:ConnectEndpoint,to:ConnectEndpoint):[ConnectEndpoint,ConnectEndpoint]{
  const a=graph.get(from),b=graph.get(to)
  if(!a||!b)return [from,to]
  const p=[...a.parents,from],q=[...b.parents,to]
@@ -76,16 +63,32 @@ function projected(graph:Graph,from:ConnectEndpoint,to:ConnectEndpoint):[Connect
  if(i>=p.length||i>=q.length)return [from,to]
  return [p[i],q[i]]
 }
-export function membershipRedirects(before:GraphInput,after:GraphInput,edges:Connection[]):Connection[]{
- const prior=createConnectionGraph(before),next=createConnectionGraph(after),out:Connection[]=[]
+// One graph transition handles group and section ownership, including the
+// disappearance of an empty container. Stable direct successors are chosen
+// without inferring relationship meaning; incompatible edges are archived.
+export function membershipTransition(before:GraphInput,after:GraphInput,edges:Connection[]){
+ const prior=createConnectionGraph(before),next=createConnectionGraph(after),storedBefore=createConnectionGraph(before,true),storedAfter=createConnectionGraph(after,true)
+ const redirects:Connection[]=[],archives:Connection[]=[]
+ const successor=(e:ConnectEndpoint):ConnectEndpoint|undefined=>{
+  if(next.has(e)||storedAfter.has(e)&&!prior.has(e)||e.kind==='placement'&&storedAfter.has(e))return e
+  if(e.kind==='placement')return undefined
+  const children=storedBefore.directChildren(e).sort((a,b)=>endpointKey(a).localeCompare(endpointKey(b)))
+  for(const child of children){const candidate=successor(child);if(candidate&&next.has(candidate))return candidate}
+  if(e.kind==='group'&&storedAfter.has(e))return e
+ }
  for(const edge of edges){
   const [from,to]=edgeEndpoints(edge)
-  if(!prior.has(from)||!prior.has(to)||!next.has(from)||!next.has(to))continue
-  const [a,b]=projected(prior,from,to),[x,y]=projected(next,from,to)
-  const f=!sameEndpoint(a,x)&&x.kind!=='placement'?x:from,t=!sameEndpoint(b,y)&&y.kind!=='placement'?y:to
-  if(!sameEndpoint(f,from)||!sameEndpoint(t,to))out.push(withEndpoints(edge,f,t))
+  if(!storedBefore.has(from)||!storedBefore.has(to))continue
+  const a=successor(from),b=successor(to)
+  // Deleted placements remain recoverable in Trash; removed containers do not.
+  if(!a||!b){if((!a&&from.kind!=='placement')||(!b&&to.kind!=='placement'))archives.push(edge);continue}
+  const [oldA,oldB]=projected(storedBefore,from,to),[newA,newB]=projected(storedAfter,a,b)
+  const f=(!sameEndpoint(oldA,newA)||!sameEndpoint(a,from))&&newA.kind!=='placement'?newA:a
+  const t=(!sameEndpoint(oldB,newB)||!sameEndpoint(b,to))&&newB.kind!=='placement'?newB:b
+  if(sameEndpoint(f,t)||storedAfter.contains(f,t)||storedAfter.contains(t,f)){archives.push(edge);continue}
+  if(!sameEndpoint(f,from)||!sameEndpoint(t,to))redirects.push(withEndpoints(edge,f,t))
  }
- return out
+ return {redirects,archives}
 }
 export const connectionPayload=(c:Connection)=>{const v={...defaultConnectionStyle,...c};return JSON.stringify([v.originId,v.explanation,v.label,v.direction,v.route,v.fromAnchor,v.toAnchor])}
 export const orderedPairKey=(c:Connection)=>JSON.stringify(edgeEndpoints(c).map(endpointKey))
@@ -98,7 +101,8 @@ export class ConnectionConflictError extends Error{
 }
 // Membership changes may merge formerly distinct ordered pairs. Never infer or
 // synthesize intellectual metadata: explicit choices may copy reviewed fields
-// from frozen originals only. Exact duplicates are archived.
+// from frozen originals only. By default a stationary edge wins, then the
+// stable connection ID; other original records are archived unchanged.
 export function planConnectionConsolidation(before:Connection[],after:Connection[],redirects:Connection[],decisions:ConnectionMergeDecision[]=[]){
  if(!Array.isArray(decisions)||decisions.some(d=>!d||typeof d.survivorId!=='string'||!d.expected||typeof d.expected!=='object'||Array.isArray(d.expected)))throw new Error('Invalid connection review choices')
  const old=new Map(before.map(c=>[c.id,c])),changed=new Map(redirects.map(c=>[c.id,c])),buckets=new Map<string,Connection[]>()
@@ -111,7 +115,7 @@ export function planConnectionConsolidation(before:Connection[],after:Connection
   let survivor=sorted[0]
   if(new Set(bucket.map(connectionPayload)).size>1){
    const choice=decisions.find(d=>bucket.some(c=>c.id===d.survivorId))
-   if(!choice){conflicts.push(originals);continue}
+   if(!choice){if(decisions.length){conflicts.push(originals);continue}}else{
    if(Object.keys(choice.expected).length!==originals.length||originals.some(c=>choice.expected[c.id]!==connectionFingerprint(c)))throw new Error('Connection review changed; review the complete originals again')
    survivor=bucket.find(c=>c.id===choice.survivorId)!;used.add(choice)
    if(choice.sources!==undefined){
@@ -123,6 +127,7 @@ export function planConnectionConsolidation(before:Connection[],after:Connection
      survivor={...survivor,[key]:({...defaultConnectionStyle,...source})[key]}
     }
     changed.set(survivor.id,survivor)
+   }
    }
   }
   for(const c of originals)if(c.id!==survivor.id){archives.push(c);archived.add(c.id)}

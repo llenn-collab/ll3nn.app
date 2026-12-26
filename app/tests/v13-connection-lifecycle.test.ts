@@ -16,65 +16,71 @@ const nested=(l:ReturnType<typeof openLibrary>,a:string,b:string,c:string)=>{
  const outer=l.group([a,c])[0].groupId!
  return {inner,outer,edge:l.readWorkspace(l.placement(a).workspaceId).connections.find(e=>e.id===edge.id)!}
 }
-it('whole-group Pull remaps nested typed edges, metadata and origin',()=>{
+it('Pull from nested group is independent and leaves source graph unchanged',()=>{
  const {l,w,dest,a,b,c}=setup()
  try{
-  const {inner,edge}=nested(l,a.id,b.id,c.id),source=l.readWorkspace(w.id)
-  l.pull(a.id,dest.id,{x:0,y:0,width:100},a.revisionId,true)
-  const copied=l.readWorkspace(dest.id),copyA=copied.placements.find(p=>p.originId===a.id)!,copyC=copied.placements.find(p=>p.originId===c.id)!
-  const mapped=pathOf(copyA)[1].id
-  expect(mapped).not.toBe(inner)
-  expect(copied.connections).toEqual([expect.objectContaining({...edge,id:expect.any(String),workspaceId:dest.id,fromId:mapped,toId:copyC.id,originId:edge.id})])
-  l.undo(dest.id);expect(l.readWorkspace(dest.id).placements).toHaveLength(0)
+  nested(l,a.id,b.id,c.id);const before=l.readWorkspace(w.id)
+  expect(()=>l.pull(a.id,dest.id,{x:0,y:0,width:100},a.revisionId,true)).toThrow(/individual material/)
+  const copy=l.pull(a.id,dest.id,{x:0,y:0,width:100},a.revisionId)
+  expect(copy).toMatchObject({originId:a.id,groupId:null,groupPath:null,sectionId:null,locked:false})
+  const copied=l.readWorkspace(dest.id);expect(copied.placements).toHaveLength(1);expect(copied.connections).toEqual([])
+  l.undo(dest.id);expect(l.readWorkspace(dest.id).placements).toEqual([])
   l.redo(dest.id);expect(l.readWorkspace(dest.id)).toEqual(copied)
-  expect(l.readWorkspace(w.id)).toEqual(source)
- }finally{l.close()}
-})
-it('Push automatically includes typed internal edges of complete selected groups',()=>{
- const {l,w,dest,a,b,c}=setup()
- try{
-  const {edge}=nested(l,a.id,b.id,c.id)
-  const [p]=l.push([a.id,b.id,c.id],[dest.id])
-  expect(p.changes).toContainEqual(expect.objectContaining({operation:'connect',source:expect.objectContaining({id:edge.id,fromKind:'group'})}))
-  l.accept(p.id,l.review(p.id).token)
-  const copied=l.readWorkspace(dest.id),copyA=copied.placements.find(p=>p.originId===a.id)!,copyC=copied.placements.find(p=>p.originId===c.id)!
-  expect(copied.connections).toContainEqual(expect.objectContaining({fromKind:'group',fromId:pathOf(copyA)[1].id,toId:copyC.id,originId:edge.id,label:'nested label'}))
- }finally{l.close()}
-})
-it('an explicit typed Push resolves already transferred group and section owners by member lineage',()=>{
- const {l,w,dest,a,b,c}=setup()
- try{
-  const g=l.group([a.id,b.id])[0].groupId!
-  const s=l.createSection(w.id,'Source section',{x:200,y:0,width:120,height:120},[c.id])
-  const q=l.pull(a.id,dest.id,{x:0,y:0,width:100},a.revisionId,true)
-  const r=l.pull(c.id,dest.id,{x:226,y:0,width:100},c.revisionId)
-  const targetSection=l.createSection(dest.id,'Destination section',{x:200,y:0,width:120,height:120},[r.id])
-  const edge=l.connect(g,s.id,'typed','group','section')
-  const [p]=l.push([],[dest.id],{connectionIds:[edge.id]})
-  l.accept(p.id,l.review(p.id).token)
-  expect(l.readWorkspace(dest.id).connections).toContainEqual(expect.objectContaining({fromKind:'group',fromId:q.groupId,toKind:'section',toId:targetSection.id,originId:edge.id,explanation:'typed'}))
- }finally{l.close()}
-})
-it('connected section cannot silently disappear when its last member leaves',()=>{
- const {l,w,a,c}=setup()
- try{
-  const s=l.createSection(w.id,'Connected',{x:0,y:0,width:100,height:120},[a.id])
-  l.connect(s.id,c.id,'owner authored','section')
-  const before=l.readWorkspace(w.id)
-  expect(()=>l.transformSelection([a.id],{x:0,y:0},{x:0,y:0},1,null)).toThrow(/connection/i)
   expect(l.readWorkspace(w.id)).toEqual(before)
  }finally{l.close()}
 })
-it('section unwrap requires an explicit typed inheritor and preserves edge identity through history',()=>{
+
+it('Push of complete nested groups sends only independent material and no connections',()=>{
+ const {l,w,dest,a,b,c}=setup()
+ try{
+  nested(l,a.id,b.id,c.id)
+  const before=l.readWorkspace(w.id)
+  const [p]=l.push([a.id,b.id,c.id],[dest.id])
+  expect(p.changes).toHaveLength(3)
+  expect(p.changes.every(c=>c.operation==='upsert'&&c.source.groupId===null&&c.source.groupPath===null&&c.source.sectionId===null)).toBe(true)
+  l.accept(p.id,l.review(p.id).token)
+  const copied=l.readWorkspace(dest.id)
+  expect(copied.placements).toHaveLength(3)
+  expect(copied.placements.every(p=>!p.groupId&&!p.groupPath&&!p.sectionId)).toBe(true)
+  expect(copied.connections).toEqual([]);expect(l.readWorkspace(w.id)).toEqual(before)
+ }finally{l.close()}
+})
+
+it('explicit connection-only and mixed transfer requests are rejected atomically',()=>{
+ const {l,w,dest,a,b,c}=setup()
+ try{
+  const g=l.group([a.id,b.id])[0].groupId!
+  const edge=l.connect(g,c.id,'typed','group')
+  const before=l.readWorkspace(w.id)
+  expect(()=>l.push([],[dest.id],{connectionIds:[edge.id]})).toThrow(/material only/)
+  expect(()=>l.push([a.id],[dest.id],{disconnectIds:[edge.id]})).toThrow(/material only/)
+  expect(l.listProposals(w.id)).toEqual([]);expect(l.readWorkspace(w.id)).toEqual(before)
+ }finally{l.close()}
+})
+
+it('last-member exit transfers a disappearing section edge atomically and supports undo/redo',()=>{
+ const {l,w,a,c}=setup()
+ try{
+  const s=l.createSection(w.id,'Connected',{x:0,y:0,width:100,height:120},[a.id])
+  const edge=l.connect(s.id,c.id,'owner authored','section')
+  const before=l.readWorkspace(w.id)
+  l.transformSelection([a.id],{x:0,y:0},{x:0,y:0},1,null)
+  const after=l.readWorkspace(w.id)
+  expect(after.sections).toEqual([])
+  expect(after.connections).toMatchObject([{id:edge.id,fromId:a.id,fromKind:'placement',toId:c.id,explanation:'owner authored'}])
+  l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before)
+  l.redo(w.id);expect(l.readWorkspace(w.id)).toEqual(after)
+ }finally{l.close()}
+})
+
+it('section unwrap transfers to its direct group successor and preserves edge identity through history',()=>{
  const {l,w,a,b,c}=setup()
  try{
   const g=l.group([a.id,b.id])[0].groupId!
   const s=l.createSection(w.id,'Connected',{x:0,y:0,width:250,height:120},[a.id,b.id])
   const e=l.connect(s.id,c.id,'owner authored','section')
   const before=l.readWorkspace(w.id)
-  expect(()=>l.deleteSection(s.id)).toThrow(/inherit/i)
-  expect(l.readWorkspace(w.id)).toEqual(before)
-  l.deleteSection(s.id,false,{[e.id]:{kind:'group',id:g}})
+  l.deleteSection(s.id)
   const after=l.readWorkspace(w.id)
   expect(after.sections).toEqual([])
   expect(after.connections).toEqual([expect.objectContaining({id:e.id,fromKind:'group',fromId:g,explanation:'owner authored'})])
@@ -112,21 +118,20 @@ it('ungroup never bypasses locked group protection',()=>{
   expect(l.readWorkspace(w.id)).toEqual(before)
  }finally{l.close()}
 })
-it('conflicting external payloads require explicit owner choice; archives retain exact originals',async()=>{
+it('conflicting external payloads consolidate deterministically and archive exact originals',()=>{
  const {l,w,a,b,c}=setup()
  try{
   const first=l.connect(a.id,c.id,'first'),second=l.connect(b.id,c.id,'second')
   const before=l.readWorkspace(w.id)
-  expect(()=>l.group([a.id,b.id])).toThrow(/review.*connection|connection.*review/i)
-  expect(l.readWorkspace(w.id)).toEqual(before)
-  const {connectionFingerprint}=await import('../src/core/connectionGraph')
-  const group=l.group([a.id,b.id],[{survivorId:second.id,expected:Object.fromEntries(before.connections.map(e=>[e.id,connectionFingerprint(e)]))}])[0].groupId
-  expect(l.readWorkspace(w.id).connections).toEqual([expect.objectContaining({id:second.id,fromKind:'group',fromId:group,explanation:'second'})])
-  expect(l.removedConnections(w.id)).toContainEqual(expect.objectContaining({id:first.id,fromId:a.id,fromKind:'placement',explanation:'first'}))
+  const [survivor,loser]=[first,second].sort((x,y)=>x.id.localeCompare(y.id))
+  const group=l.group([a.id,b.id])[0].groupId
+  expect(l.readWorkspace(w.id).connections).toEqual([expect.objectContaining({id:survivor.id,fromKind:'group',fromId:group,explanation:survivor.explanation})])
+  expect(l.removedConnections(w.id)).toEqual([loser])
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before);expect(l.removedConnections(w.id)).toEqual([])
-  l.redo(w.id);expect(l.removedConnections(w.id)).toHaveLength(1)
+  l.redo(w.id);expect(l.removedConnections(w.id)).toEqual([loser])
  }finally{l.close()}
 })
+
 it('duplicate consolidation archives the original and rejects stale merge choices',async()=>{
  const {l,w,a,b,c}=setup()
  try{
@@ -143,46 +148,48 @@ it('duplicate consolidation archives the original and rejects stale merge choice
   expect(()=>l.group([a.id,b.id],[{survivorId:first.id,expected:Object.fromEntries(before.connections.map(e=>[e.id,connectionFingerprint(e)]))}])).toThrow(/changed|review/i)
  }finally{l.close()}
 })
-it('section deletion archives each explicitly chosen edge and restores the original on undo',()=>{
+it('section deletion archives its collective edge and restores the original on undo',()=>{
  const {l,w,a,c}=setup()
  try{
   const s=l.createSection(w.id,'Connected',{x:0,y:0,width:100,height:120},[a.id])
   const e=l.connect(s.id,c.id,'owner authored','section')
   const before=l.readWorkspace(w.id)
-  expect(()=>l.deleteSection(s.id,true)).toThrow(/inherit|archive/i)
-  l.deleteSection(s.id,true,{[e.id]:null})
+  l.deleteSection(s.id,true)
   expect(l.readWorkspace(w.id).sections).toEqual([])
   expect(l.removedConnections(w.id)).toContainEqual(expect.objectContaining({id:e.id,fromKind:'section',fromId:s.id,explanation:e.explanation}))
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before);expect(l.removedConnections(w.id)).toEqual([])
  }finally{l.close()}
 })
-it('an approved edge cannot silently rebind to changed destination membership',()=>{
- const {l,w,dest,a,b,c,d}=setup()
+it('legacy pending connection proposals stay intact but cannot be accepted or refreshed',()=>{
+ const {l,w,dest,a,b,c}=setup()
  try{
-  const g=l.group([a.id,b.id])[0].groupId!,copy=l.pull(a.id,dest.id,{x:0,y:0,width:100},a.revisionId,true)
-  l.pull(c.id,dest.id,{x:226,y:0,width:100},c.revisionId)
-  const edge=l.connect(g,c.id,'typed','group')
-  const [p]=l.push([],[dest.id],{connectionIds:[edge.id]})
-  const token=l.review(p.id).token
-  const extra=l.pull(d.id,dest.id,{x:339,y:0,width:100},d.revisionId)
-  l.group([copy.id,extra.id])
-  expect(l.review(p.id).token).not.toBe(token)
-  expect(()=>l.accept(p.id,token)).toThrow(/review changed/i)
-  expect(l.proposal(p.id).status).toBe('pending')
+  const edge=l.connect(a.id,c.id,'legacy')
+  const [p]=l.push([a.id],[dest.id])
+  const changes=[...p.changes,{id:'legacy-edge',operation:'connect',source:edge,targetId:null,sourceEndpoints:[a.id,c.id]}]
+  l.db.prepare('UPDATE proposals SET changes=? WHERE id=?').run(JSON.stringify(changes),p.id)
+  const before=l.readWorkspace(dest.id),r=l.review(p.id)
+  expect(r.blocked.join(' ')).toMatch(/material-only/)
+  expect(()=>l.accept(p.id,r.token)).toThrow(/material-only/)
+  expect(()=>l.updatePush([p.id])).toThrow(/material-only/)
+  expect(l.proposal(p.id).changes).toEqual(changes);expect(l.readWorkspace(dest.id)).toEqual(before)
+  expect(l.withdraw(p.id).status).toBe('withdrawn')
  }finally{l.close()}
 })
-it('a revised Push refreshes its typed owner snapshots after a structural change',()=>{
+
+it('revised Push does not transmit source membership or connections',()=>{
  const {l,w,dest,a,b,c,d}=setup()
  try{
-  const edge=l.connect(a.id,d.id,'edge')
-  const [p]=l.push([a.id,d.id],[dest.id],{connectionIds:[edge.id]})
-  const group=l.group([a.id,b.id])[0].groupId!
+  l.connect(a.id,d.id,'edge')
+  const [p]=l.push([a.id,d.id],[dest.id])
+  l.group([a.id,b.id])
   l.updatePush([p.id],{[p.id]:p.version})
   const updated=l.proposal(p.id)
-  const change=updated.changes.find(c=>c.operation==='connect')!
-  expect(change).toMatchObject({source:{fromKind:'group',fromId:group},sourceEndpoints:[group,d.id],sourceOwners:[expect.objectContaining({endpoint:{kind:'group',id:group}}),expect.objectContaining({endpoint:{kind:'placement',id:d.id}})]})
+  expect(updated.changes.every(c=>c.operation==='upsert'&&c.source.groupId===null&&c.source.sectionId===null)).toBe(true)
+  l.accept(updated.id,l.review(updated.id).token)
+  expect(l.readWorkspace(dest.id).connections).toEqual([])
  }finally{l.close()}
 })
+
 it('a locked external endpoint prevents structural retargeting without partial mutation',()=>{
  const {l,w,a,b,c}=setup()
  try{
@@ -192,18 +199,18 @@ it('a locked external endpoint prevents structural retargeting without partial m
   expect(l.readWorkspace(w.id)).toEqual(before)
  }finally{l.close()}
 })
-it('command preview exposes the conflicting originals without writing history or geometry',async()=>{
+it('legacy conflict preview remains rollback-only with automatic consolidation',async()=>{
  const {l,w,a,b,c}=setup()
  try{
   const {execute}=await import('../src/core/commands')
-  const e1=l.connect(a.id,c.id,'first'),e2=l.connect(b.id,c.id,'second'),before=l.readWorkspace(w.id)
-  const conflicts=execute(l,{type:'previewConnectionConflicts',request:{type:'group',ids:[a.id,b.id]}})
-  expect(conflicts.flat().map(e=>e.id).sort()).toEqual([e1.id,e2.id].sort())
+  const e1=l.connect(a.id,c.id,'first');l.connect(b.id,c.id,'second');const before=l.readWorkspace(w.id)
+  expect(execute(l,{type:'previewConnectionConflicts',request:{type:'group',ids:[a.id,b.id]}})).toEqual([])
   expect(l.readWorkspace(w.id)).toEqual(before)
   expect(l.removedConnections(w.id)).toEqual([])
   l.undo(w.id);expect(l.readWorkspace(w.id).connections.map(e=>e.id)).toEqual([e1.id])
  }finally{l.close()}
 })
+
 it('ungroup accepts per-edge typed direct successors and keeps distinct metadata',()=>{
  const {l,w,a,b,c,d}=setup()
  try{
@@ -220,19 +227,20 @@ it('ungroup accepts per-edge typed direct successors and keeps distinct metadata
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before)
  }finally{l.close()}
 })
-it('historical group Pull uses the frozen graph even after live membership changes',()=>{
+it('historical Pull uses one frozen material revision but never copies source membership',()=>{
  const {l,w,dest,a,b,c}=setup()
  try{
   const {edge}=nested(l,a.id,b.id,c.id),commit=l.commitWorkspace(w.id,'Before changes')
   l.removeConnection(edge.id)
-  l.pullFromCommit(commit.id,a.id,dest.id,{x:0,y:0,width:100},true)
-  const copied=l.readWorkspace(dest.id),copyA=copied.placements.find(p=>p.originId===a.id)!,copyC=copied.placements.find(p=>p.originId===c.id)!
-  expect(copied.placements).toHaveLength(3)
-  expect(copied.connections).toContainEqual(expect.objectContaining({fromKind:'group',fromId:pathOf(copyA)[1].id,toId:copyC.id,originId:edge.id,label:'nested label'}))
+  expect(()=>l.pullFromCommit(commit.id,a.id,dest.id,{x:0,y:0,width:100},true)).toThrow(/individual material/)
+  l.pullFromCommit(commit.id,a.id,dest.id,{x:0,y:0,width:100})
+  const copied=l.readWorkspace(dest.id)
+  expect(copied.placements).toMatchObject([{originId:a.id,groupId:null,sectionId:null}]);expect(copied.connections).toEqual([])
   l.undo(dest.id);expect(l.readWorkspace(dest.id).placements).toHaveLength(0)
   l.redo(dest.id);expect(l.readWorkspace(dest.id)).toEqual(copied)
  }finally{l.close()}
 })
+
 it('partial collective portable export cannot fabricate a live edge for an incomplete group',()=>{
  const {l,w,a,b,c}=setup()
  try{

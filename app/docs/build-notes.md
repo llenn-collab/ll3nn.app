@@ -1,5 +1,9 @@
 # ll3nn Mac v1 execution ledger
 
+## 2026-12-26 · Consolidated source baseline
+
+See [repository status and remaining acceptance gates](../../docs/repository-status.md). All twelve PR heads #33–44 are included; combined verification: 336 tests in 82 files, typecheck and disposable phase-0 restore passed. Source v1.3.0 remains a development candidate, not an authorized production release. Historical entries below refer to their original checkpoints.
+
 ## 2026-12-26 · macOS application icon candidate
 
 The owner-supplied ICNS is packaged by Electron Forge from `app/assets/ll3nn.icns`, without transformation. A regression test fails without the custom icon configuration and passes with it. On macOS arm64, typecheck and all 214 tests in 64 suites passed. The packaged v1.2.0 bundle's Info.plist icon resource matches the supplied ICNS byte-for-byte (SHA-256 0e81ce1c1af1d2fb8a413522cc7ecd97172a24990cd4510269c7e52eb2e72981); strict code-signature verification passed. Bundle identifier and versioned display name remain unchanged. No installation, production library access, version bump or Wayfinder release sign-off.

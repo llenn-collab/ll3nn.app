@@ -11,9 +11,9 @@ The consolidated candidate includes PRs #48–51. All 17 integrated gates passed
 | Area | Canonical location |
 |---|---|
 | Start here | [HANDOFF](../HANDOFF.md), [current state](current-state.md), [this map](repository-status.md) |
-| Product decisions | [product brief](../bundle/product.md), [v1.3 interview](v1.3-interview.md), [glossary](../GLOSSARY.md) |
-| Architecture | [architecture brief](../bundle/architecture.md), app/src/core (headless domain and SQLite), app/src/ui (React renderer), app/src (Electron/CLI adapters) |
-| Movement | app/src/core/movement.ts, app/src/ui/spatial.ts, [revised contract and verification](v1.3-fibonacci-movement.md) |
+| Product decisions | [product brief](../bundle/product.md), [post-v1.3 decisions](post-v1.3-feedback-interview.md), [glossary](../GLOSSARY.md) |
+| Architecture | [patch architecture](post-v1.3-patch-architecture.md), app/src/core (headless domain and SQLite), app/src/ui (React renderer), app/src (Electron/CLI adapters) |
+| Movement | app/src/core/movement.ts, app/src/ui/spatial.ts, [retirement plan](superpowers/plans/2026-12-27-post-v13-chrome-general.md) |
 | Membership and connection lifecycle | app/src/core/membership.ts, connectionGraph.ts, library.ts, [revised contract](v1.3-unified-membership.md) |
 | UI reference | app/src/ui/t3, design-reference, app/docs/t3-source-map.md |
 | Tests / migration | app/tests, app/migrations, app/scripts; use disposable fixture launcher |
@@ -32,7 +32,7 @@ PR #48 implements opt-in Fibonacci movement and closes #17, #18, #19 and #28. PR
 | #16 | Wayfinder complete, 11/11 child issues accepted |
 | #52 | Future exhaustive T3 reference visual/interaction/accessibility parity; not a v1.3.0 blocker |
 
-Architecture 01's global solver is superseded, not deferred. The previous solver tests are historical; current verification is 295 tests across 78 files, TypeScript, package and both packaged workspace interaction checks. See [movement acceptance](v1.3-fibonacci-movement.md). Architecture 02 is implemented under the revised membership/transfer contract; 03–08 remain workstreams as applicable, not separate closure counts. PR 2 verification: 299/299 tests (78 suites), typecheck, package and both packaged workspace interaction checks. Historical source integration evidence is in [integration status](v1.3-integration-status.md).
+The earlier global solver and connection-review checkpoints are superseded. The installed optional movement is scheduled for complete removal in the next patch; typed membership/material-only transfer remains current. See the [patch architecture](post-v1.3-patch-architecture.md).
 
 PR 3 evidence: [contextual controls and T3 catalogue](v1.3-contextual-design-kit.md); 303/303 tests across 79 suites, typecheck, package, pinned resolver replay, packaged contextual controls and catalogue checks.
 

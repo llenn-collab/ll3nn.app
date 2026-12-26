@@ -6,9 +6,11 @@ access_tier: private
 
 # ll3nn · Feature map
 
+**Round 10 patch scope:** Navigation/sidebar and related lifecycle/heading navigation changes deferred. Non-navigation feature plans: cleanup/chrome/General, simple tables, typography/Special, role-driven rhythm and recursive Duplicate. See [implementation plan index](../docs/superpowers/plans/2026-12-27-post-v13-index.md).
+
 [Decisions](product.md) · [Walkthroughs](design.md) · [Engineering checks](architecture.md) · [Terms](glossary.md) · [Current priorities](../HANDOFF.md)
 
-[Mac upgrade plan](upgrade-plan.md) · [Mac v1 execution plan](execution-plan.md) · [First hands-on workflow](product.md) · [Architecture comparison](architecture-options.md)
+[Current patch plans](../docs/superpowers/plans/2026-12-27-post-v13-index.md) · [First hands-on workflow](product.md) · [Architecture comparison](architecture-options.md)
 
 Each row records earlier intended scope and historical open decisions. The v0.4.0 decisions through Q225 in [product](product.md#v040-approved-release-scope--q125225-22-dec-2026) supersede conflicting deferrals below. For actual implementation and remaining verification, use [current release status](../docs/current-state.md). A proposal in this map is not evidence that a capability has shipped.
 

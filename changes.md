@@ -1,5 +1,33 @@
 # Working documentation change log
 
+- 2026-12-27 — Repository cleanup: removed 21 obsolete plans/checkpoints/rejected HTML specimens; consolidated current documentation, retired Fibonacci-only tests and preserved the ordinary movement/undo regression. Historical accepted release and owner records remain. Typecheck and 299/299 tests across 79 suites passed using the disposable fixture launcher; documentation links and diff whitespace checks passed. No production source or data changes.
+
+- 2026-12-27 — Owner deferred navigation/sidebar redesign. Recorded patch scope override, authored architecture comparison and five subsystem implementation plans plus index, reconciled governing docs and handoff. Planning only; installed v1.3.0 unchanged.
+
+- 2026-12-27 — Added third standalone navigation gallery with five full-window environments, 12 projects and 144 synthetic workspaces; verified representative identity, inquiry, direct thought and navigation workflows; recorded limitations. No production implementation.
+
+- 2026-12-27 — Recorded Q110–Q115 and reconciled affected product/design/feature/interface/experience records, status and design reference. Confirmed full-window, scalable project overview preference and optional sections. No application changes.
+
+- 2026-12-27 — Recorded Q103–Q109; reconciled governing product/design/feature/interface/experience maps, glossary, handoff, knowledge, current state, design-reference evaluation and ledger. Confirmed natural spacing arrangements and Special visual marker/pastel direction; navigation remains open. No application changes.
+
+- 2026-12-27 — Recorded Q83–Q102, updated governing product/design/feature/interface/experience maps, glossary, duplication ADR and status docs. Golden-ratio spacing and Special family confirmed; duplication overlap superseded. No application changes.
+
+- 2026-12-27 — Recorded Q68–Q82, inspected owner video, reconciled typography and role-driven spacing requirements across product/design/feature/interface/experience maps, glossary and status docs. No application changes.
+
+- Post-v1.3 Round 5 — Added second standalone navigation gallery with ten non-sidebar interaction models; updated centered table specimen; recorded syntax and DOM smoke checks and limitations. No production implementation.
+
+- Post-v1.3 feedback — Recorded Q62–Q67 and T2, rejected first sidebar gallery, added workspace text hierarchy direction, reconciled duplication ADR and centered table creation; updated governing and status docs. No application changes.
+
+- Post-v1.3 Round 4 — Added local standalone sidebar exploration gallery and table-control specimen; recorded representative JSDOM verification and limitations. No production implementation.
+
+- Post-v1.3 feedback — Recorded Q44–Q61; reconciled governing product/design/feature/interface/experience records, duplication ADR, handoff, knowledge and current state; table settings and lifecycle confirmed, prototype evaluation approved. No application changes.
+
+- Post-v1.3 feedback — Recorded Round 3 Q26–Q43, reconciled product/design/feature/interface/experience maps and status records, added Unclassified workspace glossary term, clarified duplication ADR and table settings direction. No application changes.
+
+- 2026-12-26 — Recorded Round 2 Q11–Q25 and T1 simple tables; updated product, feature, design, interface and experience documents, glossary, handoff, knowledge, current state and ledger; added independent duplication boundary ADR. No application changes.
+
+- 2026-12-26 — Opened post-v1.3 owner feedback interview; recorded Q1–Q10; reconciled product/design/feature/interface maps, removed retired Fibonacci glossary term, marked prior Fibonacci contract historical, and refreshed handoff, knowledge, current state and ledger. No app change.
+
 - 2026-12-21 — Consolidated checkout and recovered library; reconciled canonical brief against supplied upgrade handoff; retained original interview and requirements; added current release status and corrected local paths. Earlier source change log retained in the historical archive.
 
 - 2026-12-22 — Recorded Q225 construction authority, corrected configured remote, inventoried canonical paths, and added isolated Phase 0 verification harness; installed v0.3.0 unchanged.

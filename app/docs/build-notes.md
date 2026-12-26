@@ -1,24 +1,12 @@
 # ll3nn Mac v1 execution ledger
 
+Cleanup verification (2026-12-27): TypeScript typecheck passed; full disposable-fixture suite passed 299/299 tests across 79 files (exit 0). Removed 18 stale Markdown files and three rejected HTML specimens; retired four net obsolete test cases while preserving the general mutation regression and live legacy compatibility. No production source, schema, package, installed app or library changes.
+
+**Current scope:** Navigation/sidebar redesign deferred; see [patch architecture](../../docs/post-v1.3-patch-architecture.md) and [plan index](../../docs/superpowers/plans/2026-12-27-post-v13-index.md). The interview ledger is the single historical record of rounds; the installed baseline remains v1.3.0/schema 9.
+
 ## 2026-12-26 · v1.3.0 accepted and installed
 
 Owner approved interactive design-reference scope (#27), release acceptance (#26), and local installation. Wayfinder #16 accepted 11/11; exhaustive T3 parity is separately tracked in #52. Installed signed v1.3.0 from the verified PR #50–51 candidate at the stable canonical path. Schema 8→9 migration, integrity and foreign-key checks, two pre-upgrade backups, running process, strict signature and single Spotlight-visible v1.3.0 application verified. v1.2.0 retained as a hidden rollback bundle. [Release evidence](../../docs/v1.3-release-gate.md). Earlier checkpoints are historical.
-
-## 2026-12-26 · PR 4 — Integrated release candidate
-
-All 17 fresh technical gates passed, including 303 tests across 79 suites, migration/restore/rollback, signed versioned ARM64 package, native interaction checks, and 36 matched native header states. [Release matrix](../../docs/v1.3-release-gate.md). #27 scope acceptance and explicit #26 owner sign-off remain. No production access or installation.
-
-## 2026-12-26 · PR 3 — Contextual controls and T3 catalogue
-
-Shared structural predicates, sibling-section grouping, section gear, blank retargeted explanations, corrected project identity and interactive local-only source catalogue. Typecheck, 303/303 tests, package, pinned resolver replay, native Canvas/Universe contextual controls and native catalogue passed. [Evidence and remaining #27 scope](../../docs/v1.3-contextual-design-kit.md). No production access or installation.
-
-## 2026-12-26 · PR 2 — Unified membership and material-only transfer
-
-Typed membership planning now covers group, section and root drops, including last-member transfer and deterministic connection consolidation/archive. Pull and Push transfer material only; local connections and destination membership are retained. Normal UI no longer requires merge/inheritance review dialogs. Typecheck, 299/299 tests (78 suites), versioned ARM64 packaging and both packaged Canvas/Universe interaction checks passed. See [revised contract and evidence](../../docs/v1.3-unified-membership.md). No production library access or installation.
-
-## 2026-12-26 · PR 1 — Fibonacci movement
-
-The owner superseded global Fibonacci spacing with opt-in workspace movement; accepted the existing adaptive text sizing. The global solver, normalization, spacing presets and gap enforcement are removed. Thread Details and the configurable Command-Shift-I shortcut toggle movement; the default is off. Existing coordinates and text sizing are retained. See [revised contract and acceptance evidence](../../docs/v1.3-fibonacci-movement.md). Typecheck, 295/295 tests (78 suites), macOS arm64 packaging and both packaged Canvas and Universe interaction checks passed. No production installation or library access.
 
 ## 2026-12-26 · Wayfinder #21 field conflict resolution
 
@@ -142,7 +130,7 @@ Owner requested a clean halt; do not continue feature work until instructed. Bra
 - Last interrupted task: scale benchmark could not reach the CUA daemon because isolated HOME changed its socket path. Patched scripts/release-scale-cua.py to accept an explicit LL3NN_CUA_SOCKET while the app keeps its isolated HOME. Ran baseline and candidate sequentially using copied bundles and identical deterministic schema-3 fixtures (same source hash). Open/zoom/fit/search passed at 2500 and 10000; origin lookup inconsistently failed. Wall times and main process RSS in scale-baseline.log and scale-candidate.log; not renderer frame timings. No claim of full scale certification.
 - CUA prior release step reports include structured elements, Details, Requests and Push, settings, import and fullscreen. New fixture keyboard-create, keyboard-connect, keyboard-group-search, keyboard-undo, keyboard-redo, reopen-connected-details and quit JSON/screenshot evidence. Verified two authored notes, one edge, group ID, undo removal and redo restoration, abandoned empty box removed, reopened persisted graph and Details count. Search field input was observed; not an exhaustive search journey.
 - scripts/release-rollback.cjs passed signature-checked replacement, injected replacement failure/rollback, schema-3 to schema-7 migration and rollback against unchanged separate schema-3 recovery copy; installed app untouched. See rollback.log.
-- [Candidate handback](release-v0.4.0.md) lists results, limitations and local package path. [Contracts](../contracts/README.md) contain interchange and CLI/MCP usage. Remaining feature and verification gaps are explicit; no claim of publish-ready release. No personal data opened or synced. Main unchanged.
+- Candidate handback (historical; `git show adeee43:app/docs/release-v0.4.0.md`) lists results, limitations and local package path. [Contracts](../contracts/README.md) contain interchange and CLI/MCP usage. Remaining feature and verification gaps are explicit; no claim of publish-ready release. No personal data opened or synced. Main unchanged.
 
 ## Version-labelled macOS builds (23 Dec 2026)
 Owner requested visibly distinct version names. The running candidate was quit normally; its generated bundle is now `app/out/ll3nn-darwin-arm64/ll3nn v0.4.0.app` with CFBundleDisplayName ll3nn v0.4.0. The unversioned generated duplicate was retired after the staged labelled copy was signed and verified. The previous installed `ll3nn.app` (0.3.0) is unchanged. CFBundleName, identifier, executable and library identity are unchanged. npm run package now invokes the version-labelling postpackage hook, and the installer resolves the versioned output while retaining its canonical installed path. No production launch, migration or data access. The change is naming only, not a new release certification.
@@ -211,11 +199,11 @@ The fixture launcher ran phase0-verify with schema 7, subprocess isolation and e
 
 ## 2026-12-25 · v1.1 Requests development checkpoint
 
-Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See [Requests decision matrix and evidence](../../docs/v1.1-requests-checkpoint.md). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.
+Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See Requests decision matrix and evidence (historical; `git show adeee43:docs/v1.1-requests-checkpoint.md`). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.
 
 ## 2026-12-25 · visible bounds checkpoint
 
-See [native geometry evidence](../../docs/v1.1-visible-bounds.md): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.
+See native geometry evidence (historical; `git show adeee43:docs/v1.1-visible-bounds.md`): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.
 ## 25 December 2026 · v1.1 interview opened
 
 Recorded the [upgrade board and Requests review](../../docs/v1.1-interview.md). Documentation only. No build, migration or fixture run.
@@ -278,16 +266,8 @@ Introduced the synthetic fixture manifest, Developer Mode read-only inspector an
 
 ### v1.3 integrated candidate (#16)
 
-Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).
+Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. Integration status and blockers (historical; `git show adeee43:docs/v1.3-integration-status.md`).
 
 ### v1.3.0 release-gate candidate (#26)
 
 Schema 9 migration mirror and packaged rollback fixture verified, 299 tests in 78 suites, typecheck, exact-row restore, versioned arm64 package and strict signature passed. Integrated native comparison: 36/36 captures, zero hard geometry failures, 44 unresolved deviations, strict exit 1. See [release gate](../../docs/v1.3-release-gate.md). No installation.
-
-
-## 26 Dec — architecture 01 root spatial authority checkpoint
-Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](../../docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.
-
-
-### Candidate 02 — connection lifecycle (2026-12-26)
-Shared typed graph, live/historical nested-group transfer, conflict preview, explicit inheritance/archive and stale-review rejection implemented. Integration verification: 334/334 tests, 80 files; typecheck and phase-0 exact-row restore passed. See [../../docs/v1.3-connection-lifecycle.md](../../docs/v1.3-connection-lifecycle.md) for remaining acceptance; keep #21 open. Consolidate through #42 then #43, no individual constituent merges.

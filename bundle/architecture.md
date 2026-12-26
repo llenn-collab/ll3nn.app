@@ -6,7 +6,7 @@ access_tier: private
 
 # ll3nn — Engineering boundaries and estimates
 
-The first hands-on target is Mac only (Q54). The owner requires an independently executable, inspectable and testable core. Replacing the GUI must preserve data and operations. Swift and SwiftUI are excluded. The [execution plan](execution-plan.md) starts with Electron, TypeScript, React and SQLite as engineering defaults.
+The first hands-on target is Mac only (Q54). The owner requires an independently executable, inspectable and testable core. Replacing the GUI must preserve data and operations. Swift and SwiftUI are excluded. The execution plan (historical; `git show adeee43:bundle/execution-plan.md`) starts with Electron, TypeScript, React and SQLite as engineering defaults.
 
 See the [architecture comparison](architecture-options.md) for alternatives and measurement criteria (Q107).
 
@@ -70,7 +70,7 @@ Test one recipient, a subset and all shared owners through Push. Omit two owners
 
 ## Desktop shell checks · 2026-12-21
 
-Keep the camera independent of shell layout. Verify pointer placement at different zoom levels and sidebar widths. Round-trip structured inline references through storage, CLI and desktop without depending on rendered HTML. Include chip labels in search. Verify that opening a preview leaves ownership and placement unchanged. See [milestone 1](execution-plan.md).
+Keep the camera independent of shell layout. Verify pointer placement at different zoom levels and sidebar widths. Round-trip structured inline references through storage, CLI and desktop without depending on rendered HTML. Include chip labels in search. Verify that opening a preview leaves ownership and placement unchanged. See milestone 1 (historical; `git show adeee43:bundle/execution-plan.md`).
 
 ## Proposal checks · Q82–84
 

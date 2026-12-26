@@ -1,5 +1,7 @@
 # ll3nn desktop interface map
 
+> **Round 10:** Keep existing navigation and sidebar; no new Library Home, inquiry, scope or landmark navigator. Retain existing routes and panel behavior. Approved non-navigation control changes are planned in the [architecture](post-v1.3-patch-architecture.md).
+
 Engineering guide for v1.0.0. Follow the [product brief](../bundle/product.md) for behavior and the [T3 source kit](../upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md) for visual references. The kit includes relevant original components, CSS and computed tokens. No full T3 checkout is needed.
 
 | When a feature affects… | Put it here | T3 kit family |

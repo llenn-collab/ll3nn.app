@@ -1,5 +1,7 @@
 # T3 reference library — developer only
 
+**Scope:** Owner rejected all three navigation galleries and deferred sidebar redesign. Obsolete specimens removed from working tree; evaluation decisions remain in the [interview](../docs/post-v1.3-feedback-interview.md). The original T3 kit and interactive source catalogue remain the design reference.
+
 Owner-approved separation, 24 December 2026. T3 is the design authority, not the feature backlog. The live ll3nn application must only expose functioning ll3nn operations. Do not add fake controls, navigation entries, providers or T3 brand identity to the application.
 
 ## Open the catalogue

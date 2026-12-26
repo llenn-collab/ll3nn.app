@@ -1,24 +1,10 @@
 # ll3nn · Durable knowledge
 
+**Current scope:** Navigation/sidebar redesign deferred; see [patch architecture](docs/post-v1.3-patch-architecture.md) and [plan index](docs/superpowers/plans/2026-12-27-post-v13-index.md). The interview ledger is the single historical record of rounds; the installed baseline remains v1.3.0/schema 9.
+
 ## 2026-12-26 · v1.3.0 accepted and installed
 
 Owner approved interactive design-reference scope (#27), release acceptance (#26), and local installation. Wayfinder #16 accepted 11/11; exhaustive T3 parity is separately tracked in #52. Installed signed v1.3.0 from the verified PR #50–51 candidate at the stable canonical path. Schema 8→9 migration, integrity and foreign-key checks, two pre-upgrade backups, running process, strict signature and single Spotlight-visible v1.3.0 application verified. v1.2.0 retained as a hidden rollback bundle. [Release evidence](docs/v1.3-release-gate.md). Earlier checkpoints are historical.
-
-## 2026-12-26 · PR 4 — Integrated release candidate
-
-All 17 fresh technical gates passed, including 303 tests across 79 suites, migration/restore/rollback, signed versioned ARM64 package, native interaction checks, and 36 matched native header states. [Release matrix](docs/v1.3-release-gate.md). #27 scope acceptance and explicit #26 owner sign-off remain. No production access or installation.
-
-## 2026-12-26 · PR 3 — Contextual controls and T3 catalogue
-
-Shared structural predicates, sibling-section grouping, section gear, blank retargeted explanations, corrected project identity and interactive local-only source catalogue. Typecheck, 303/303 tests, package, pinned resolver replay, native Canvas/Universe contextual controls and native catalogue passed. [Evidence and remaining #27 scope](docs/v1.3-contextual-design-kit.md). No production access or installation.
-
-## 2026-12-26 · PR 2 — Unified membership and material-only transfer
-
-Typed membership planning now covers group, section and root drops, including last-member transfer and deterministic connection consolidation/archive. Pull and Push transfer material only; local connections and destination membership are retained. Normal UI no longer requires merge/inheritance review dialogs. Typecheck, 299/299 tests (78 suites), versioned ARM64 packaging and both packaged Canvas/Universe interaction checks passed. See [revised contract and evidence](docs/v1.3-unified-membership.md). No production library access or installation.
-
-## 2026-12-26 · PR 1 — Fibonacci movement
-
-The owner superseded global Fibonacci spacing with opt-in workspace movement; accepted the existing adaptive text sizing. The global solver, normalization, spacing presets and gap enforcement are removed. Thread Details and the configurable Command-Shift-I shortcut toggle movement; the default is off. Existing coordinates and text sizing are retained. See [revised contract and acceptance evidence](docs/v1.3-fibonacci-movement.md). Typecheck, 295/295 tests (78 suites), macOS arm64 packaging and both packaged Canvas and Universe interaction checks passed. No production installation or library access.
 
 ## 0.5.4 reference and hardening authority · owner, 2026-12-24
 

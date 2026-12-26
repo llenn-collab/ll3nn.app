@@ -1,5 +1,7 @@
 # Private Intelligence System experience
 
+> Round 10: owner rejects artificial-looking navigation prototypes and defers navigation/sidebar redesign; keep existing navigation experience. Focus patch on finalized non-navigation upgrades. [Architecture](post-v1.3-patch-architecture.md).
+
 > Historical interview sketch (through round fifteen). Superseded for implementation by [the current product brief](../bundle/product.md) and [current release status](current-state.md). Do not treat the earlier first-trial proposal as a current requirement.
 
 The purpose is to improve how the owner thinks, develops ideas and acts, from a quick errand to a years-long investigation. A central test is whether the owner can discover a useful indirect connection without repeating the work of linking everything by hand.

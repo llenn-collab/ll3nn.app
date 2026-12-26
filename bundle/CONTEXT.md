@@ -11,8 +11,7 @@ Choose the home for the change. Open another topic only to reconcile a dependenc
 
 | Question | Working input and output |
 | --- | --- |
-| What should we improve after v0.1.0? | [Upgrade plan](upgrade-plan.md) |
-| What was the original build plan? | [Execution plan](execution-plan.md) |
+| What is the current patch plan? | [Implementation plan index](../docs/superpowers/plans/2026-12-27-post-v13-index.md) |
 | What did the owner agree to? | [Product](product.md) |
 | What happens during use? | [Design](design.md) |
 | What must be preserved or tested? | [Architecture](architecture.md) |

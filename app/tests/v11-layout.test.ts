@@ -63,11 +63,9 @@ test('library Tidy moves three groups and four loose items as seven units and pr
   l.undo(w.id);expect(l.readWorkspace(w.id).placements).toEqual(initial)
  }finally{l.close()}
 })
-test('legacy global spacing preferences do not enable movement',()=>{
+test('legacy global spacing preferences are ignored',()=>{
  const ui=readUISettings({fibonacciSpacing:true,fibonacciMax:89} as never)
- expect(ui.fibonacciMovementWorkspaces).toEqual({})
  expect(ui).not.toHaveProperty('fibonacciSpacing')
- expect(updateUISettings(defaultUISettings,{fibonacciMovementWorkspaces:{a:true}}).fibonacciMovementWorkspaces).toEqual({a:true})
 })
 
 import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,dropTarget,nearestFreeOrigin} from '../src/core/arrangement'

@@ -2,7 +2,7 @@
 
 This is the canonical working repository. The application is local-first and the user library is private. Do not add local databases, backup archives, or build products to Git.
 
-Start with [HANDOFF.md](HANDOFF.md) and [current release status](docs/current-state.md). The [product brief](bundle/product.md), [design](bundle/design.md), [architecture](bundle/architecture.md), [upgrade plan](bundle/upgrade-plan.md) and [knowledge](KNOWLEDGE.md) preserve the creation decisions.
+Start with [HANDOFF.md](HANDOFF.md) and [current release status](docs/current-state.md). The [product brief](bundle/product.md), [design](bundle/design.md), [architecture](bundle/architecture.md), [current implementation plans](docs/superpowers/plans/2026-12-27-post-v13-index.md) and [knowledge](KNOWLEDGE.md) preserve the creation decisions.
 
 ## Directory map
 
@@ -44,4 +44,4 @@ The system-managed locator at `~/Library/Application Support/ll3nn/library-locat
 
 The existing implementation history is preserved on branch `main`, tracking the configured application remote. Development increments use the intended construction branch and are committed and pushed only after verification and staged-content inspection; never force push. The local data, archives, handoff kit, evidence and application are excluded by Git ignore rules. Personal knowledge synchronization is a separate, manual-only future workflow and must never upload plaintext into this source repository.
 
-The release-candidate limitations are documented in `app/docs/build-notes.md`. Consolidation does not complete the outstanding release C verification gates.
+Current scope and verification are documented in [current state](docs/current-state.md) and [build notes](app/docs/build-notes.md).

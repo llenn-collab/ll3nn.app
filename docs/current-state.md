@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-26 · v1.3.0 accepted and installed
+
+Owner approved interactive design-reference scope (#27), release acceptance (#26), and local installation. Wayfinder #16 accepted 11/11; exhaustive T3 parity is separately tracked in #52. Installed signed v1.3.0 from the verified PR #50–51 candidate at the stable canonical path. Schema 8→9 migration, integrity and foreign-key checks, two pre-upgrade backups, running process, strict signature and single Spotlight-visible v1.3.0 application verified. v1.2.0 retained as a hidden rollback bundle. [Release evidence](v1.3-release-gate.md). Earlier checkpoints are historical.
+
 ## 2026-12-26 · PR 4 — Integrated release candidate
 
 All 17 fresh technical gates passed, including 303 tests across 79 suites, migration/restore/rollback, signed versioned ARM64 package, native interaction checks, and 36 matched native header states. [Release matrix](v1.3-release-gate.md). #27 scope acceptance and explicit #26 owner sign-off remain. No production access or installation.

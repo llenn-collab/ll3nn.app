@@ -4,7 +4,7 @@ This is the current source-development map. Historical handoff entries are evide
 
 ## Source and release status
 
-All twelve PR heads #33–44 are ancestors of the consolidated candidate. The original Wayfinder changes, Candidate 01 root spatial authority, Candidate 02 connection graph, v1.3.0 release scaffolding and the exact owner-supplied ICNS are included. The combined source passed TypeScript typecheck, 336 tests across 82 files, phase-0 subprocess isolation and exact-row fixture restore. No production installation or data migration was performed. The last documented installed version is v1.2.0; source version is v1.3.0. **Release remains BLOCKED** by the outstanding acceptance gates below. Merging source does not approve a release.
+The consolidated candidate includes PRs #48–51. All 17 integrated gates passed, including 303 tests (79 suites), the matched 36-state native header matrix, strict package signature and disposable migration/rollback. The owner accepted the interactive reference, approved release acceptance and authorized installation. **v1.3.0 is installed and running at the canonical path; schema 9 is verified. Wayfinder #16: 11/11 accepted.** The exhaustive parity follow-up is tracked separately in [#52](https://github.com/llenn-collab/ll3nn.app/issues/52). The previous bundle and private schema-8 backups are retained locally, outside Spotlight and Git. See [release evidence](v1.3-release-gate.md).
 
 ## Where to look
 
@@ -22,14 +22,15 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 
 ## Wayfinder acceptance map
 
-PR 1 replaced the global solver and closed #17, #18, #19 and #28. PR 2 implements unified membership, deterministic local connection ownership and material-only transfer for #21. With previously closed #23–25, acceptance of PR 2 yields eight of eleven child issues closed. PR 3 (#50) merged, closing #22. Nine of eleven child issues are closed. PR 4 verifies the integrated candidate; #27 and explicit #26 sign-off remain open.
+PR #48 implements opt-in Fibonacci movement and closes #17, #18, #19 and #28. PR #49 closes #21 under the revised unified membership contract. PR #50 closes #22 and implements the interactive design reference accepted for #27. PR #51 completes the technical release gate. Together with #23–25, all eleven v1.3.0 acceptance issues are resolved.
 
-| Issue | Next gate |
+| Issue | Disposition |
 |---|---|
 | #22 | Closed by PR #50; native Canvas and Universe acceptance passed |
-| #27 | PR 3: interactive catalogue and project identity implemented; exhaustive upstream visual/interaction/AX parity remains open |
-| #26 | PR 4: all 17 integrated technical gates passed; #27 acceptance and explicit owner release sign-off pending |
-| #16 | Parent integration and acceptance map; stays open until all gates met |
+| #27 | Accepted interactive catalogue and project identity; exhaustive parity tracked separately in #52 |
+| #26 | All 17 integrated technical gates passed; owner sign-off and local installation verified |
+| #16 | Wayfinder complete, 11/11 child issues accepted |
+| #52 | Future exhaustive T3 reference visual/interaction/accessibility parity; not a v1.3.0 blocker |
 
 Architecture 01's global solver is superseded, not deferred. The previous solver tests are historical; current verification is 295 tests across 78 files, TypeScript, package and both packaged workspace interaction checks. See [movement acceptance](v1.3-fibonacci-movement.md). Architecture 02 is implemented under the revised membership/transfer contract; 03–08 remain workstreams as applicable, not separate closure counts. PR 2 verification: 299/299 tests (78 suites), typecheck, package and both packaged workspace interaction checks. Historical source integration evidence is in [integration status](v1.3-integration-status.md).
 

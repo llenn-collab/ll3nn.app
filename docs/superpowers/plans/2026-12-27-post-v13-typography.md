@@ -42,10 +42,10 @@
 **Files:** typography.ts, preferences.ts, new app/tests/post-v13-typography-profile.test.ts.
 **Interfaces:** RoleStyle, GapMatrix, SpacingProfile per spec; TypographyPreferences {global:TypographyProfile; projects:Record<string,Partial<SpacingProfile>>; workspaces:Record<string,TypographyStyleOverrides>}; resolveTypography(ui:UISettings,projectId:string|null,workspaceId:string):EffectiveTypography; resolveRoleStyle(effective:EffectiveTypography,role:TextRole,theme:'light'|'dark'):ResolvedRoleStyle; normalizeTypography(raw:unknown):TypographyPreferences; updateTypography(old:TypographyPreferences,patch:TypographyPatch):TypographyPreferences deep scoped merge. Effective contains spacing and resolved styles, not persisted state.
 
-- [ ] Test phi base 14 gives H37/S23/B14, base16 gives42/26/16; explicit H override 30 stays on base change, reset restores generated value. Opacity 1/.85/.70, theme white/black; pastel toggle initial true (proposal), inline false. Verify exact vertical matrix and horizontal21, two project IDs isolated, project reset inherits global, workspace override affects only style, malformed NaN/negative/corrupt matrix rejected/normalized without losing valid siblings. Validate bounds using existing preference patterns.
-- [ ] npm test -- tests/post-v13-typography-profile.test.ts tests/ui-settings.test.ts tests/phase1-preferences.test.ts; expect red.
-- [ ] Implement immutable defaults and deep merge; normalize old UI settings; effective project by ID from navigation membership, not UI filter. Shared resolution for all renderers/core.
-- [ ] Repeat tests/typecheck; commit "resolve inherited typography and spacing profiles".
+- [x] Test phi base 14 gives H37/S23/B14, base16 gives42/26/16; explicit H override 30 stays on base change, reset restores generated value. Opacity 1/.85/.70, theme white/black; pastel toggle initial true (proposal), inline false. Verify exact vertical matrix and horizontal21, two project IDs isolated, project reset inherits global, workspace override affects only style, malformed NaN/negative/corrupt matrix rejected/normalized without losing valid siblings. Validate bounds using existing preference patterns.
+- [x] npm test -- tests/post-v13-typography-profile.test.ts tests/ui-settings.test.ts tests/phase1-preferences.test.ts; expect red.
+- [x] Implement immutable defaults and deep merge; normalize old UI settings; effective project by ID from navigation membership, not UI filter. Shared resolution for all renderers/core.
+- [x] Repeat tests/typecheck; commit "resolve inherited typography and spacing profiles".
 
 ### Task 3: Role assignment and visual presentation
 

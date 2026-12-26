@@ -1,5 +1,8 @@
 # Working documentation change log
 
+Task 8 — typography profile resolution: 331/331 tests across 88 suites; typecheck, scoped override validation and diff check passed. Golden-ratio size defaults, directional spacing matrices and project/workspace isolation; UI integration pending.
+
+
 Task 7 — additive typography storage verified: 327/327 tests, typecheck, exact schema9 backup and schema10 migration, prior revision/commit preservation, portable and recovery roundtrips. No production migration.
 
 

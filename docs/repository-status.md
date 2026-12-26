@@ -27,7 +27,7 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 | #17 | Hierarchical spatial oracle acceptance with all runtime mutations |
 | #18 | Strict spacing settings and normalization across all mutation pathways |
 | #19 | Contextual text sizing, measured text/media reflow and native acceptance |
-| #21 | Complete section transfer, last-member inheritance prompt, typed external references/registry, per-field conflict resolution and native checks |
+| #21 | Complete section transfer, last-member inheritance prompt, typed external references/registry and native checks; per-field conflict resolution implemented and regression-covered |
 | #22 | Fit lifecycle and gesture cancellation hardened (341 tests); remaining structural selection/shortcut consistency and native contextual-control acceptance |
 | #25 | Scoped header correction: strict native geometry 36/36, zero deviations; fresh physical drag and accessibility acceptance still required |
 | #27 | Full native thread-card catalogue, menu and accessibility parity |

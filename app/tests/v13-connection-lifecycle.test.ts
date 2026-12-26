@@ -244,3 +244,42 @@ it('partial collective portable export cannot fabricate a live edge for an incom
   expect(included.workspaces[0].connections).toHaveLength(1)
  }finally{l.close()}
 })
+it('merges reviewed fields only from the same conflict and undoes the result',async()=>{
+ const {l,w,a,b,c}=setup()
+ try{
+  const first=l.connect(a.id,c.id,'first'),second=l.connect(b.id,c.id,'second')
+  l.styleConnection(first.id,{direction:'both',route:'straight',fromAnchor:'right',toAnchor:'left'})
+  l.styleConnection(second.id,{label:'Keep me'})
+  const before=l.readWorkspace(w.id)
+  const {connectionFingerprint}=await import('../src/core/connectionGraph')
+  const decision={survivorId:second.id,expected:Object.fromEntries(before.connections.map(e=>[e.id,connectionFingerprint(e)]))}
+  expect(()=>l.group([a.id,b.id],[{...decision,sources:{explanation:'unknown'}}])).toThrow(/field source/)
+  expect(l.readWorkspace(w.id)).toEqual(before)
+  expect(()=>l.group([a.id,b.id],[{...decision,sources:{originId:first.id} as never}])).toThrow(/field source/)
+  expect(l.readWorkspace(w.id)).toEqual(before)
+  expect(l.removedConnections(w.id)).toEqual([])
+  l.group([a.id,b.id],[{...decision,sources:{explanation:first.id,direction:first.id,route:first.id,fromAnchor:first.id,toAnchor:first.id}}])
+  const after=l.readWorkspace(w.id),archived=l.removedConnections(w.id)
+  expect(after.connections).toMatchObject([{id:second.id,label:'Keep me',explanation:'first',direction:'both',route:'straight',fromAnchor:'right',toAnchor:'left'}])
+  expect(archived).toEqual(before.connections.filter(e=>e.id===first.id))
+  l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before);expect(l.removedConnections(w.id)).toEqual([])
+  l.redo(w.id);expect(l.readWorkspace(w.id)).toEqual(after);expect(l.removedConnections(w.id)).toEqual(archived)
+ }finally{l.close()}
+})
+
+it('reviewed field selection also updates a stationary surviving section edge',async()=>{
+ const {l,w,a,b,c}=setup()
+ try{
+  const section=l.createSection(w.id,'Existing section',{x:0,y:0,width:250,height:120},[a.id])
+  const stationary=l.connect(section.id,c.id,'stationary','section'),incoming=l.connect(b.id,c.id,'incoming')
+  l.styleConnection(stationary.id,{label:'Existing label'})
+  const before=l.readWorkspace(w.id),{connectionFingerprint}=await import('../src/core/connectionGraph')
+  const decision={survivorId:stationary.id,expected:Object.fromEntries(before.connections.map(e=>[e.id,connectionFingerprint(e)])),sources:{explanation:incoming.id}}
+  l.transformSelection([b.id],{x:b.x,y:b.y},{x:0,y:0},1,section.id,undefined,undefined,undefined,undefined,[decision])
+  const after=l.readWorkspace(w.id)
+  expect(after.connections).toMatchObject([{id:stationary.id,fromId:section.id,fromKind:'section',label:'Existing label',explanation:'incoming'}])
+  expect(l.removedConnections(w.id)).toEqual(before.connections.filter(e=>e.id===incoming.id))
+  l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before)
+  l.redo(w.id);expect(l.readWorkspace(w.id)).toEqual(after)
+ }finally{l.close()}
+})

@@ -1,7 +1,7 @@
 import {useState} from 'react'
-import {connectionFingerprint,createConnectionGraph,edgeEndpoints,endpointKey} from '../core/connectionGraph'
+import {mergeFields,connectionFingerprint,createConnectionGraph,edgeEndpoints,endpointKey} from '../core/connectionGraph'
 import type {ConnectionMergeDecision} from '../core/connectionGraph'
-import {documentText,type Connection,type ConnectEndpoint,type WorkspaceView} from '../core/types'
+import {defaultConnectionStyle,documentText,type Connection,type ConnectEndpoint,type WorkspaceView} from '../core/types'
 import {ActionDialog} from './t3/ActionDialog'
 import {Button} from './t3/button'
 
@@ -24,5 +24,17 @@ export function ConnectionInheritanceDialog({view,edges,candidates,onClose,onCon
 }
 export function ConnectionMergeDialog({view,conflicts,onClose,onConfirm}:{view:WorkspaceView;conflicts:Connection[][];onClose:()=>void;onConfirm:(choices:ConnectionMergeDecision[])=>void}){
  const [choices,setChoices]=useState<Record<number,string>>({})
- return <ActionDialog label="Review connection conflicts" title="Review connection conflicts" closeLabel="Cancel" onClose={onClose}><p>These connections would have the same endpoints. Keep one original per set; the others will be archived without altering their meaning.</p>{conflicts.map((bucket,i)=><fieldset key={bucket.map(e=>e.id).join(':')}><legend>Connection set {i+1}</legend>{bucket.map(edge=><label key={edge.id}><input type="radio" name={'connection-set-'+i} checked={choices[i]===edge.id} onChange={()=>setChoices(old=>({...old,[i]:edge.id}))}/><EdgeDescription edge={edge} view={view}/></label>)}</fieldset>)}<Button disabled={!conflicts.every((b,i)=>b.some(e=>e.id===choices[i]))} onClick={()=>onConfirm(conflicts.map((b,i)=>({survivorId:choices[i],expected:Object.fromEntries(b.map(e=>[e.id,connectionFingerprint(e)]))})))}>Confirm and archive alternatives</Button><Button variant="outline" onClick={onClose}>Cancel</Button></ActionDialog>
+ const [sources,setSources]=useState<Record<number,ConnectionMergeDecision['sources']>>({})
+ const value=(edge:Connection,key:typeof mergeFields[number])=>({...defaultConnectionStyle,...edge})[key]
+ const names:Record<typeof mergeFields[number],string>={explanation:'Explanation',label:'Label',direction:'Direction',route:'Route',fromAnchor:'Start anchor',toAnchor:'End anchor'}
+ return <ActionDialog label="Review connection conflicts" title="Review connection conflicts" closeLabel="Cancel" onClose={onClose}><p>These connections would have the same endpoints. Choose the surviving connection and the fields to keep. Other connections will be archived.</p>{conflicts.map((bucket,i)=><fieldset key={bucket.map(e=>e.id).join(':')}><legend>Connection set {i+1}</legend>{bucket.map(edge=><label key={edge.id}><input type="radio" name={'connection-set-'+i} checked={choices[i]===edge.id} onChange={()=>setChoices(old=>({...old,[i]:edge.id}))}/><EdgeDescription edge={edge} view={view}/></label>)}
+ {mergeFields.filter(key=>new Set(bucket.map(e=>value(e,key))).size>1).map(key=><label key={key}>{names[key]}
+  <select aria-label={names[key]+' for connection set '+(i+1)} value={sources[i]?.[key]??''} onChange={event=>{
+   const id=event.target.value
+   setSources(old=>({...old,[i]:{...old[i],[key]:id||undefined}}))
+  }}>
+   <option value="">Use surviving connection</option>
+   {bucket.map((edge,index)=><option key={edge.id} value={edge.id}>{index+1}. {value(edge,key)||'(empty)'}</option>)}
+  </select>
+ </label>)}</fieldset>)}<Button disabled={!conflicts.every((b,i)=>b.some(e=>e.id===choices[i]))} onClick={()=>onConfirm(conflicts.map((b,i)=>({survivorId:choices[i],sources:Object.fromEntries(Object.entries(sources[i]??{}).filter(([,v])=>v)),expected:Object.fromEntries(b.map(e=>[e.id,connectionFingerprint(e)]))})))}>Confirm and archive alternatives</Button><Button variant="outline" onClick={onClose}>Cancel</Button></ActionDialog>
 }

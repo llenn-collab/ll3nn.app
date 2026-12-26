@@ -955,7 +955,7 @@ export class Library {
     return matches[0].id
   }
   private writeConnectionEndpoints(c:Connection){
-    this.db.prepare('UPDATE connections SET fromId=?,fromKind=?,toId=?,toKind=? WHERE id=?').run(c.fromId,c.fromKind??'placement',c.toId,c.toKind??'placement',c.id)
+    this.db.prepare('UPDATE connections SET fromId=@fromId,fromKind=@fromKind,toId=@toId,toKind=@toKind,explanation=@explanation,label=@label,direction=@direction,route=@route,fromAnchor=@fromAnchor,toAnchor=@toAnchor WHERE id=@id').run({...defaultConnectionStyle,...c,fromKind:c.fromKind??'placement',toKind:c.toKind??'placement'})
   }
   private archiveConnection(c:Connection){
     this.db.prepare('INSERT OR REPLACE INTO removed_connections('+edgeColumns+') VALUES('+edgeBindings+')').run({...defaultConnectionStyle,fromKind:'placement',toKind:'placement',...c})

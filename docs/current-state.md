@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-26 · Wayfinder #21 field conflict resolution
+
+Connection review now supports explicit per-field choices from frozen original records, retaining survivor identity, archiving displaced originals, rejecting invalid/stale decisions and preserving exact undo/redo. Typecheck and 344/344 tests (83 files) passed on main `019408c` plus the isolated change. Remaining #21 gates: complete section transfer, last-member inheritance, typed external references/registry, durable survivor provenance and native acceptance. No production installation or library access.
+
 ## 2026-12-26 · Wayfinder #22 canvas interaction checkpoint
 
 Fit now cancels delayed measurement corrections when selection or camera intent changes, disables empty-canvas actions, and advances its alternation only after a valid fit. Blocked section/group gestures do not dispatch mutations; Escape releases pointer capture and discards geometry previews before pointer-up. Typecheck and 341/341 tests (82 files) passed in an isolated worktree from `1e81e3c`, including five new renderer regressions. Native interaction acceptance and the remaining structural selection/shortcut contract are still open. No production installation or library access.

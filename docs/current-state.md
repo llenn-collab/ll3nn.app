@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-26 · PR 4 — Integrated release candidate
+
+All 17 fresh technical gates passed, including 303 tests across 79 suites, migration/restore/rollback, signed versioned ARM64 package, native interaction checks, and 36 matched native header states. [Release matrix](v1.3-release-gate.md). #27 scope acceptance and explicit #26 owner sign-off remain. No production access or installation.
+
 ## 2026-12-26 · PR 3 — Contextual controls and T3 catalogue
 
 Shared structural predicates, sibling-section grouping, section gear, blank retargeted explanations, corrected project identity and interactive local-only source catalogue. Typecheck, 303/303 tests, package, pinned resolver replay, native Canvas/Universe contextual controls and native catalogue passed. [Evidence and remaining #27 scope](v1.3-contextual-design-kit.md). No production access or installation.

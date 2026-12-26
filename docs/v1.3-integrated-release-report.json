@@ -1,0 +1,109 @@
+{
+  "candidate": "1.3.0",
+  "source": "88f7e8ed1ac08f0cd3717209462b0fb9cb9f0359",
+  "installation": "not authorized or performed",
+  "results": [
+    {
+      "name": "TypeScript",
+      "passed": true,
+      "status": 0,
+      "seconds": 2
+    },
+    {
+      "name": "Automated tests",
+      "passed": true,
+      "status": 0,
+      "seconds": 10
+    },
+    {
+      "name": "Pinned T3 source and resolver replay",
+      "passed": true,
+      "status": 0,
+      "seconds": 1
+    },
+    {
+      "name": "Phase 0 isolation and restore",
+      "passed": true,
+      "status": 0,
+      "seconds": 1
+    },
+    {
+      "name": "ARM64 package",
+      "passed": true,
+      "status": 0,
+      "seconds": 11
+    },
+    {
+      "name": "Strict bundle signature",
+      "passed": true,
+      "status": 0,
+      "seconds": 0
+    },
+    {
+      "name": "Schema 8 to 9 and rollback",
+      "passed": true,
+      "status": 0,
+      "seconds": 6
+    },
+    {
+      "name": "Movement Canvas",
+      "passed": true,
+      "status": 0,
+      "seconds": 7
+    },
+    {
+      "name": "Membership Canvas",
+      "passed": true,
+      "status": 0,
+      "seconds": 5
+    },
+    {
+      "name": "Contextual controls Canvas",
+      "passed": true,
+      "status": 0,
+      "seconds": 4
+    },
+    {
+      "name": "Movement Universe",
+      "passed": true,
+      "status": 0,
+      "seconds": 5
+    },
+    {
+      "name": "Membership Universe",
+      "passed": true,
+      "status": 0,
+      "seconds": 5
+    },
+    {
+      "name": "Contextual controls Universe",
+      "passed": true,
+      "status": 0,
+      "seconds": 4
+    },
+    {
+      "name": "Panels dark",
+      "passed": true,
+      "status": 0,
+      "seconds": 3
+    },
+    {
+      "name": "Panels light",
+      "passed": true,
+      "status": 0,
+      "seconds": 3
+    },
+    {
+      "name": "Interactive developer catalogue",
+      "passed": true,
+      "status": 0,
+      "seconds": 2
+    },
+    {
+      "name": "Matched native header matrix",
+      "passed": true,
+      "status": 0,
+      "seconds": 40
+    }
+  ]
+}

@@ -1,20 +1,22 @@
+import {SimpleTableGrid,type CellPosition} from './SimpleTableGrid'
+import {isSimpleTable} from '../core/simpleTable'
 import {TableGrid} from './TableGrid'
 import {useState,type ReactNode} from 'react'
 import {parseCSV,writeCSV,structuredDocument,readStructured,formatTableCell,sortTable,resizeTable,detectCodeLanguage,type Structured,type Table,type Code} from '../core/structured'
 import type {Document} from '../core/types'
-type Props={content:Document;onEdit?:(doc:Document)=>void}
+type Props={content:Document;onEdit?:(doc:Document)=>void;initialCell?:CellPosition}
 const languages=['auto','text','javascript','typescript','python','json','html','css','sql','bash','markdown','rust','go','java','cpp','swift']
 function highlighted(source:string,language:string):ReactNode{
  if(language==='text')return source
  const tokens=source.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|#[^\n]*|\b(?:const|let|var|function|return|if|else|for|while|class|import|export|from|def|async|await|true|false|null|None|True|False|SELECT|FROM|WHERE|JOIN|CREATE|INSERT|UPDATE)\b|\b\d+(?:\.\d+)?\b)/g)
  return tokens.map((t,i)=>i%2?<span key={i} className={t.startsWith('//')||t.startsWith('#')?'syntax-comment':/^["']/.test(t)?'syntax-string':/^\d/.test(t)?'syntax-number':'syntax-keyword'}>{t}</span>:t)
 }
-export function StructuredElement({content,onEdit}:Props){
+export function StructuredElement({content,onEdit,initialCell}:Props){
  const value=readStructured(content)
  if(!value)return null
- return <StructuredSurface value={value} onChange={onEdit?next=>onEdit(structuredDocument(next)):undefined}/>
+ return <StructuredSurface initialCell={initialCell} value={value} onChange={onEdit?next=>onEdit(structuredDocument(next)):undefined}/>
 }
-function StructuredSurface({value,onChange}:{value:Structured;onChange?: (v:Structured)=>void}){
+function StructuredSurface({value,onChange,initialCell}:{value:Structured;onChange?: (v:Structured)=>void;initialCell?:CellPosition}){
  const [error,setError]=useState(''),[csv,setCsv]=useState(false),[csvSource,setCsvSource]=useState(''),[copied,setCopied]=useState(false),[cell,setCell]=useState<{r:number;c:number}|null>(null),[sortDirections,setSortDirections]=useState<Record<number,'asc'|'desc'>>({})
  const edit=!!onChange
  const copy=async(source:string)=>{try{await navigator.clipboard.writeText(source);setCopied(true);setError('')}catch(e){setError(String(e))}}
@@ -25,7 +27,8 @@ function StructuredSurface({value,onChange}:{value:Structured;onChange?: (v:Stru
  const sort=(v:Table,c:number)=>{const direction=sortDirections[c]??'asc';update(sortTable(v,c,direction));setSortDirections(old=>({...old,[c]:direction==='asc'?'desc':'asc'}));setCell(null)}
  const codeOptions=(v:Code)=> <><select aria-label="Code language" value={v.language} onChange={e=>update({...v,language:e.target.value})}>{[...new Set([...languages,v.language])].map(l=><option key={l} value={l}>{l==='auto'?'Auto · '+detectCodeLanguage(v.source):l}</option>)}</select><button onClick={()=>update({...v,wrap:!v.wrap})} aria-pressed={v.wrap}>Wrap</button><button onClick={()=>update({...v,numbers:!v.numbers})} aria-pressed={v.numbers}>Numbers</button><button onClick={()=>update({...v,collapsed:!v.collapsed})}>{v.collapsed?'Expand':'Collapse'}</button></>
  return <div className={'structured-element structured-'+value.kind} onDoubleClick={e=>{if(edit)e.stopPropagation()}} onPointerDown={e=>{if(edit)e.stopPropagation()}}>
- {value.kind==='table'&&<>
+ {value.kind==='table'&&isSimpleTable(value)&&<SimpleTableGrid table={value} editable={edit} onChange={next=>onChange?.(next)} onError={setError} initialCell={initialCell}/>}
+ {value.kind==='table'&&!isSimpleTable(value)&&<>
   {edit&&<div className="structured-toolbar"><button onClick={()=>update({...value,header:!value.header})} aria-pressed={value.header}>Header row</button><button onClick={()=>update({...value,columnHeader:!value.columnHeader})} aria-pressed={!!value.columnHeader}>Header column</button><button disabled={value.rows.length>=2000} onClick={()=>resize(value,value.rows.length+1,value.widths.length)}>Add row</button><button disabled={value.rows.length<=1} onClick={()=>resize(value,value.rows.length-1,value.widths.length)}>Remove last row</button><button disabled={value.widths.length>=100} onClick={()=>resize(value,value.rows.length,value.widths.length+1)}>Add column</button><button disabled={value.widths.length<=1} onClick={()=>resize(value,value.rows.length,value.widths.length-1)}>Remove last column</button><button onClick={()=>{setCsv(v=>!v);setCsvSource(writeCSV(value.rows))}}>CSV</button></div>}
   {csv&&edit&&<div className="structured-toolbar"><textarea aria-label="CSV content" value={csvSource} onChange={e=>setCsvSource(e.target.value)}/><button onClick={()=>{try{const rows=parseCSV(csvSource);update({...value,rows,widths:rows[0].map((_,i)=>value.widths[i]??128),styles:undefined,heights:undefined,merges:undefined,auto:rows[0].map((_,i)=>value.auto?.[i]??false)});setCsv(false)}catch(e){setError(String(e))}}}>Import CSV</button><button onClick={()=>void copy(writeCSV(value.rows))}>Copy CSV</button></div>}
   {edit&&cell&&value.rows[cell.r]?.[cell.c]!==undefined&&<div className="structured-toolbar cell-format"><span>R{cell.r+1} C{cell.c+1}</span><button aria-label="Bold cell" aria-pressed={!!value.styles?.[cell.r]?.[cell.c]?.bold} onClick={()=>update(formatTableCell(value,cell.r,cell.c,{bold:!value.styles?.[cell.r]?.[cell.c]?.bold}))}><b>B</b></button><button aria-label="Italic cell" aria-pressed={!!value.styles?.[cell.r]?.[cell.c]?.italic} onClick={()=>update(formatTableCell(value,cell.r,cell.c,{italic:!value.styles?.[cell.r]?.[cell.c]?.italic}))}><i>I</i></button><select aria-label="Cell alignment" value={value.styles?.[cell.r]?.[cell.c]?.align??'left'} onChange={e=>update(formatTableCell(value,cell.r,cell.c,{align:e.target.value as 'left'|'center'|'right'}))}>{['left','center','right'].map(x=><option key={x}>{x}</option>)}</select><label>Row height <input type="number" aria-label="Row height" min={24} max={1000} value={value.heights?.[cell.r]??36} onChange={e=>{const n=Number(e.target.value);if(n>=24&&n<=1000)update({...value,heights:value.rows.map((_,i)=>i===cell.r?n:value.heights?.[i]??36)})}}/></label></div>}

@@ -1,5 +1,7 @@
 # Working documentation change log
 
+Post-v1.3 Tables Task 2 verified: cell-only grid with selected/edit modes, caret, native row insertion/newline, bounded confirmed paste, content-driven widths/heights and read-only locked state. Full 320/320 (85 suites), TypeScript, signed packaged native fixture; real long row 176.39 vs 32.5px, 360px column, no clipping. Legacy route unchanged.
+
 Post-v1.3 Tables Task 1 verified: explicit simple format and pure bounded cell operations; legacy metadata and native portable history intact. TypeScript, 19 targeted, full 316/316 (84 suites). New renderer is Task 2; no install.
 
 Post-v1.3 Chrome Task 3 verified: General preferences replace Local library; startup/workspace/project/name/capture/camera/panel and existing supported preview/browser defaults. Real command-backed renderer fixture, 12 targeted tests, full 312/312 (83 suites), typecheck. No new navigator or sidebar/status change.

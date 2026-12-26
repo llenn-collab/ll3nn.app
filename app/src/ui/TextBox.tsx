@@ -1,3 +1,4 @@
+import type {CellPosition} from './SimpleTableGrid'
 import type {GroupControlState} from '../core/canvasControls'
 import {useEditor,EditorContent,type Editor} from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -49,14 +50,18 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
 type Props=EditorProps & {externalLinks?:'preview'|'browser';formattingEditor?:Editor|null;hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextGroup?:GroupControlState;contextLocked?:boolean;contextProtected?:boolean;contextNeighbors?:{id:string;label:string;focus:()=>void}[];onArm:()=>void;containerMember?:boolean}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
+ const structured=readStructured(p.content),simple=structured?.kind==='table'&&structured.format==='simple'
+ const [initialCell,setInitialCell]=useState<CellPosition>({r:0,c:0})
  const [widthDraft,setWidthDraft]=useState<string|null>(null)
  const validWidth=widthDraft!==null&&widthDraft.trim()!==''&&Number.isFinite(Number(widthDraft))&&Number(widthDraft)>=80&&Number(widthDraft)<=100000
  const article=<article onContextMenu={e=>e.stopPropagation()} onPointerEnter={()=>props.onHover?.(p.id)} onPointerLeave={()=>props.onHover?.(null)} data-box-id={p.id} data-layout-key={props.layoutKey} className={'text-box'+(props.connectionTarget?' connection-target':'')+(p.widthMode==='auto'?' auto-width':'')+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width,fontSize:p.textSize?p.textSize*(p.contentScale??1):p.contentScale&&p.contentScale!==1?p.contentScale+'em':undefined}} onPointerDown={e=>{e.stopPropagation();if(active||e.button===2)return
+    const cell=(e.target as HTMLElement).closest<HTMLElement>('[data-simple-cell]')?.dataset.simpleCell
+    if(simple&&cell&&!props.contextProtected&&!p.locked&&props.draggableBody&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey&&e.button===0){e.preventDefault();const [r,c]=cell.split('-').map(Number);setInitialCell({r,c});onActivate();return}
     if(props.draggableBody&&!p.locked&&!e.shiftKey&&e.button===0&&!(e.target as HTMLElement).closest('a,button,input,textarea,select,[role=button]'))props.onDrag(e,'move')
     else onSelect(e.shiftKey,e.metaKey||e.ctrlKey)}} onDoubleClick={e=>{e.stopPropagation();if(!p.locked)onActivate()}} aria-label={readStructured(p.content)?.kind??'Text box'}>
   {!props.containerMember&&<button className="connect-handle" title="Connect to another element" aria-label="Connect element" onClick={e=>{if(e.detail===0)props.onArm()}} onPointerDown={e=>{e.stopPropagation();onDrag(e,'connect')}} tabIndex={selected?0:-1}><Icon name="link" size={13}/></button>}
   {p.converted&&<span className="converted-marker" title="Converted element"/>}
-  {active&&p.kind==='text'&&!p.locked?(readStructured(p.content)?<StructuredElement content={p.content} onEdit={doc=>props.onEdit(p.id,doc)}/>:<ActiveEditor {...props}/>):<MaterialView externalLinks={props.externalLinks} placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
+  {simple?<StructuredElement content={p.content} initialCell={initialCell} onEdit={active&&!p.locked&&!props.contextProtected?doc=>props.onEdit(p.id,doc):undefined}/>:active&&p.kind==='text'&&!p.locked?(structured?<StructuredElement content={p.content} onEdit={doc=>props.onEdit(p.id,doc)}/>:<ActiveEditor {...props}/>):<MaterialView externalLinks={props.externalLinks} placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
   {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
   {!p.locked&&!props.hideResize&&<button aria-label="Resize box" title="Resize box width" className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
  </article>

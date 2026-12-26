@@ -42,10 +42,10 @@
 **Files:** create app/src/ui/SimpleTableGrid.tsx; modify StructuredElement.tsx, theme.css; new app/tests/post-v13-simple-grid.test.tsx; preserve TableGrid.tsx legacy renderer.
 **Interfaces:** SimpleTableGrid({table:Table,editable:boolean,onChange:(t:Table)=>void,onError:(message:string)=>void}); selection {r,c}; editing boolean; one edit handler writes structuredDocument to existing revision path.
 
-- [ ] Test accessible cells only, no header toolbar/sort/merge/CSV buttons; click selects, type replaces selection, double click edits existing, selected arrows move bounded cell, editing arrows move caret, Enter inserts below and focuses same column, Shift+Enter newline, Escape returns selection; paste TSV expands and confirms overwrite, rejected paste leaves state unchanged; IME composition not intercepted; read-only locked view no editing. Verify row height adapts and auto widths wrap via actual fixture GUI.
-- [ ] npm test -- tests/post-v13-simple-grid.test.tsx tests/table-grid.test.tsx; expect red.
-- [ ] Route format simple to new grid; native focus and text caret handling, clipboard event prevention only handled data, no canvas shortcut propagation during edit; use existing library revision/undo, no global keyboard interception. Keep legacy route untouched.
-- [ ] Repeat tests/typecheck; commit "render and edit plain table cells".
+- [x] Test accessible cells only, no header toolbar/sort/merge/CSV buttons; click selects, type replaces selection, double click edits existing, selected arrows move bounded cell, editing arrows move caret, Enter inserts below and focuses same column, Shift+Enter newline, Escape returns selection; paste TSV expands and confirms overwrite, rejected paste leaves state unchanged; IME composition not intercepted; read-only locked view no editing. Verify row height adapts and auto widths wrap via actual fixture GUI.
+- [x] npm test -- tests/post-v13-simple-grid.test.tsx tests/table-grid.test.tsx; expect red.
+- [x] Route format simple to new grid; native focus and text caret handling, clipboard event prevention only handled data, no canvas shortcut propagation during edit; use existing library revision/undo, no global keyboard interception. Keep legacy route untouched.
+- [x] Repeat tests/typecheck; commit "render and edit plain table cells".
 
 ### Task 3: Table gear and centered picker
 

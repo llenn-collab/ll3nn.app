@@ -607,3 +607,11 @@ body{font-size:.875rem;line-height:1.25rem}
 }
 
 .section-color-option{display:inline-flex;align-items:center;gap:8px}.section-color-swatch{display:inline-block;flex:none;width:12px;height:12px;border:6px solid var(--muted-foreground);border-radius:3px}.section-color-swatch.section-blue{border-color:#5284cd}.section-color-swatch.section-green{border-color:#659e73}.section-color-swatch.section-amber{border-color:#c39643}.section-color-swatch.section-red{border-color:#cb6966}.section-color-swatch.section-purple{border-color:#996dce}
+
+/* Simple tables: only the cell grid, with content-sized rows and automatic columns. */
+.simple-table-scroll td{padding:0;max-width:none}
+.simple-table-scroll td:last-child{border-right:0}
+.simple-table-scroll textarea,.simple-table-scroll .simple-cell-value{display:block;width:100%;min-width:0;min-height:32px;padding:6px 9px;box-sizing:border-box;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.simple-table-scroll textarea{height:auto;field-sizing:content;resize:none;overflow:hidden;outline:none;border-radius:0;color:inherit}
+.simple-table-scroll td[data-selected=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.simple-table-scroll textarea[data-editing=true]{box-shadow:inset 0 0 0 1px var(--accent);background:var(--surface)}

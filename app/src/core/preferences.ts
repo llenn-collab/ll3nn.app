@@ -20,14 +20,12 @@ export type UISettings={
  sizingBaseline?:number;detailsOpen:boolean;detailsWidth:number;shortcuts:Shortcuts;sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
  canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
  justify:boolean;reducedMotion:boolean;autoTextWidth:boolean;developerEnabled:boolean;appearanceContrast:number;glassOpacity:number;
- fibonacciMovementWorkspaces:Record<string,true>;showMeasurements:boolean;
  columnWidthInheritance:boolean;rowHeightAdaptation:boolean;manualWidthPrecedence:boolean;readabilityOptimization:boolean;
  snapMode:SnapMode;gridSnap:boolean;syncReminders:boolean;
 }
 export const defaultUISettings:UISettings={
  sizingBaseline:2,canvasPanel:'sidebar',detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
  canvasFontSize:14,codeFontSize:13,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,autoTextWidth:true,developerEnabled:false,appearanceContrast:100,glassOpacity:80,
- fibonacciMovementWorkspaces:{},showMeasurements:true,
  columnWidthInheritance:true,rowHeightAdaptation:true,manualWidthPrecedence:true,readabilityOptimization:true,
  snapMode:'subtle',gridSnap:false,syncReminders:false
 }
@@ -35,10 +33,6 @@ const clamp=(v:unknown,fallback:number,min:number,max:number)=>typeof v==='numbe
 const choice=(v:unknown,fallback:number,choices:readonly number[])=>typeof v==='number'&&choices.includes(v)?v:fallback
 const bool=(v:unknown,fallback:boolean)=>typeof v==='boolean'?v:fallback
 const nearest=(n:number,values:readonly number[])=>values.reduce((a,b)=>Math.abs(n-b)<Math.abs(n-a)?b:a)
-function movementWorkspaces(value:unknown):Record<string,true>{
- if(!value||typeof value!=='object'||Array.isArray(value))return {}
- return Object.fromEntries(Object.entries(value).filter(([key,enabled])=>key.length>0&&key.length<=200&&enabled===true))
-}
 export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISettings{
  const canvasPanel=validCanvasPanel(p.canvasPanel)?p.canvasPanel:old.canvasPanel
  const detailsOpen=canvasPanel==='details'
@@ -50,7 +44,6 @@ export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISetting
   canvasFontSize:choice(p.canvasFontSize,old.canvasFontSize,canvasSizes),codeFontSize:choice(p.codeFontSize,old.codeFontSize,codeSizes),
   appZoom:choice(p.appZoom,old.appZoom,appZooms),gridVisible:bool(p.gridVisible,old.gridVisible),gridSpacing:choice(p.gridSpacing,old.gridSpacing,gridSpacings),
   justify:bool(p.justify,old.justify),reducedMotion:bool(p.reducedMotion,old.reducedMotion),autoTextWidth:bool(p.autoTextWidth,old.autoTextWidth),developerEnabled:bool(p.developerEnabled,old.developerEnabled),appearanceContrast:Math.round(clamp(p.appearanceContrast,old.appearanceContrast,50,200)),glassOpacity:Math.round(clamp(p.glassOpacity,old.glassOpacity,40,100)),
-  fibonacciMovementWorkspaces:p.fibonacciMovementWorkspaces===undefined?old.fibonacciMovementWorkspaces:movementWorkspaces(p.fibonacciMovementWorkspaces),showMeasurements:bool(p.showMeasurements,old.showMeasurements),
   columnWidthInheritance:bool(p.columnWidthInheritance,old.columnWidthInheritance),rowHeightAdaptation:bool(p.rowHeightAdaptation,old.rowHeightAdaptation),
   manualWidthPrecedence:bool(p.manualWidthPrecedence,old.manualWidthPrecedence),readabilityOptimization:bool(p.readabilityOptimization,old.readabilityOptimization),
   snapMode:p.snapMode&&(['off','subtle','standard','strong'] as const).includes(p.snapMode)?p.snapMode:old.snapMode,
@@ -61,9 +54,8 @@ export function readUISettings(stored:Partial<UISettings>|null):UISettings{
  if(!stored||typeof stored!=='object')return defaultUISettings
  const legacy=typeof stored.fontSize==='number'&&Number.isFinite(stored.fontSize)?stored.fontSize:null
  // v0.3 used one preference for both surfaces. Retain the closest allowed size.
- const safe={...stored};if(!validCanvasPanel(safe.canvasPanel))safe.canvasPanel=stored.detailsOpen===true?'details':stored.collapsed===true?'neither':'sidebar';if(safe.shortcuts){for(const key of ['sidebar','details','fibonacciMovement'] as const){if(!Object.hasOwn(safe.shortcuts,key)&&Object.values(safe.shortcuts).includes(defaultShortcuts[key]))safe.shortcuts={...safe.shortcuts,[key]:''}}}if(safe.sizingBaseline===1){Object.assign(safe,{fontSize:16,canvasFontSize:14,codeFontSize:13,appZoom:100,sidebarWidth:256,detailsWidth:280})}if(!safe.sizingBaseline){if(safe.canvasFontSize===16)safe.canvasFontSize=14;if(safe.codeFontSize===14)safe.codeFontSize=13;}
- // Legacy global spacing flags are deliberately ignored. Movement starts off
- // in every workspace unless the new per-workspace preference is present.
+ const safe={...stored};if(!validCanvasPanel(safe.canvasPanel))safe.canvasPanel=stored.detailsOpen===true?'details':stored.collapsed===true?'neither':'sidebar';if(safe.shortcuts){safe.shortcuts=Object.fromEntries(Object.entries(safe.shortcuts).filter(([key])=>Object.hasOwn(defaultShortcuts,key))) as Shortcuts;for(const key of ['sidebar','details'] as const){if(!Object.hasOwn(safe.shortcuts,key)&&Object.values(safe.shortcuts).includes(defaultShortcuts[key]))safe.shortcuts={...safe.shortcuts,[key]:''}}}if(safe.sizingBaseline===1){Object.assign(safe,{fontSize:16,canvasFontSize:14,codeFontSize:13,appZoom:100,sidebarWidth:256,detailsWidth:280})}if(!safe.sizingBaseline){if(safe.canvasFontSize===16)safe.canvasFontSize=14;if(safe.codeFontSize===14)safe.codeFontSize=13;}
+ // Obsolete preferences are ignored; the allowlisted result never restores them.
  delete (safe as Record<string,unknown>).optionSpacingBypass
  delete (safe as Record<string,unknown>).initialTextWidth
  try{if(safe.shortcuts)updateShortcuts({...defaultShortcuts},safe.shortcuts)}catch{delete safe.shortcuts}

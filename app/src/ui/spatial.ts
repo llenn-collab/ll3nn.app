@@ -1,5 +1,4 @@
 import {groupLocked,pathOf} from '../core/groups'
-import {resolveMovement,type MovementMode} from '../core/movement'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
 import {toWorld,type Point,type Camera} from './camera'
@@ -22,8 +21,7 @@ export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction
  }return best
 }
 export type Guide={axis:'x'|'y';at:number}
-export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,movementMode:MovementMode='free'):{delta:Point;guides:Guide[]}{
- if(movementMode==='fibonacci')return {delta:resolveMovement(raw,movementMode),guides:[]}
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number):{delta:Point;guides:Guide[]}{
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
  if(mode==='off'||gridSpacing>0)return {delta,guides}
@@ -82,7 +80,7 @@ export function sectionLocked(sections:Section[],id:string|null|undefined):boole
  while(id){if(seen.has(id))return true;seen.add(id);const s=byId.get(id);if(!s)return true;if(s.locked)return true;id=s.parentId}
  return false
 }
-export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize',movementMode:MovementMode='free'){
+export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize'){
  const all=view.sections??[],root=all.find(s=>s.id===id)
  if(!root||!Number.isFinite(scale)||scale<=0||![screenDelta.x,screenDelta.y].every(Number.isFinite))throw new Error('Invalid section gesture')
  const descendants=new Set([id])
@@ -90,8 +88,7 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
  const items=view.placements.filter(p=>p.sectionId&&descendants.has(p.sectionId))
  const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
  if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||groupLocked(p)||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
- let dx=screenDelta.x/scale,dy=screenDelta.y/scale
- if(mode==='move'){const planned=resolveMovement({x:dx,y:dy},movementMode);dx=planned.x;dy=planned.y}
+ const dx=screenDelta.x/scale,dy=screenDelta.y/scale
  const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
  const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()
  if(mode==='move'){

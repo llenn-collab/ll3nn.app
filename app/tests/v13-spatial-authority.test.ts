@@ -108,8 +108,8 @@ it('native section gesture geometry and checked database commit share the frozen
   const a=l.add(w.id,box(0)),b=l.add(w.id,box(113))
   const s=l.createSection(w.id,'Section',{...box(113),height:100},[b.id])
   const view=l.readWorkspace(w.id),heights={[a.id]:100,[b.id]:100}
-  const plan=sectionDrag(view,s.id,{x:8,y:0},2,'move','fibonacci')
-  expect(plan.patch.x).toBe(118)
+  const plan=sectionDrag(view,s.id,{x:8,y:0},2,'move')
+  expect(plan.patch.x).toBe(117)
   const moved=l.updateSection(s.id,plan.patch,heights)
   expect(moved.x).toBe(plan.patch.x)
   expect(l.placement(b.id).x).toBe(plan.placements.get(b.id)?.x)

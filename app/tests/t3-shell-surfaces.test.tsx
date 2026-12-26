@@ -48,7 +48,7 @@ test('the sole canvas tool set follows the details panel and keyboard zoom remai
  const r=render(<Workspace {...props} renderDetails={renderDetails}/>)
  expect(r.getAllByRole('button',{name:'Fit canvas'})).toHaveLength(1)
  expect(r.queryByRole('button',{name:'Zoom out'})).toBeNull()
- expect([...r.container.querySelectorAll('[data-slot=thread-details-control]')].map(el=>el.textContent?.trim())).toEqual(['Fibonacci movement · Off','Fit canvas','Add','Group','Section','Ownership','Branch','Push','Lock','Delete'])
+ expect([...r.container.querySelectorAll('[data-slot=thread-details-control]')].map(el=>el.textContent?.trim())).toEqual(['Fit canvas','Add','Group','Section','Ownership','Branch','Push','Lock','Delete'])
  fireEvent.keyDown(r.getByLabelText('Infinite canvas'),{key:'+'})
  expect(onCamera.mock.lastCall?.[0].scale).toBeCloseTo(1.2)
  r.rerender(<Workspace {...props}/>)

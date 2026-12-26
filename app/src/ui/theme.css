@@ -304,7 +304,7 @@ html[data-reduced-motion=true] *,html[data-reduced-motion=true] *::before,html[d
 .container-connect{position:absolute;right:6px;top:6px;opacity:1;z-index:4;pointer-events:auto!important}
 .canvas-section-header span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .canvas-section-header button{border:0;background:transparent;color:inherit;padding:4px 7px}
-.canvas-section.section-target{border-color:var(--ring);box-shadow:inset 0 0 0 1px var(--ring)}
+.canvas-section.section-target,.group-outline.section-target{border-color:var(--ring);box-shadow:inset 0 0 0 1px var(--ring)}
 .section-blue{border-color:#5284cd99}.section-green{border-color:#659e7399}.section-amber{border-color:#c3964399}.section-red{border-color:#cb696699}.section-purple{border-color:#996dce99}
 .connections .connection-arrow{fill:var(--muted-ink);stroke:none}
 .connections .edge-label{fill:var(--muted-ink);font-size:13px;paint-order:stroke;stroke:var(--panel);stroke-width:3px}

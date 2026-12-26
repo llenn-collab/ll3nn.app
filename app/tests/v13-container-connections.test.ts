@@ -23,7 +23,6 @@ describe('typed container connection endpoints (#21)',()=>{
       const second=l.connect(b.id,outside.id,'second')
       l.connect(a.id,b.id,'internal')
       const originals=l.readWorkspace(w.id).connections.filter(c=>c.toId===outside.id)
-      expect(()=>l.group([a.id,b.id])).toThrow(/review/i)
       const members=l.group([a.id,b.id],[{survivorId:second.id,expected:Object.fromEntries(originals.map(c=>[c.id,connectionFingerprint(c)]))}])
       const groupId=members[0].groupId!
       expect(groupId).toBeTruthy()
@@ -45,17 +44,16 @@ describe('typed container connection endpoints (#21)',()=>{
       expect(l.readWorkspace(w.id).connections.filter(c=>(c.fromKind??'placement')==='group')).toHaveLength(1)
     }finally{l.close()}
   })
-  it('asks which former member inherits a collective connection and never duplicates it',()=>{
+  it('automatically transfers collective connection to exactly one stable direct member',()=>{
     const {l,w,a,b,outside}=setup()
     try{
       l.connect(a.id,outside.id,'external')
       l.group([a.id,b.id])
-      expect(()=>l.ungroup([a.id,b.id])).toThrow(/inherits/i)
-      const members=l.ungroup([a.id,b.id],a.id)
+      const members=l.ungroup([a.id,b.id])
       expect(members.map(p=>p.id).sort()).toEqual([a.id,b.id].sort())
       const view=l.readWorkspace(w.id)
       expect(view.connections).toHaveLength(1)
-      expect(view.connections[0]).toMatchObject({fromId:a.id,toId:outside.id,fromKind:'placement',explanation:'external'})
+      expect(view.connections[0]).toMatchObject({fromId:[a.id,b.id].sort()[0],toId:outside.id,fromKind:'placement',explanation:'external'})
       expect(view.placements.find(p=>p.id===a.id)!.groupId).toBeNull()
       expect(()=>l.ungroup([a.id,b.id],outside.id)).toThrow()
       l.undo(w.id)

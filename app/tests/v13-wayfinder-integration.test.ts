@@ -1,3 +1,4 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {expect,it} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {execute} from '../src/core/commands'
@@ -10,9 +11,7 @@ it('retains collective endpoints through explicit normalization, history and por
  const l=openLibrary(':memory:')
  try{
   const w=l.createWorkspace('Canvas','Wayfinder integration')
-  const a=l.add(w.id,{x:0,y:0,width:100},textDocument('a'))
-  const b=l.add(w.id,{x:117,y:0,width:100},textDocument('b'))
-  const c=l.add(w.id,{x:430,y:0,width:100},textDocument('c'))
+  const [a,b,c]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:0,y:0,width:100},textDocument('a')),l.add(w.id,{x:117,y:0,width:100},textDocument('b')),l.add(w.id,{x:430,y:0,width:100},textDocument('c'))])
   const group=l.group([a.id,b.id])[0].groupId!
   l.connect(group,c.id,'context','group')
   execute(l,{type:'setUISettings',patch:{preferredGap:21}})

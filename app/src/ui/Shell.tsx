@@ -160,7 +160,7 @@ export function Shell(){
  }
  const undo=(redo=false)=>{if(activeId&&!edits.current.size)attempt(()=>{api().execute({type:redo?'redo':'undo',workspaceId:activeId});refresh()})}
  const patchPlacement=(p:WorkspaceView['placements'][number])=>{revisions.current.set(p.id,p.revisionId);setView(v=>v&&v.id===p.workspaceId?{...v,placements:v.placements.some(x=>x.id===p.id)?v.placements.map(x=>x.id===p.id?p:x):[...v.placements,p]}:v)}
- const add=(g:Geometry,content:Document,auto=false)=>activeId&&!edits.current.size?attempt(()=>{const p=auto?api().execute({type:'addAutoText',workspaceId:activeId,point:{x:g.x,y:g.y},content}):api().execute({type:'add',workspaceId:activeId,geometry:g,content});patchPlacement(p);return p}):undefined
+ const add=(g:Geometry,content:Document,auto=false)=>activeId&&!edits.current.size?attempt(()=>{const p=auto?api().execute({type:'addAutoText',workspaceId:activeId,point:{x:g.x,y:g.y},content}):api().execute({type:'add',workspaceId:activeId,geometry:g,content});if(ui.fibonacciSpacing)refresh(p.workspaceId);else patchPlacement(p);return p}):undefined
  const discardEmpty=(id:string)=>{
   if(edits.current.has(id))return
   const revision=revisions.current.get(id);if(!revision)return

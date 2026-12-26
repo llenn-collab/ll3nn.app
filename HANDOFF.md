@@ -51,3 +51,7 @@ Eight issue branches (#17, #18, #19, #21, #22, #25, #27, #28) are integrated on 
 
 ## 26 Dec — architecture 01 root spatial authority checkpoint
 Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.
+
+
+### Candidate 02 — connection lifecycle (2026-12-26)
+Shared typed graph, live/historical nested-group transfer, conflict preview, explicit inheritance/archive and stale-review rejection implemented. Integration verification: 334/334 tests, 80 files; typecheck and phase-0 exact-row restore passed. See [docs/v1.3-connection-lifecycle.md](docs/v1.3-connection-lifecycle.md) for remaining acceptance; keep #21 open. Consolidate through #42 then #43, no individual constituent merges.

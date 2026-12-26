@@ -15,7 +15,7 @@ export function MaterialActions({view,selected,onClose,onCommand}:{view:Workspac
  const buttons:{label:string;command:Command;disabled?:boolean}[]=[
   {label:'Duplicate selected',command:{type:'duplicateSelection',exact:true,ids:selected}},
   {label:'Group selected',command:{type:'group',ids:selected},disabled:selected.length<2},
-  {label:'Ungroup',command:{type:'flags',ids:selected,patch:{groupId:null}}},
+  {label:'Ungroup',command:{type:'ungroup',ids:selected}},
   {label:chosen.every(p=>p.locked||groupLocked(p))?'Unlock':'Lock',command:{type:'flags',ids:selected,patch:{locked:!chosen.every(p=>p.locked||groupLocked(p))}}},
   {label:chosen.every(p=>p.converted)?'Remove conversion marker':'Convert to element',command:{type:'flags',ids:selected,patch:{converted:!chosen.every(p=>p.converted)}}},
   {label:'Align left',command:{type:'arrangeSelection',ids:selected,mode:'left'},disabled:selected.length<2},

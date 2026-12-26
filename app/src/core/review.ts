@@ -1,6 +1,7 @@
+import type {OwnerSnapshot} from './connectionGraph'
 import type {Connection,Document,Placement} from './types'
 export type PlacementChange={id:string;operation:'upsert'|'remove';source:Placement;targetId:string|null;targetRevisionId:string|null;originalRevisionId:string|null}
-export type ConnectionChange={id:string;operation:'connect'|'disconnect';source:Connection;targetId:string|null;sourceEndpoints:[string,string]}
+export type ConnectionChange={id:string;operation:'connect'|'disconnect';source:Connection;targetId:string|null;sourceEndpoints:[string,string];sourceOwners?:[OwnerSnapshot,OwnerSnapshot]}
 export type Change=PlacementChange|ConnectionChange
 export type Dependency={id:string;version:number}
 export type Proposal={id:string;fromWorkspaceId:string;toWorkspaceId:string;status:'pending'|'accepted'|'rejected'|'withdrawn';version:number;changes:Change[];dependencies:Dependency[];createdAt:number;resolvedAt:number|null;paused?:boolean;rejectedCount?:number;acceptedIds?:string[]}

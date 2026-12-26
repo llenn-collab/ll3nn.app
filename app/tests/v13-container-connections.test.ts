@@ -3,6 +3,7 @@ import Database from 'better-sqlite3'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {openLibrary} from '../src/core/library'
 import {textDocument} from '../src/core/types'
+import {connectionFingerprint} from '../src/core/connectionGraph'
 
 const setup=()=>{
   const l=openLibrary(':memory:')
@@ -19,17 +20,20 @@ describe('typed container connection endpoints (#21)',()=>{
     try{
       l.connect(a.id,outside.id,'first')
       l.connect(a.id,outside.id,'first')
-      l.connect(b.id,outside.id,'second')
+      const second=l.connect(b.id,outside.id,'second')
       l.connect(a.id,b.id,'internal')
-      const members=l.group([a.id,b.id])
+      const originals=l.readWorkspace(w.id).connections.filter(c=>c.toId===outside.id)
+      expect(()=>l.group([a.id,b.id])).toThrow(/review/i)
+      const members=l.group([a.id,b.id],[{survivorId:second.id,expected:Object.fromEntries(originals.map(c=>[c.id,connectionFingerprint(c)]))}])
       const groupId=members[0].groupId!
       expect(groupId).toBeTruthy()
       const view=l.readWorkspace(w.id)
       const external=view.connections.filter(c=>c.toId===outside.id||c.fromId===outside.id)
       const internal=view.connections.filter(c=>c.explanation==='internal')
-      expect(external).toHaveLength(2)
+      expect(external).toHaveLength(1)
       expect(external.every(c=>(c.fromKind??'placement')==='group'&&c.fromId===groupId)).toBe(true)
-      expect(external.map(c=>c.explanation).sort()).toEqual(['first','second'])
+      expect(external.map(c=>c.explanation)).toEqual(['second'])
+      expect(l.removedConnections(w.id).map(c=>c.explanation).sort()).toEqual(['first','first'])
       expect(internal).toHaveLength(1)
       expect(internal[0].fromId).toBe(a.id)
       // Undo restores the original member edges in one step; redo reconverges.
@@ -38,7 +42,7 @@ describe('typed container connection endpoints (#21)',()=>{
       expect(undone.connections.filter(c=>c.toId===outside.id)).toHaveLength(3)
       expect(undone.connections.some(c=>c.fromKind==='group')).toBe(false)
       l.redo(w.id)
-      expect(l.readWorkspace(w.id).connections.filter(c=>(c.fromKind??'placement')==='group')).toHaveLength(2)
+      expect(l.readWorkspace(w.id).connections.filter(c=>(c.fromKind??'placement')==='group')).toHaveLength(1)
     }finally{l.close()}
   })
   it('asks which former member inherits a collective connection and never duplicates it',()=>{

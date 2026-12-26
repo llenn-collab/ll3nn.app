@@ -62,7 +62,7 @@ export function TextBox(props:Props){
  {ids.length===1&&p.kind==='text'&&!readStructured(p.content)&&<><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'setTextStyle',id:p.id,patch:{widthMode:'manual'}})}>Resize text box</ContextMenuItem><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'fitText',id:p.id})}>Fit to text</ContextMenuItem><ContextMenuSeparator/></>}
  <ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'tidy',ids})}>Tidy selection</ContextMenuItem>
  <ContextMenuItem disabled={(props.contextProtected??locked)||ids.length<2} onClick={()=>props.onContextCommand?.({type:'group',ids})}>Group</ContextMenuItem>
- <ContextMenuItem disabled={(props.contextProtected??locked)||!p.groupId} onClick={()=>props.onContextCommand?.({type:'flags',ids,patch:{groupId:null}})}>Ungroup</ContextMenuItem>
+ <ContextMenuItem disabled={(props.contextProtected??locked)||!p.groupId} onClick={()=>props.onContextCommand?.({type:'ungroup',ids})}>Ungroup</ContextMenuItem>
  <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'duplicateSelection',exact:true,ids})}><CopyIcon/>Duplicate</ContextMenuItem>
  <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'flags',ids,patch:{locked:!locked}})}>{locked?<LockOpenIcon/>:<LockIcon/>}{locked?'Unlock':'Lock'}</ContextMenuItem>
  {!!props.contextNeighbors?.length&&<ContextMenuSub><ContextMenuSubTrigger>Connections</ContextMenuSubTrigger><ContextMenuSubPopup>{props.contextNeighbors.map(n=><ContextMenuItem key={n.id} onClick={n.focus}>{n.label}</ContextMenuItem>)}</ContextMenuSubPopup></ContextMenuSub>}

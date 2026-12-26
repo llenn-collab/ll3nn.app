@@ -8,6 +8,7 @@ import {validatePortable,planPortableWorkspace,estimatePortableHeight,type Porta
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import {readStructured} from './structured'
+import {normalizeStoredRole} from './typography'
 import {readUISettings,canvasSizes} from './preferences'
 import {planTextWidth,type SizingBox} from './textSizing'
 import { History } from './history'
@@ -23,7 +24,7 @@ export type ArrangeMode='nudge'|'left'|'top'|'distribute'
 export type Commit={id:string;workspaceId:string;label:string;createdAt:number}
 type SectionRow=Omit<Section,'locked'|'collapsed'>&{locked:number;collapsed:number}
 type Snapshot = {placements:Row[];connections:Connection[];sections?:SectionRow[];removed?:Connection[]}
-const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted,sectionId,widthMode,textSize,deletedAt,groupPath,contentScale'
+const columns='id,workspaceId,itemId,revisionId,sharedRevisionId,originId,originWorkspaceId,x,y,width,kind,mediaHash,url,crop,locked,converted,groupId,deleted,sectionId,widthMode,textSize,deletedAt,groupPath,contentScale,textRole'
 const bindings=columns.split(',').map(c=>'@'+c).join(',')
 const edgeColumns='id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor,fromKind,toKind'
 const edgeBindings=edgeColumns.split(',').map(c=>'@'+c).join(',')
@@ -202,14 +203,14 @@ export class Library {
     if(!r)throw new Error('Revision not found')
     return JSON.parse(r.content) as Document
   }
-  private insertRow(row:Row){this.db.prepare('INSERT INTO placements('+columns+') VALUES('+bindings+')').run({...row,groupPath:row.groupPath??null,contentScale:row.contentScale??1,sectionId:row.sectionId??null,widthMode:row.widthMode??'manual',textSize:row.textSize??null,deletedAt:row.deletedAt??null})}
+  private insertRow(row:Row){this.db.prepare('INSERT INTO placements('+columns+') VALUES('+bindings+')').run({...row,groupPath:row.groupPath??null,contentScale:row.contentScale??1,sectionId:row.sectionId??null,widthMode:row.widthMode??'manual',textSize:row.textSize??null,deletedAt:row.deletedAt??null,textRole:normalizeStoredRole(row.textRole)})}
   private row(id:string,allowDeleted=false):Row{
     const p=this.db.prepare('SELECT * FROM placements WHERE id=?').get(id) as Row|undefined
     if(!p||(!allowDeleted&&p.deleted))throw new Error('Placement not found')
     this.workspace(p.workspaceId);return p
   }
   private unpack(row:Row,doc?:Document):Placement{
-    return {groupPath:null,contentScale:1,...row,content:doc??this.revisionContent(row.revisionId),crop:row.crop?JSON.parse(row.crop) as Crop:null,locked:!!row.locked,converted:!!row.converted,deleted:!!row.deleted}
+    return {groupPath:null,contentScale:1,...row,textRole:normalizeStoredRole(row.textRole),content:doc??this.revisionContent(row.revisionId),crop:row.crop?JSON.parse(row.crop) as Crop:null,locked:!!row.locked,converted:!!row.converted,deleted:!!row.deleted}
   }
   placement(id:string,allowDeleted=false){return this.unpack(this.row(id,allowDeleted))}
   readWorkspace(id:string,historical=false):WorkspaceView{
@@ -965,7 +966,7 @@ export class Library {
   listCommits(id:string,historical=false):Commit[]{this.workspace(id,historical);return this.db.prepare('SELECT id,workspaceId,label,createdAt FROM commits WHERE workspaceId=? ORDER BY createdAt DESC,rowid DESC').all(id) as Commit[]}
   readCommit(id:string):WorkspaceView{
     const r=this.db.prepare('SELECT snapshot FROM commits WHERE id=?').get(id) as {snapshot:string}|undefined
-    if(!r)throw new Error('Commit not found');const saved=JSON.parse(r.snapshot) as WorkspaceView;return {...saved,sections:saved.sections??[],placements:saved.placements.map(p=>({...p,sectionId:p.sectionId??null,widthMode:p.widthMode??'manual',textSize:p.textSize??null,deletedAt:p.deletedAt??null})),connections:saved.connections.map(c=>({...defaultConnectionStyle,...c}))}
+    if(!r)throw new Error('Commit not found');const saved=JSON.parse(r.snapshot) as WorkspaceView;return {...saved,sections:saved.sections??[],placements:saved.placements.map(p=>({...p,sectionId:p.sectionId??null,widthMode:p.widthMode??'manual',textSize:p.textSize??null,textRole:normalizeStoredRole(p.textRole),deletedAt:p.deletedAt??null})),connections:saved.connections.map(c=>({...defaultConnectionStyle,...c}))}
   }
   pullFromCommit(commitId:string,placementId:string,destination:string,g:Geometry,wholeGroup=false){
     const saved=this.readCommit(commitId);this.workspace(saved.id);const source=saved.placements.find(p=>p.id===placementId)
@@ -1062,7 +1063,7 @@ export class Library {
   }
   private toRow(p:Placement):Row{
     const {content:_,crop,locked,converted,deleted,...rest}=p
-    return {...rest,crop:crop?JSON.stringify(crop):null,locked:Number(locked),converted:Number(converted),deleted:Number(deleted)}
+    return {...rest,textRole:normalizeStoredRole(p.textRole),crop:crop?JSON.stringify(crop):null,locked:Number(locked),converted:Number(converted),deleted:Number(deleted)}
   }
   private placeSnapshot(source:Placement,destination:string,g:Geometry):Placement{
     geometry(g)

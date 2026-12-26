@@ -1,5 +1,8 @@
 # Current implementation and verification status
 
+Task 7 — additive typography storage verified: 327/327 tests, typecheck, exact schema9 backup and schema10 migration, prior revision/commit preservation, portable and recovery roundtrips. No production migration.
+
+
 Task 6 — Table picker and contextual settings complete: 322/322 tests, typecheck, packaged native fixture and screenshot review passed; centered 8×8 picker, revision-checked dimensions, confirmation, protected-selection gate, Trash/Undo. No production install.
 
 

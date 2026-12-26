@@ -32,10 +32,10 @@
 **Files:** app/src/core/types.ts, schema.ts, libraryConnection.ts, library.ts, portable.ts; app/migrations/010.sql; create app/src/core/typography.ts and app/tests/post-v13-role-storage.test.ts; update migration mirror tests app/tests/v13-migration-mirror.test.ts. Audit knowledge.ts, review.ts, agentMaterial.ts, agentSchemas.ts, commandBoundary.ts projections and portable history.
 **Interfaces:** StoredTextRole, TextRole, SpecialKind, RoleAssignment in spec; Placement.textRole?:StoredTextRole|null; effectiveRole(p:Pick<Placement,'kind'|'content'|'textRole'>):TextRole|null; normalizeStoredRole(raw:unknown):StoredTextRole|null. Code derived, nontext and table/checklist ineligible.
 
-- [ ] Test schema9 fixture migrated to10 with verified backup and old row contents identical except new null field; reopened old code resolves code, old ordinary text body, legacy textSize preserved, table role null. New field retained in commit snapshots, portable v1 import/export, branch/copy and old absent-field read. Invalid role rejected, no raw SQL interpolation.
-- [ ] npm test -- tests/post-v13-role-storage.test.ts tests/migration.test.ts tests/v13-migration-mirror.test.ts tests/phase5-portability.test.ts; expect red.
-- [ ] Add migration SQL and ladder; mirror, update columns/bindings/toRow/restoreSnapshot/insert defaults, validation and typed role reader. Preserve old commits and content revisions. Audit local appearance vs shared content operations, ensure backups/derived mirrors remain readable. No role UI yet.
-- [ ] Run tests plus tests/v13-container-transfer-regression.test.ts tests/canvas-mutation-commit.test.ts tests/phase7-sync.test.ts; typecheck; commit "persist local text roles with additive migration".
+- [x] Test schema9 fixture migrated to10 with verified backup and old row contents identical except new null field; reopened old code resolves code, old ordinary text body, legacy textSize preserved, table role null. New field retained in commit snapshots, portable v1 import/export, branch/copy and old absent-field read. Invalid role rejected, no raw SQL interpolation.
+- [x] npm test -- tests/post-v13-role-storage.test.ts tests/migration.test.ts tests/v13-migration-mirror.test.ts tests/phase5-portability.test.ts; expect red.
+- [x] Add migration SQL and ladder; mirror, update columns/bindings/toRow/restoreSnapshot/insert defaults, validation and typed role reader. Preserve old commits and content revisions. Audit local appearance vs shared content operations, ensure backups/derived mirrors remain readable. No role UI yet.
+- [x] Run tests plus tests/v13-container-transfer-regression.test.ts tests/canvas-mutation-commit.test.ts tests/phase7-sync.test.ts; typecheck; commit "persist local text roles with additive migration".
 
 ### Task 2: Profile resolution and settings model
 

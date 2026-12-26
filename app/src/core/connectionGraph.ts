@@ -90,14 +90,15 @@ export function membershipRedirects(before:GraphInput,after:GraphInput,edges:Con
 export const connectionPayload=(c:Connection)=>{const v={...defaultConnectionStyle,...c};return JSON.stringify([v.originId,v.explanation,v.label,v.direction,v.route,v.fromAnchor,v.toAnchor])}
 export const orderedPairKey=(c:Connection)=>JSON.stringify(edgeEndpoints(c).map(endpointKey))
 
-export type ConnectionMergeDecision={survivorId:string;expected:Record<string,string>}
+export const mergeFields=['explanation','label','direction','route','fromAnchor','toAnchor'] as const
+export type ConnectionMergeDecision={survivorId:string;expected:Record<string,string>;sources?:Partial<Record<typeof mergeFields[number],string>>}
 export const connectionFingerprint=(c:Connection)=>JSON.stringify([c.id,c.workspaceId,orderedPairKey(c),connectionPayload(c)])
 export class ConnectionConflictError extends Error{
  constructor(readonly conflicts:Connection[][]){super('Review conflicting connection payloads and choose which original survives before changing membership')}
 }
-// Membership changes may merge formerly distinct ordered pairs. Never combine
-// intellectual metadata. Exact duplicates are archived, and different payloads
-// require a choice over the frozen complete original records.
+// Membership changes may merge formerly distinct ordered pairs. Never infer or
+// synthesize intellectual metadata: explicit choices may copy reviewed fields
+// from frozen originals only. Exact duplicates are archived.
 export function planConnectionConsolidation(before:Connection[],after:Connection[],redirects:Connection[],decisions:ConnectionMergeDecision[]=[]){
  if(!Array.isArray(decisions)||decisions.some(d=>!d||typeof d.survivorId!=='string'||!d.expected||typeof d.expected!=='object'||Array.isArray(d.expected)))throw new Error('Invalid connection review choices')
  const old=new Map(before.map(c=>[c.id,c])),changed=new Map(redirects.map(c=>[c.id,c])),buckets=new Map<string,Connection[]>()
@@ -113,12 +114,22 @@ export function planConnectionConsolidation(before:Connection[],after:Connection
    if(!choice){conflicts.push(originals);continue}
    if(Object.keys(choice.expected).length!==originals.length||originals.some(c=>choice.expected[c.id]!==connectionFingerprint(c)))throw new Error('Connection review changed; review the complete originals again')
    survivor=bucket.find(c=>c.id===choice.survivorId)!;used.add(choice)
+   if(choice.sources!==undefined){
+    if(!choice.sources||typeof choice.sources!=='object'||Array.isArray(choice.sources)||![Object.prototype,null].includes(Object.getPrototypeOf(choice.sources)))throw new Error('Invalid connection field choices')
+    for(const [field,id] of Object.entries(choice.sources)){
+     const source=originals.find(c=>c.id===id)
+     const key=mergeFields.find(k=>k===field)
+     if(!source||!key)throw new Error('Invalid connection field source')
+     survivor={...survivor,[key]:({...defaultConnectionStyle,...source})[key]}
+    }
+    changed.set(survivor.id,survivor)
+   }
   }
   for(const c of originals)if(c.id!==survivor.id){archives.push(c);archived.add(c.id)}
  }
  if(conflicts.length)throw new ConnectionConflictError(conflicts)
  if(used.size!==decisions.length)throw new Error('Connection review changed; review again')
- return {redirects:redirects.filter(c=>!archived.has(c.id)),archives}
+ return {redirects:[...changed.values()].filter(c=>!archived.has(c.id)),archives}
 }
 export function graphTopologyChanged(before:GraphInput,after:GraphInput){
  const key=(v:GraphInput)=>JSON.stringify([v.placements.filter(p=>!p.deleted).map(p=>[p.id,p.groupId,p.groupPath??null,p.sectionId??null]),(v.sections??[]).map(s=>[s.id,s.parentId])])

@@ -3,8 +3,7 @@ import {test,expect} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {textDocument} from '../src/core/types'
 import {nearestSpatial,snapMovement,connectionPath} from '../src/ui/spatial'
-import {defaultUISettings,spacingPolicy} from '../src/core/preferences'
-const policy=spacingPolicy(defaultUISettings),disabled=spacingPolicy({...defaultUISettings,fibonacciSpacing:false})
+const policy='free' as const,disabled=policy
 const a={id:'a',x:0,y:0,width:100,height:60},b={id:'b',x:200,y:0,width:100,height:60},c={id:'c',x:0,y:150,width:100,height:60}
 test('directional spatial selection is deterministic and excludes items behind the direction',()=>{
  expect(nearestSpatial([a,b,c],{x:50,y:30},'ArrowRight',['a'])).toBe('b')
@@ -44,7 +43,7 @@ test('duplicate preserves selected internal links without sharing identities or 
   l.flags([p.id],{locked:true})
   const copies=l.duplicateSelection([p.id,q.id])
   expect(copies).toHaveLength(2);expect(copies[0].itemId).not.toBe(p.itemId);expect(copies[0].content).toEqual(p.content)
-  // Q51: duplicates are placed one preferred gap beyond the source envelope.
+  // Duplicate uses an ordinary fixed placement gap, not a solver.
   expect(copies[0]).toMatchObject({x:q.x+q.width+13,y:p.y,locked:false})
   expect(copies[1].x-copies[0].x).toBe(q.x-p.x);expect(copies[1].y-copies[0].y).toBe(q.y-p.y)
   expect(l.readWorkspace(w.id).connections.filter(c=>copies.some(p=>p.id===c.fromId))).toHaveLength(1)
@@ -53,7 +52,7 @@ test('duplicate preserves selected internal links without sharing identities or 
 })
 
 import {scrubZoom,toWorld} from '../src/ui/camera'
-test('alignment spans distant rows and no modifier bypasses the spacing policy',()=>{
+test('alignment spans distant rows in free mode',()=>{
  const far={...b,y:960}
  expect(snapMovement(a,[far],{x:93,y:0},1,'standard',0,policy).delta.x).toBe(100)
  expect(snapMovement(a,[far],{x:93,y:0},1,'standard',0,disabled).delta.x).toBe(100)

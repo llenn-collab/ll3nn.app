@@ -1,100 +1,48 @@
 import {expect,it} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {textDocument} from '../src/core/types'
-import {defaultUISettings} from '../src/core/preferences'
-const setup=()=>{const l=openLibrary(':memory:');const w=l.createWorkspace('Canvas','Mutation acceptance');return {l,w}}
-it('creation commits the nearest permitted gap and undoes exactly',()=>{
- const {l,w}=setup()
+import {execute} from '../src/core/commands'
+import {resolveMovement,FIBONACCI_MOVEMENT} from '../src/core/movement'
+import {snapMovement,sectionDrag} from '../src/ui/spatial'
+
+it('signed displacement uses the nearest sequence value independently on each axis',()=>{
+ expect(resolveMovement({x:17,y:-30},'fibonacci')).toEqual({x:21,y:-34})
+ expect(resolveMovement({x:0,y:-10},'fibonacci')).toEqual({x:0,y:-8})
+ expect(resolveMovement({x:17,y:0},'free')).toEqual({x:17,y:0})
+ expect(resolveMovement({x:121393*2,y:0},'fibonacci').x).toBe(196418)
+ expect(FIBONACCI_MOVEMENT.at(-1)).toBeGreaterThan(1000000)
+ expect(()=>resolveMovement({x:NaN,y:0},'fibonacci')).toThrow()
+})
+it('Fibonacci drag overrides grid and alignment at every zoom',()=>{
+ const moving={x:101.25,y:-30.5,width:100,height:80},peer={...moving,x:220}
+ for(const zoom of [.5,1,2])expect(snapMovement(moving,[peer],{x:17,y:-10},zoom,'strong',24,'fibonacci')).toEqual({delta:{x:21,y:-8},guides:[]})
+})
+it('mode only affects gestures; direct commands, capture, text and history are independent',()=>{
+ const l=openLibrary(':memory:')
  try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:117,y:0,width:100})
-  expect(b.x).toBe(121);expect(l.placement(a.id).x).toBe(0)
-  expect(l.placement(b.id)).toEqual(b)
-  l.undo(w.id);expect(l.readWorkspace(w.id).placements.map(p=>p.id)).toEqual([a.id])
-  l.redo(w.id);expect(l.placement(b.id).x).toBe(121)
+  const w=l.createWorkspace('Canvas','Movement'),a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:117,y:0,width:100},textDocument('short'),{widthMode:'auto'})
+  const c=l.connect(a.id,b.id,'keep')
+  execute(l,{type:'setUISettings',patch:{fibonacciMovementWorkspaces:{[w.id]:true}}})
+  l.flags([a.id],{locked:true})
+  const before=l.readWorkspace(w.id),delta=resolveMovement({x:17,y:-30},'fibonacci')
+  l.transformSelection([b.id],{x:b.x,y:b.y},delta,1)
+  expect(l.placement(b.id)).toMatchObject({x:138,y:-34})
+  expect(l.placement(a.id)).toEqual(before.placements.find(p=>p.id===a.id))
+  expect(l.readWorkspace(w.id).connections).toEqual([c])
+  l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before)
+  expect(l.arrange(b.id,{x:118}).x).toBe(118)
+  expect(l.add(w.id,{x:217,y:17,width:100}).x).toBe(217)
+  expect(()=>l.transformSelection([a.id],{x:0,y:0},delta,1)).toThrow(/lock/i)
  }finally{l.close()}
 })
-it('coordinate commands repair only the affected gap and preserve historical undo',()=>{
- const {l,w}=setup()
+it('section movement quantizes at any depth and leaves resize untouched',()=>{
+ const l=openLibrary(':memory:')
  try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100})
-  expect(l.arrange(b.id,{x:117}).x).toBe(121)
-  l.undo(w.id);expect(l.placement(b.id).x).toBe(113)
-  const [moved]=l.transformSelection([b.id],{x:113,y:0},{x:4,y:0},1,null,false,{[a.id]:100,[b.id]:100},undefined,true)
-  expect(moved.x).toBe(121)
-  l.undo(w.id)
-  const [applied]=l.applyLayout([{id:b.id,expected:{x:113,y:0,width:100,revisionId:b.revisionId},geometry:{x:117,y:0,width:100}}],{[a.id]:100,[b.id]:100})
-  expect(applied.x).toBe(121);expect(l.placement(a.id).x).toBe(0)
-  l.undo(w.id);expect(l.placement(b.id).x).toBe(113)
- }finally{l.close()}
-})
-it('manual resize honors both fixed neighbors and rejects infeasible width atomically',()=>{
- const {l,w}=setup()
- try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100}),c=l.add(w.id,{x:226,y:0,width:100})
-  l.flags([a.id,c.id],{locked:true})
-  l.setSetting('uiSettings',{...defaultUISettings,fibonacciMin:13,fibonacciMax:13,reflowStrategy:'preserve-positions'})
-  const before=l.readWorkspace(w.id)
-  expect(()=>l.arrange(b.id,{width:111})).toThrow()
-  expect(l.readWorkspace(w.id)).toEqual(before)
- }finally{l.close()}
-})
-it('explicitly disabled spacing preserves arbitrary coordinates and enabling does not rewrite history',()=>{
- const {l,w}=setup()
- try{
-  l.setSetting('uiSettings',{...defaultUISettings,fibonacciSpacing:false})
-  l.add(w.id,{x:0,y:0,width:100});const b=l.add(w.id,{x:117,y:0,width:100})
-  expect(b.x).toBe(117)
-  l.setSetting('uiSettings',defaultUISettings)
-  expect(l.placement(b.id).x).toBe(117)
-  expect(l.arrange(b.id,{x:118}).x).toBe(121)
-  l.undo(w.id);expect(l.placement(b.id).x).toBe(117)
- }finally{l.close()}
-})
-it('finds a less-near Fibonacci pair when the nearest individual gap cannot fit fixed neighbors',()=>{
- const {l,w}=setup()
- try{
-  l.setSetting('uiSettings',{...defaultUISettings,fibonacciSpacing:false})
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:102,y:0,width:100}),c=l.add(w.id,{x:236,y:0,width:100})
-  l.flags([a.id,c.id],{locked:true});l.setSetting('uiSettings',defaultUISettings)
-  const result=l.arrange(b.id,{x:117})
-  expect(result.x).toBe(102)
-  expect(l.placement(a.id).x).toBe(0);expect(l.placement(c.id).x).toBe(236)
- }finally{l.close()}
-})
-it('does not expose a newly invalid gap between locked stationary neighbours',()=>{
- const {l,w}=setup()
- try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100}),c=l.add(w.id,{x:226,y:0,width:100})
-  l.flags([a.id,c.id],{locked:true})
-  const before=l.readWorkspace(w.id)
-  expect(()=>l.transformSelection([b.id],{x:b.x,y:b.y},{x:0,y:113},1,undefined,false,{[a.id]:100,[b.id]:100,[c.id]:100})).toThrow()
-  expect(l.readWorkspace(w.id)).toEqual(before)
- }finally{l.close()}
-})
-it('checked multi-placement commits cannot introduce a non-Fibonacci root gap',()=>{
- const {l,w}=setup()
- try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100})
-  const heights={[a.id]:100,[b.id]:100}
-  const [first,second]=l.applyLayout([a,b].map((p,i)=>({id:p.id,expected:{x:p.x,y:p.y,width:p.width,revisionId:p.revisionId},geometry:{x:i?127:10,y:0,width:100}})),heights)
-  expect([second.x-first.x-first.width]).toEqual([21])
-  l.undo(w.id);expect(l.placement(a.id).x).toBe(0);expect(l.placement(b.id).x).toBe(113)
- }finally{l.close()}
-})
-it('the shared preview plan commits identical independent geometry with the frozen measured heights',async()=>{
- const {l,w}=setup()
- try{
-  const {planIndependentGeometry}=await import('../src/core/planner')
-  const {spacingPolicy}=await import('../src/core/preferences')
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100})
-  const view=l.readWorkspace(w.id),heights={[a.id]:100,[b.id]:100}
-  const plan=planIndependentGeometry({placements:view.placements,sections:view.sections,heights},{[b.id]:{x:117,y:0,width:100,height:100}},spacingPolicy(defaultUISettings))
-  expect(plan.ok).toBe(true)
-  if(!plan.ok)throw new Error(plan.reason)
-  const next=plan.units.find(u=>u.id==='placement:'+b.id)!
-  expect(next.x).toBe(121)
-  const committed=l.applyLayout([{id:b.id,expected:{x:113,y:0,width:100,revisionId:b.revisionId},geometry:{x:next.x,y:next.y,width:next.width}}],heights)
-  expect(committed[0]).toMatchObject({x:next.x,y:next.y,width:next.width})
-  expect(l.placement(a.id).x).toBe(0)
+  const w=l.createWorkspace('Universe','Sections'),a=l.add(w.id,{x:0,y:0,width:100})
+  const s=l.createSection(w.id,'Section',{x:0,y:0,width:200,height:200},[a.id])
+  const v=l.readWorkspace(w.id),p=sectionDrag(v,s.id,{x:34,y:-20},2,'move','fibonacci')
+  expect(p.patch).toMatchObject({x:s.x+21,y:s.y-8})
+  l.updateSection(s.id,p.patch);expect(l.placement(a.id)).toMatchObject({x:a.x+21,y:a.y-8})
+  expect(sectionDrag(l.readWorkspace(w.id),s.id,{x:34,y:20},2,'resize','fibonacci').patch.width).toBe(s.width+17)
  }finally{l.close()}
 })

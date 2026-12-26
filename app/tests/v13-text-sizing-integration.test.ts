@@ -2,7 +2,7 @@ import {expect,it} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {textDocument} from '../src/core/types'
 import {defaultUISettings} from '../src/core/preferences'
-const setup=()=>{const l=openLibrary(':memory:');l.setSetting('uiSettings',{...defaultUISettings,fibonacciSpacing:false});const w=l.createWorkspace('Canvas','Prose');return {l,w}}
+const setup=()=>{const l=openLibrary(':memory:');l.setSetting('uiSettings',{...defaultUISettings});const w=l.createWorkspace('Canvas','Prose');return {l,w}}
 it('Fit to text recovers contextual automatic sizing and remains automatic through edits',()=>{
  const {l,w}=setup()
  try{
@@ -45,11 +45,11 @@ it('creation inherits a manual column width and independent settings can disable
  try{
   l.add(w.id,{x:0,y:0,width:440},textDocument('column'))
   expect(l.addAutoText(w.id,{x:0,y:113},textDocument('short'))).toMatchObject({width:440,widthMode:'auto'})
-  l.setSetting('uiSettings',{...defaultUISettings,fibonacciSpacing:false,columnWidthInheritance:false})
+  l.setSetting('uiSettings',{...defaultUISettings,columnWidthInheritance:false})
   expect(l.addAutoText(w.id,{x:0,y:226},textDocument('short')).width).toBeLessThan(440)
  }finally{l.close()}
 })
-it('Fit uses strict planner and preserves a locked neighbour and undo geometry',()=>{
+it('Fit uses contextual width and preserves a locked neighbour and undo geometry',()=>{
  const {l,w}=setup()
  try{
   const a=l.add(w.id,{x:0,y:0,width:100},textDocument('abcdefghijklmnopqrstuvxyz'))
@@ -59,25 +59,24 @@ it('Fit uses strict planner and preserves a locked neighbour and undo geometry',
   const result=l.fitText(a.id)
   const right=l.placement(b.id)
   expect(right.x).toBe(113)
-  const gap=right.x-result.x-result.width
-  expect([1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181,6765,10946,17711,28657,46368,75025,121393]).toContain(gap)
+  expect(result.x).toBe(0);expect(result.width).toBeGreaterThan(100)
   l.undo(w.id)
   expect(l.placement(a.id)).toMatchObject({x:0,width:100,widthMode:'manual'})
  }finally{l.close()}
 })
-it('a blocked automatic edit still commits its wording without changing width or locked coordinates',()=>{
+it('automatic edits change width without moving locked neighbours',()=>{
  const {l,w}=setup()
  try{
   const a=l.add(w.id,{x:0,y:0,width:100},textDocument('left'))
   const b=l.add(w.id,{x:113,y:0,width:100},textDocument('middle'),{widthMode:'auto'})
   const c=l.add(w.id,{x:226,y:0,width:100},textDocument('right'))
   l.flags([a.id,c.id],{locked:true})
-  l.setSetting('uiSettings',{...defaultUISettings,fibonacciMin:13,fibonacciMax:13,columnWidthInheritance:false,rowHeightAdaptation:false,reflowStrategy:'preserve-positions'})
+  l.setSetting('uiSettings',{...defaultUISettings,columnWidthInheritance:false,rowHeightAdaptation:false})
   const doc=textDocument('a very very very very long edit')
   const result=l.edit(b.id,doc,false,b.revisionId,330)
   expect(result.content).toEqual(doc)
-  expect(result.layoutWarning).toBeTruthy()
-  expect(l.placement(b.id)).toMatchObject({x:113,width:100})
+  expect(result.layoutWarning).toBeUndefined()
+  expect(l.placement(b.id)).toMatchObject({x:113,width:330})
   expect(l.placement(a.id).x).toBe(0)
   expect(l.placement(c.id).x).toBe(226)
  }finally{l.close()}
@@ -90,5 +89,16 @@ it('layout commit and coordinate arrangement recalculate automatic widths withou
   l.applyLayout([{id:b.id,expected:{x:b.x,y:b.y,width:b.width,revisionId:b.revisionId},geometry:{x:0,y:113,width:b.width}}])
   expect(l.placement(b.id)).toMatchObject({width:440,widthMode:'auto'})
   expect(l.arrange(b.id,{x:800,y:500})).toMatchObject({width:b.width,widthMode:'auto'})
+ }finally{l.close()}
+})
+
+it('manual numeric width is validated, persists through edits and is undoable',()=>{
+ const {l,w}=setup()
+ try{
+  const a=l.addAutoText(w.id,{x:0,y:0},textDocument('test'))
+  expect(l.setTextStyle(a.id,{width:317})).toMatchObject({width:317,widthMode:'manual'})
+  expect(l.edit(a.id,textDocument('more content')).width).toBe(317)
+  expect(()=>l.setTextStyle(a.id,{width:NaN})).toThrow()
+  l.undo(w.id);l.undo(w.id);expect(l.placement(a.id).width).toBe(a.width)
  }finally{l.close()}
 })

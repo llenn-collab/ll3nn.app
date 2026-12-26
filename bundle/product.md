@@ -6,6 +6,10 @@ access_tier: private
 
 # ll3nn — Product decisions in progress
 
+## Owner amendment · 2026-12-26
+
+The [revised movement contract](../docs/v1.3-fibonacci-movement.md) supersedes earlier requirements for global Fibonacci gap compliance, normalization, solver-driven reflow and spacing settings. Fibonacci is an optional per-workspace drag mode; free placement remains the default. Adaptive text sizing remains accepted, including manual width recovery. Earlier interview text is historical where it conflicts with this amendment.
+
 ## Purpose and boundaries · Q1–7
 
 ll3nn lets the owner capture, arrange and connect thoughts without imposing a way to express or organize them.

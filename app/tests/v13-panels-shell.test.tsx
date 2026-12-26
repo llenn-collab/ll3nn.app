@@ -153,19 +153,18 @@ test('closing the focused pane restores trigger focus and palette Escape restore
   expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe('details')
  }finally{cleanup();l.close()}
 })
-test('Fibonacci settings normalization invokes the active workspace command and supports undo',()=>{
- const {l,w,writes}=setup()
+test('Fibonacci shortcut and Thread Details toggle are scoped to the current workspace',()=>{
+ const {l,w}=setup()
  try{
-  const [a,b]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:0,y:0,width:100}),l.add(w.id,{x:117,y:0,width:100})])
   const r=render(<Shell/>)
-  fireEvent.click(r.getByRole('button',{name:'Settings'}))
-  fireEvent.click(r.getByRole('button',{name:'Fibonacci spacing'}))
-  const normalize=r.getByRole('button',{name:'Normalize canvas spacing'}) as HTMLButtonElement
-  expect(normalize.disabled).toBe(false)
-  fireEvent.click(normalize)
-  expect(writes).toHaveBeenCalledWith(expect.objectContaining({type:'normalizeSpacing',workspaceId:w.id}))
-  expect(l.placement(a.id).x).toBe(0)
-  expect(l.placement(b.id).x).toBe(121)
-  l.undo(w.id);expect(l.placement(b.id).x).toBe(117)
+  fireEvent.keyDown(window,{key:'i',metaKey:true,shiftKey:true})
+  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces).toEqual({[w.id]:true})
+  fireEvent.keyDown(window,{key:'i',metaKey:true,shiftKey:true,repeat:true})
+  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces).toEqual({[w.id]:true})
+  fireEvent.click(r.getByText('Universe two'))
+  const other=l.listWorkspaces().find(x=>x.id!==w.id)!
+  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces[other.id]).toBeUndefined()
+  fireEvent.keyDown(window,{key:'i',metaKey:true,shiftKey:true})
+  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces).toEqual({[w.id]:true,[other.id]:true})
  }finally{cleanup();l.close()}
 })

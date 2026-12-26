@@ -1,6 +1,6 @@
 import {useEditor,EditorContent,type Editor} from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import {useEffect,useRef,type PointerEvent} from 'react'
+import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {documentText,type Document,type Placement,type Reference,type Workspace} from '../core/types'
 import {WorkspaceReference} from './referenceNode'
 import {MaterialView} from './MaterialView'
@@ -9,6 +9,8 @@ import {StructuredElement} from './StructuredElement'
 import {Icon} from './Icon'
 import {ContextMenu,ContextMenuTrigger,ContextMenuPopup,ContextMenuItem,ContextMenuSeparator,ContextMenuSub,ContextMenuSubTrigger,ContextMenuSubPopup} from './t3/ContextMenu'
 import {CopyIcon,LockIcon,LockOpenIcon,Trash2Icon,SlidersHorizontalIcon} from 'lucide-react'
+import {ActionDialog} from './t3/ActionDialog'
+import {Button} from './t3/button'
 import type {Command} from '../core/commands'
 type EditorProps={placement:Placement;workspaces:Workspace[];onEdit:(id:string,content:Document,measuredWidth?:number)=>void;onMention:(insert:(w:Workspace|null)=>void)=>void;onPreview:(r:Reference)=>void;editorRef:(e:Editor|null)=>void}
 function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorRef}:EditorProps){
@@ -46,6 +48,8 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
 type Props=EditorProps & {formattingEditor?:Editor|null;hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextLocked?:boolean;contextProtected?:boolean;contextNeighbors?:{id:string;label:string;focus:()=>void}[];onArm:()=>void;containerMember?:boolean}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
+ const [widthDraft,setWidthDraft]=useState<string|null>(null)
+ const validWidth=widthDraft!==null&&widthDraft.trim()!==''&&Number.isFinite(Number(widthDraft))&&Number(widthDraft)>=80&&Number(widthDraft)<=100000
  const article=<article onContextMenu={e=>e.stopPropagation()} onPointerEnter={()=>props.onHover?.(p.id)} onPointerLeave={()=>props.onHover?.(null)} data-box-id={p.id} data-layout-key={props.layoutKey} className={'text-box'+(props.connectionTarget?' connection-target':'')+(p.widthMode==='auto'?' auto-width':'')+(selected?' selected':'')+(active?' editing':'')+(p.locked?' locked':'')} style={{left:p.x,top:p.y,width:p.width,fontSize:p.textSize?p.textSize*(p.contentScale??1):p.contentScale&&p.contentScale!==1?p.contentScale+'em':undefined}} onPointerDown={e=>{e.stopPropagation();if(active||e.button===2)return
     if(props.draggableBody&&!p.locked&&!e.shiftKey&&e.button===0&&!(e.target as HTMLElement).closest('a,button,input,textarea,select,[role=button]'))props.onDrag(e,'move')
     else onSelect(e.shiftKey,e.metaKey||e.ctrlKey)}} onDoubleClick={e=>{e.stopPropagation();if(!p.locked)onActivate()}} aria-label={readStructured(p.content)?.kind??'Text box'}>
@@ -57,9 +61,9 @@ export function TextBox(props:Props){
  </article>
  if(!props.onContextCommand)return article
  const ids=props.contextIds??[p.id],locked=props.contextLocked??!!p.locked
- return <ContextMenu onOpenChange={open=>{if(open)props.onContextSelect?.()}}><ContextMenuTrigger render={article}/><ContextMenuPopup aria-label="Element actions">
+ return <><ContextMenu onOpenChange={open=>{if(open)props.onContextSelect?.()}}><ContextMenuTrigger render={article}/><ContextMenuPopup aria-label="Element actions">
  {active&&props.formattingEditor&&<>{(['bold','italic','underline','strike'] as const).map(mark=><ContextMenuItem key={mark} onClick={()=>{const editor=props.formattingEditor;if(editor&&!editor.isDestroyed)editor.chain().focus().toggleMark(mark).run()}}>{mark==='strike'?'Strikethrough':mark[0].toUpperCase()+mark.slice(1)}</ContextMenuItem>)}<ContextMenuSeparator/></>}
- {ids.length===1&&p.kind==='text'&&!readStructured(p.content)&&<><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'setTextStyle',id:p.id,patch:{widthMode:'manual'}})}>Resize text box</ContextMenuItem><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'fitText',id:p.id})}>Fit to text</ContextMenuItem><ContextMenuSeparator/></>}
+ {ids.length===1&&p.kind==='text'&&!readStructured(p.content)&&<><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>setWidthDraft(String(p.width))}>Resize text box</ContextMenuItem><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'fitText',id:p.id})}>Fit to text</ContextMenuItem><ContextMenuSeparator/></>}
  <ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'tidy',ids})}>Tidy selection</ContextMenuItem>
  <ContextMenuItem disabled={(props.contextProtected??locked)||ids.length<2} onClick={()=>props.onContextCommand?.({type:'group',ids})}>Group</ContextMenuItem>
  <ContextMenuItem disabled={(props.contextProtected??locked)||!p.groupId} onClick={()=>props.onContextCommand?.({type:'ungroup',ids})}>Ungroup</ContextMenuItem>
@@ -69,4 +73,6 @@ export function TextBox(props:Props){
  <ContextMenuItem onClick={props.onContext}><SlidersHorizontalIcon/>Material actions…</ContextMenuItem>
  <ContextMenuSeparator/><ContextMenuItem destructive disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'trash',ids})}><Trash2Icon/>Move to recycle bin</ContextMenuItem>
  </ContextMenuPopup></ContextMenu>
+ {widthDraft!==null&&<ActionDialog label="Resize text box" title="Resize text box" closeLabel="Cancel" onClose={()=>setWidthDraft(null)}><form onSubmit={e=>{e.preventDefault();if(validWidth){props.onContextCommand?.({type:'setTextStyle',id:p.id,patch:{widthMode:'manual',width:Number(widthDraft)}});setWidthDraft(null)}}}><label>Width (world units)<input autoFocus aria-label="Width (world units)" type="number" min={80} max={100000} step="any" value={widthDraft} onChange={e=>setWidthDraft(e.target.value)}/></label><Button type="submit" disabled={!validWidth}>Apply width</Button><Button type="button" variant="outline" onClick={()=>setWidthDraft(null)}>Cancel</Button></form></ActionDialog>}
+ </>
 }

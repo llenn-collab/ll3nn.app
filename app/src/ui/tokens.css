@@ -1,6 +1,6 @@
 @layer legacy {
 /* Scoped semantic tokens adapted from T3 Code Design Kit, computed-tokens.json (MIT). */
-html[data-theme="light"]{
+html[data-theme="light"],.catalogue-preview[data-prototype-theme="light"]{
   --font-sans:-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --radius:.5rem;
   --background:oklch(99.2% 0 0);
@@ -58,7 +58,7 @@ html[data-theme="light"] .sidebar{
   --app-scrollbar-thumb:#d9d9d9;
   --app-scrollbar-thumb-hover:#bfbfbf;
 }
-html[data-theme="dark"]{
+html[data-theme="dark"],.catalogue-preview[data-prototype-theme="dark"]{
   --font-sans:-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --radius:.5rem;
   --background:#000;
@@ -118,12 +118,12 @@ html[data-theme="dark"] .sidebar{
 }
 
 /* Context accents from 07-inline-context-styling/theme/context-accents.css */
-html[data-theme=light]{--context-chip-mention:#006d80;--context-chip-thread:#006f6b;--context-chip-invalid:#c10007;--review-positive:#00724f;--review-negative:#b23649;--review-draft:#5d6470;}
-html[data-theme=dark]{--context-chip-mention:#0d9ab4;--context-chip-thread:#009e97;--context-chip-invalid:#ff6467;--review-positive:#08a170;--review-negative:#e46371;--review-draft:#868e99;}
+html[data-theme=light],.catalogue-preview[data-prototype-theme="light"]{--context-chip-mention:#006d80;--context-chip-thread:#006f6b;--context-chip-invalid:#c10007;--review-positive:#00724f;--review-negative:#b23649;--review-draft:#5d6470;}
+html[data-theme=dark],.catalogue-preview[data-prototype-theme="dark"]{--context-chip-mention:#0d9ab4;--context-chip-thread:#009e97;--context-chip-invalid:#ff6467;--review-positive:#08a170;--review-negative:#e46371;--review-draft:#868e99;}
 
 /* T3 Code apps/web/src/index.css, efc867469aa92f6642519b8989e9ef5a8612633f (MIT): scoped sidebar state roles. */
 :root{--control-radius:8px;--sidebar-content-inset:8px;--sidebar-control-gap:8px;--sidebar-row-content-inset:10px;--command-shell-inset:8px;--command-content-inset:16px;--floating-content-inset:12px;--sidebar-icon-color:color-mix(in srgb,var(--sidebar-muted-foreground) 85%,var(--sidebar))}
-html[data-theme=light]{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--accent);--sidebar-row-hover:var(--background);--sidebar-row-active:#fff;--sidebar-row-selected:#fff;--glass-blur:12px;--glass-saturation:1.14}
-html[data-theme=dark]{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--muted);--sidebar-row-hover:color-mix(in srgb,var(--contrast-foreground) 8%,transparent);--sidebar-row-active:color-mix(in srgb,var(--contrast-foreground) 11%,transparent);--sidebar-row-selected:color-mix(in srgb,var(--contrast-foreground) 7%,transparent);--glass-blur:16px;--glass-saturation:1.08}
+html[data-theme=light],.catalogue-preview[data-prototype-theme="light"]{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--accent);--sidebar-row-hover:var(--background);--sidebar-row-active:#fff;--sidebar-row-selected:#fff;--glass-blur:12px;--glass-saturation:1.14}
+html[data-theme=dark],.catalogue-preview[data-prototype-theme="dark"]{--sidebar-muted-foreground:var(--muted-foreground);--sidebar-control-surface:var(--muted);--sidebar-row-hover:color-mix(in srgb,var(--contrast-foreground) 8%,transparent);--sidebar-row-active:color-mix(in srgb,var(--contrast-foreground) 11%,transparent);--sidebar-row-selected:color-mix(in srgb,var(--contrast-foreground) 7%,transparent);--glass-blur:16px;--glass-saturation:1.08}
 
 }

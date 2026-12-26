@@ -12,7 +12,7 @@ export const catalogue=data as Catalogue
 export function fixtureById(id:string){return catalogue.fixtures.find(f=>f.id===id)}
 export function catalogueMatches(query:string,family:string){
  const term=query.trim().toLowerCase()
- return catalogue.fixtures.filter(f=>(!family||f.family===family)&&(!term||[f.id,f.trigger,...f.sources.map(s=>s.path)].some(s=>s.toLowerCase().includes(term))))
+ return catalogue.fixtures.filter(f=>(!family||f.family===family)&&(!term||term.split(/\s+/).every(word=>[f.id,f.trigger,JSON.stringify(f.input),JSON.stringify(f.expected),...f.sources.map(s=>s.path)].some(s=>s.toLowerCase().includes(word)))))
 }
 // Only metadata is compared here. Screenshots and accessibility trees remain in a disposable
 // local evidence directory, never in the manifest, developer drafts or product storage.

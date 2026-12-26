@@ -20,3 +20,16 @@ dialog.developer[open] {
 .developer button.primary {background:var(--primary); color:var(--primary-foreground)}
 .developer button:hover {opacity:.8}
 .developer fieldset > section {display:grid; gap:8px; padding:12px 0; border-block:1px solid var(--border)}
+
+.developer main:has([aria-label="Pinned T3 catalogue"]){display:block;align-content:start;padding:24px;background:var(--background)}
+.developer [aria-label="Pinned T3 catalogue"]{max-width:1050px;margin:0 auto;display:grid;gap:12px}
+.catalogue-stage{display:grid;gap:14px;border:1px solid var(--border);border-radius:12px;padding:14px;min-width:0}
+.catalogue-stage-toolbar,.catalogue-axes{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.catalogue-stage-toolbar label,.catalogue-axes label{min-width:110px;flex:1}
+.catalogue-stage-toolbar button{flex-shrink:0;align-self:center}
+.catalogue-preview{min-height:180px;display:grid;align-content:center;gap:12px;border-radius:8px;background:var(--sidebar);color:var(--sidebar-foreground);padding:18px;border:1px solid var(--border)}
+.catalogue-card-wrap{width:min(100%,340px);margin:auto}
+.catalogue-action-log{font-size:12px;padding:8px;border:1px solid var(--border);border-radius:6px}
+.catalogue-preview.dark{color-scheme:dark}
+.catalogue-preview.light{color-scheme:light}
+.developer .catalogue-stage button{background:revert-layer;padding:revert-layer}

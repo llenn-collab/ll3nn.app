@@ -1,3 +1,4 @@
+import type {GroupControlState} from '../core/canvasControls'
 import {useEditor,EditorContent,type Editor} from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
@@ -45,7 +46,7 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
  },[p.revisionId,editor])
  return <EditorContent editor={editor}/>
 }
-type Props=EditorProps & {formattingEditor?:Editor|null;hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextLocked?:boolean;contextProtected?:boolean;contextNeighbors?:{id:string;label:string;focus:()=>void}[];onArm:()=>void;containerMember?:boolean}
+type Props=EditorProps & {formattingEditor?:Editor|null;hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextGroup?:GroupControlState;contextLocked?:boolean;contextProtected?:boolean;contextNeighbors?:{id:string;label:string;focus:()=>void}[];onArm:()=>void;containerMember?:boolean}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
  const [widthDraft,setWidthDraft]=useState<string|null>(null)
@@ -65,8 +66,7 @@ export function TextBox(props:Props){
  {active&&props.formattingEditor&&<>{(['bold','italic','underline','strike'] as const).map(mark=><ContextMenuItem key={mark} onClick={()=>{const editor=props.formattingEditor;if(editor&&!editor.isDestroyed)editor.chain().focus().toggleMark(mark).run()}}>{mark==='strike'?'Strikethrough':mark[0].toUpperCase()+mark.slice(1)}</ContextMenuItem>)}<ContextMenuSeparator/></>}
  {ids.length===1&&p.kind==='text'&&!readStructured(p.content)&&<><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>setWidthDraft(String(p.width))}>Resize text box</ContextMenuItem><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'fitText',id:p.id})}>Fit to text</ContextMenuItem><ContextMenuSeparator/></>}
  <ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'tidy',ids})}>Tidy selection</ContextMenuItem>
- <ContextMenuItem disabled={(props.contextProtected??locked)||ids.length<2} onClick={()=>props.onContextCommand?.({type:'group',ids})}>Group</ContextMenuItem>
- <ContextMenuItem disabled={(props.contextProtected??locked)||!p.groupId} onClick={()=>props.onContextCommand?.({type:'ungroup',ids})}>Ungroup</ContextMenuItem>
+ <ContextMenuItem disabled={props.contextGroup?.disabled??true} onClick={()=>props.onContextCommand?.(props.contextGroup?.kind==='ungroup'?{type:'ungroup',ids}:{type:'group',ids,exact:true})}>{props.contextGroup?.label??'Group'}</ContextMenuItem>
  <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'duplicateSelection',exact:true,ids})}><CopyIcon/>Duplicate</ContextMenuItem>
  <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'flags',ids,patch:{locked:!locked}})}>{locked?<LockOpenIcon/>:<LockIcon/>}{locked?'Unlock':'Lock'}</ContextMenuItem>
  {!!props.contextNeighbors?.length&&<ContextMenuSub><ContextMenuSubTrigger>Connections</ContextMenuSubTrigger><ContextMenuSubPopup>{props.contextNeighbors.map(n=><ContextMenuItem key={n.id} onClick={n.focus}>{n.label}</ContextMenuItem>)}</ContextMenuSubPopup></ContextMenuSub>}

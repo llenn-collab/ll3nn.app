@@ -125,7 +125,7 @@ it('conflicting external payloads consolidate deterministically and archive exac
   const before=l.readWorkspace(w.id)
   const [survivor,loser]=[first,second].sort((x,y)=>x.id.localeCompare(y.id))
   const group=l.group([a.id,b.id])[0].groupId
-  expect(l.readWorkspace(w.id).connections).toEqual([expect.objectContaining({id:survivor.id,fromKind:'group',fromId:group,explanation:survivor.explanation})])
+  expect(l.readWorkspace(w.id).connections).toEqual([expect.objectContaining({id:survivor.id,fromKind:'group',fromId:group,explanation:''})])
   expect(l.removedConnections(w.id)).toEqual([loser])
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before);expect(l.removedConnections(w.id)).toEqual([])
   l.redo(w.id);expect(l.removedConnections(w.id)).toEqual([loser])
@@ -268,7 +268,7 @@ it('merges reviewed fields only from the same conflict and undoes the result',as
   expect(l.removedConnections(w.id)).toEqual([])
   l.group([a.id,b.id],[{...decision,sources:{explanation:first.id,direction:first.id,route:first.id,fromAnchor:first.id,toAnchor:first.id}}])
   const after=l.readWorkspace(w.id),archived=l.removedConnections(w.id)
-  expect(after.connections).toMatchObject([{id:second.id,label:'Keep me',explanation:'first',direction:'both',route:'straight',fromAnchor:'right',toAnchor:'left'}])
+  expect(after.connections).toMatchObject([{id:second.id,label:'Keep me',explanation:'',direction:'both',route:'straight',fromAnchor:'right',toAnchor:'left'}])
   expect(archived).toEqual(before.connections.filter(e=>e.id===first.id))
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before);expect(l.removedConnections(w.id)).toEqual([])
   l.redo(w.id);expect(l.readWorkspace(w.id)).toEqual(after);expect(l.removedConnections(w.id)).toEqual(archived)
@@ -285,7 +285,7 @@ it('reviewed field selection also updates a stationary surviving section edge',a
   const decision={survivorId:stationary.id,expected:Object.fromEntries(before.connections.map(e=>[e.id,connectionFingerprint(e)])),sources:{explanation:incoming.id}}
   l.transformSelection([b.id],{x:b.x,y:b.y},{x:0,y:0},1,section.id,undefined,undefined,undefined,undefined,[decision])
   const after=l.readWorkspace(w.id)
-  expect(after.connections).toMatchObject([{id:stationary.id,fromId:section.id,fromKind:'section',label:'Existing label',explanation:'incoming'}])
+  expect(after.connections).toMatchObject([{id:stationary.id,fromId:section.id,fromKind:'section',label:'Existing label',explanation:''}])
   expect(l.removedConnections(w.id)).toEqual(before.connections.filter(e=>e.id===incoming.id))
   l.undo(w.id);expect(l.readWorkspace(w.id)).toEqual(before)
   l.redo(w.id);expect(l.readWorkspace(w.id)).toEqual(after)

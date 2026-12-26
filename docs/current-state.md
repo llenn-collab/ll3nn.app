@@ -1,5 +1,7 @@
 # Current implementation and verification status
 
+Post-v1.3 Chrome Task 3 verified: General preferences replace Local library; startup/workspace/project/name/capture/camera/panel and existing supported preview/browser defaults. Real command-backed renderer fixture, 12 targeted tests, full 312/312 (83 suites), typecheck. No new navigator or sidebar/status change.
+
 Post-v1.3 Chrome Task 2 verified on isolated branch: Section Title/Color swatch/Parent/Save/Delete only; 40 CSS px header and exact project monogram color. RED 3, GREEN full 306/306 (81 suites), typecheck, signed package, 16/16 real native synthetic header cases. Existing navigation unchanged.
 
 Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut and setting removed; Option-only measurements with integer labels and release/blur cleanup. RED 2 intended failures; GREEN 6 targeted tests; TypeScript and full 302/302 (80 suites) passed. No production install or library access.
@@ -12,7 +14,7 @@ Cleanup verification (2026-12-27): TypeScript typecheck passed; full disposable-
 
 Historical integrated run: 303 tests across 79 suites, typecheck, 36 matched native header states, package signature, migration/restore/rollback and native workspace checks. Do not treat these as fresh evidence for subsequent changes.
 
-## Post-v1.3 patch — planning only
+## Post-v1.3 patch — isolated implementation in progress
 
 [Final scope](post-v1.3-feedback-interview.md#round-10--patch-scope-2026-12-27), [architecture](post-v1.3-patch-architecture.md), [implementation plans](superpowers/plans/2026-12-27-post-v13-index.md). Navigation/sidebar/lifecycle/heading navigation deferred; preserve current navigation. Planned: movement retirement, measurements, chrome and Section controls, General, plain new tables, roles/Special, project spatial rhythm, recursive Duplicate. Schema 10 and v1.3.1 are proposals, not implemented or assigned.
 

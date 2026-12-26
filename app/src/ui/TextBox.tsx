@@ -46,7 +46,7 @@ function ActiveEditor({placement:p,workspaces,onEdit,onMention,onPreview,editorR
  },[p.revisionId,editor])
  return <EditorContent editor={editor}/>
 }
-type Props=EditorProps & {formattingEditor?:Editor|null;hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextGroup?:GroupControlState;contextLocked?:boolean;contextProtected?:boolean;contextNeighbors?:{id:string;label:string;focus:()=>void}[];onArm:()=>void;containerMember?:boolean}
+type Props=EditorProps & {externalLinks?:'preview'|'browser';formattingEditor?:Editor|null;hideResize?:boolean;onHover?:(id:string|null)=>void;layoutKey?:string;connectionTarget:boolean;draggableBody:boolean;active:boolean;selected:boolean;onSelect:(multi:boolean,direct:boolean)=>void;onActivate:()=>void;onDrag:(e:PointerEvent,kind:'move'|'resize'|'connect')=>void;onRefresh?:()=>void;onContext:()=>void;onContextSelect?:()=>void;onContextCommand?:(c:Command)=>void;contextIds?:string[];contextGroup?:GroupControlState;contextLocked?:boolean;contextProtected?:boolean;contextNeighbors?:{id:string;label:string;focus:()=>void}[];onArm:()=>void;containerMember?:boolean}
 export function TextBox(props:Props){
  const {placement:p,active,selected,onSelect,onActivate,onDrag}=props
  const [widthDraft,setWidthDraft]=useState<string|null>(null)
@@ -56,7 +56,7 @@ export function TextBox(props:Props){
     else onSelect(e.shiftKey,e.metaKey||e.ctrlKey)}} onDoubleClick={e=>{e.stopPropagation();if(!p.locked)onActivate()}} aria-label={readStructured(p.content)?.kind??'Text box'}>
   {!props.containerMember&&<button className="connect-handle" title="Connect to another element" aria-label="Connect element" onClick={e=>{if(e.detail===0)props.onArm()}} onPointerDown={e=>{e.stopPropagation();onDrag(e,'connect')}} tabIndex={selected?0:-1}><Icon name="link" size={13}/></button>}
   {p.converted&&<span className="converted-marker" title="Converted element"/>}
-  {active&&p.kind==='text'&&!p.locked?(readStructured(p.content)?<StructuredElement content={p.content} onEdit={doc=>props.onEdit(p.id,doc)}/>:<ActiveEditor {...props}/>):<MaterialView placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
+  {active&&p.kind==='text'&&!p.locked?(readStructured(p.content)?<StructuredElement content={p.content} onEdit={doc=>props.onEdit(p.id,doc)}/>:<ActiveEditor {...props}/>):<MaterialView externalLinks={props.externalLinks} placement={p} workspaces={props.workspaces} onPreview={props.onPreview} onRefresh={props.onRefresh}/>}
   {p.revisionId!==p.sharedRevisionId&&<span className="draft-indicator" title="Local draft; not sent">Draft</span>}
   {!p.locked&&!props.hideResize&&<button aria-label="Resize box" title="Resize box width" className="resize-handle" tabIndex={selected?0:-1} onPointerDown={e=>{e.stopPropagation();onDrag(e,'resize')}}/>}
  </article>

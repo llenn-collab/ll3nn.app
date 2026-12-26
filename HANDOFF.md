@@ -1,5 +1,7 @@
 # ll3nn · Current development handoff
 
+Post-v1.3 Chrome Task 3 verified: General preferences replace Local library; startup/workspace/project/name/capture/camera/panel and existing supported preview/browser defaults. Real command-backed renderer fixture, 12 targeted tests, full 312/312 (83 suites), typecheck. No new navigator or sidebar/status change.
+
 Post-v1.3 Chrome Task 2 verified on isolated branch: Section Title/Color swatch/Parent/Save/Delete only; 40 CSS px header and exact project monogram color. RED 3, GREEN full 306/306 (81 suites), typecheck, signed package, 16/16 real native synthetic header cases. Existing navigation unchanged.
 
 Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut and setting removed; Option-only measurements with integer labels and release/blur cleanup. RED 2 intended failures; GREEN 6 targeted tests; TypeScript and full 302/302 (80 suites) passed. No production install or library access.
@@ -8,10 +10,10 @@ Cleanup verification (2026-12-27): TypeScript typecheck passed; full disposable-
 
 ## Current work — 2026-12-27
 
-Owner scoped the post-v1.3 patch to finalized non-navigation upgrades. Navigation/sidebar redesign and related lifecycle/heading navigation are deferred; the three rejected prototype galleries are removed. Existing sidebar behavior remains. No production implementation yet.
+Owner scoped the post-v1.3 patch to finalized non-navigation upgrades. Navigation/sidebar redesign and related lifecycle/heading navigation are deferred; the three rejected prototype galleries are removed. Existing sidebar behavior remains. Implementation is in progress on isolated stacked task branches; installed release unchanged.
 
 - [Owner decision ledger](docs/post-v1.3-feedback-interview.md) — historical interview plus final scope override.
-- [Patch architecture](docs/post-v1.3-patch-architecture.md) and [implementation plan index](docs/superpowers/plans/2026-12-27-post-v13-index.md) — proposed delivery contract and five plans. Await owner review and execution-method approval.
+- [Patch architecture](docs/post-v1.3-patch-architecture.md) and [implementation plan index](docs/superpowers/plans/2026-12-27-post-v13-index.md) — owner-approved delivery contract and five plans. Native sequential execution and stacked PR publication authorized; merges require separate authorization.
 - [Current state](docs/current-state.md), [repository map](docs/repository-status.md), [durable knowledge](KNOWLEDGE.md).
 - [Product brief](bundle/product.md), [feature map](bundle/feature-map.md), [canonical glossary](GLOSSARY.md).
 - [T3 reference](upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md); exhaustive parity follow-up [#52](https://github.com/llenn-collab/ll3nn.app/issues/52).

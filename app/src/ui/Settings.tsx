@@ -1,3 +1,6 @@
+import {generalRows} from './GeneralSettings'
+import type {Workspace} from '../core/types'
+import type {Navigation} from '../core/commands'
 import {SidebarMenuButton} from './t3/sidebar-menu-button'
 import {SettingSelect} from './t3/SettingSelect'
 import {SettingSlider} from './t3/SettingsFields'
@@ -31,14 +34,14 @@ type Row={category:Category;title:string;description:string;control:ReactNode;re
 function SettingRow({row}:{row:Row}){
  return <div data-slot="settings-row" tabIndex={-1} className="group/settings-row @container/settings-row rounded-xl px-3 sm:px-4 py-3"><div className="flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8"><div className="min-w-0 flex-1 space-y-1"><div className="flex min-h-5 items-center gap-1.5"><h3 className="min-w-0 text-sm font-medium text-foreground">{row.title}</h3>{row.reset&&<ChromeButton variant="ghost-muted" size="icon-micro" className="disabled:opacity-0" disabled={!row.changed} title="Reset to default" aria-label={'Reset '+row.title} onClick={row.reset}><Icon name="undo" size={14}/></ChromeButton>}</div><p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">{row.description}</p></div><div className="flex w-full min-w-0 shrink-0 items-center gap-2 @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">{row.control}</div></div></div>
 }
-export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{initialTab?:Category;theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void}){
+export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch,workspaces=[],projects=[]}:{workspaces?:Workspace[];projects?:Navigation['projects'];initialTab?:Category;theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void}){
  const [tab,setTab]=useState<Category>(initialTab??'Appearance'),[query,setQuery]=useState('')
  const [compactSearch,setCompactSearch]=useState(false);const search=useRef<HTMLInputElement>(null);const page=useRef<HTMLElement>(null);useEffect(()=>{page.current?.scrollTo?.({top:0})},[tab,query])
  const row=<K extends keyof UISettings,>(category:Category,key:K,title:string,description:string,control:ReactNode):Row=>({category,title,description,control,changed:ui[key]!==defaultUISettings[key],reset:()=>onUI({[key]:defaultUISettings[key]})})
  const select=<K extends keyof UISettings,>(key:K,title:string,options:readonly (string|number)[],suffix='')=><SettingSelect label={title} value={String(ui[key])} options={options.map(n=>({value:String(n),label:String(n)+suffix}))} onChange={value=>onUI({[key]:typeof ui[key]==='number'?Number(value):value})}/>
  const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders'|'autoTextWidth'|'columnWidthInheritance'|'rowHeightAdaptation'|'manualWidthPrecedence'|'readabilityOptimization'|'developerEnabled',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
  const rows:Row[]=[
-  {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<ChromeButton className="secondary-button" onClick={()=>navigate('Storage and recovery')}>Storage</ChromeButton>},
+  ...generalRows(ui.general,general=>onUI({general}),workspaces,projects),
   {category:'Appearance',title:'Color scheme',description:'Choose how ll3nn looks on this Mac.',control:<AppearanceModeTiles appearanceMode={theme} setMode={onTheme}/>},
   row('Appearance','appearanceContrast','Contrast','Adjust the contrast of colors and borders across the interface.',<SettingSlider label="Contrast" min={50} max={200} value={ui.appearanceContrast} onChange={appearanceContrast=>onUI({appearanceContrast})}/>),
   row('Appearance','glassOpacity','Glass opacity','Higher values make menus and dialogs more solid.',<SettingSlider label="Glass opacity" min={40} max={100} value={ui.glassOpacity} onChange={glassOpacity=>onUI({glassOpacity})}/>),

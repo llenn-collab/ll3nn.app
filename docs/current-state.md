@@ -164,3 +164,7 @@ Pinned synthetic fixture manifest, source resolver replay, Developer Mode metada
 ## v1.3 integrated candidate (not installed)
 
 The isolated integration branch merges the eight issue implementations and verification gates. Typecheck and 298/298 tests across 77 suites passed, including typed endpoint preservation through normalization, undo/redo and portable import. The complete mutation solver, native header parity, full native interaction/traceability acceptance and release authorization remain open. See [integration status](v1.3-integration-status.md).
+
+
+## 26 Dec — architecture 01 root spatial authority checkpoint
+Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.

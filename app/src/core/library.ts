@@ -10,6 +10,7 @@ import {readUISettings,canvasSizes,spacingPolicy} from './preferences'
 import {buildSpatialScopes,unitRects,evaluateSpatial,type SpatialScope} from './spatialGrammar'
 import {planTextWidth,type SizingBox} from './textSizing'
 import {describePlanFailure,planNormalize,planSpacing,planIndependentGeometry,planBatchTranslation} from './planner'
+import {planRootTranslation,planRootSectionTranslation,spatialInput,isRootTranslationSelection} from './spatialMutation'
 import { History } from './history'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
@@ -224,9 +225,7 @@ export class Library {
     const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
     if(!policy.enabled||!rows.length||rows.some(row=>row.sectionId||pathOf(row).length))return
     const view=this.readWorkspace(rows[0].workspaceId)
-    const measured=Object.fromEntries(view.placements.map(p=>{
-      const h=heights?.[p.id];return [p.id,typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(p)]
-    }))
+    const measured=spatialInput(view,heights).heights
     const originals=new Map(previous.map(p=>[p.id,p]))
     const placements=view.placements.map(p=>{const old=originals.get(p.id);return old?{...p,x:old.x,y:old.y,width:old.width}:p})
     const desired=Object.fromEntries(rows.map(row=>[row.id,{x:row.x,y:row.y,width:row.width,height:measured[row.id]}]))
@@ -241,6 +240,14 @@ export class Library {
       this.assertWritable([this.row(p.id)])
       geometry({...p,x:u.x,y:u.y});update.run(u.x,u.y,p.id)
     }
+  }
+  // Resolve rigid root units and apply their translations as part of mutate().
+  private translateRootUnits(id:string,ids:string[],delta:{x:number;y:number},heights?:Record<string,number>,creating=false){
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+    const view=this.readWorkspace(id)
+    const translations=planRootTranslation(spatialInput(view,heights),ids,delta,policy,creating)
+    const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+    for(const t of translations){const row=this.row(t.id);if(!creating)this.assertWritable([row]);const g=geometry({...row,x:row.x+t.dx,y:row.y+t.dy});update.run(g.x,g.y,row.id)}
   }
   private insertNewPlacement(id:string,g:Geometry,doc:Document,extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'|'widthMode'|'textSize'>>={}):Row{
     geometry(g);validateDoc(doc)
@@ -458,6 +465,10 @@ export class Library {
   arrange(id:string,patch:Partial<Geometry>){
     const row=this.row(id);this.assertWritable([row])
     const g=geometry({x:patch.x??row.x,y:patch.y??row.y,width:patch.width??row.width})
+    if(row.groupId&&!row.sectionId&&g.width===row.width&&(g.x!==row.x||g.y!==row.y)&&spacingPolicy(readUISettings(this.getSetting('uiSettings',null))).enabled){
+      const members=this.collective([id])
+      if(isRootTranslationSelection(spatialInput(this.readWorkspace(row.workspaceId)),members.map(p=>p.id)))return this.mutate(row.workspaceId,()=>{this.translateRootUnits(row.workspaceId,members.map(p=>p.id),{x:g.x-row.x,y:g.y-row.y});return this.placement(id)})
+    }
     return this.mutate(row.workspaceId,()=>{
       if(row.groupId&&(g.x!==row.x||g.y!==row.y||g.width!==row.width)){
         const members=this.rows(row.workspaceId).filter(p=>!p.deleted&&p.groupId===row.groupId)
@@ -499,8 +510,9 @@ export class Library {
       })
       const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
       const result=compactGrid(prepared,g,policy.enabled?policy.preferredGap:8).map(p=>{const row={...p.row,...geometry({x:p.x,y:p.y,width:p.width})};this.insertRow(row);return this.unpack(row)})
+      if(result.length===1)this.commitRootPlacementGeometry([this.row(result[0].id)],[],{[result[0].id]:prepared[0].height})
       this.setSetting(key,{workspaceId:id,ids:result.map(p=>p.id)})
-      return result
+      return result.map(p=>this.placement(p.id))
     })
   }
   arrangeSelection(ids:string[],mode:ArrangeMode,dx=0,dy=0){
@@ -513,6 +525,9 @@ export class Library {
     const sorted=[...rows].sort((a,b)=>a.x-b.x),left=Math.min(...rows.map(p=>p.x)),top=Math.min(...rows.map(p=>p.y))
     const right=Math.max(...rows.map(p=>p.x+p.width)),gap=(right-left-rows.reduce((n,p)=>n+p.width,0))/Math.max(1,rows.length-1)
     if(mode==='distribute'&&rows.length<3)throw new Error('Select at least three items')
+    if(mode==='nudge'&&(dx||dy)&&rows.length>1&&spacingPolicy(readUISettings(this.getSetting('uiSettings',null))).enabled&&isRootTranslationSelection(spatialInput(this.readWorkspace(id)),rows.map(p=>p.id))){
+      return this.mutate(id,()=>{this.translateRootUnits(id,rows.map(p=>p.id),{x:dx,y:dy});return rows.map(p=>this.placement(p.id))})
+    }
     return this.mutate(id,()=>{
       let x=left;const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
       for(const p of sorted){const next=geometry({...p,x:mode==='nudge'?p.x+dx:mode==='left'?left:mode==='distribute'?x:p.x,y:mode==='nudge'?p.y+dy:mode==='top'?top:p.y});update.run(next.x,next.y,p.id);x+=p.width+gap}
@@ -533,6 +548,10 @@ export class Library {
       if(this.ancestors(sectionId).some(s=>s.collapsed))throw new Error('Expand section first')
     }
     if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y,delta.x,delta.y].every(Number.isFinite))throw new Error('Invalid collective transform')
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+    if(policy.enabled&&scale===1&&(delta.x||delta.y)&&(sectionId===undefined||sectionId===null)&&rows.length>1&&isRootTranslationSelection(spatialInput(this.readWorkspace(rows[0].workspaceId),heights),rows.map(p=>p.id))){
+      return this.mutate(rows[0].workspaceId,()=>{this.translateRootUnits(rows[0].workspaceId,rows.map(p=>p.id),delta,heights);return rows.map(p=>this.placement(p.id))},undefined,undefined,heights)
+    }
     let next=rows.map(p=>({id:p.id,...geometry({x:anchor.x+(p.x-anchor.x)*scale+delta.x,y:anchor.y+(p.y-anchor.y)*scale+delta.y,width:p.width*scale})}))
     const selected=new Set(rows.map(p=>p.id))
     const ui=readUISettings(this.getSetting('uiSettings',null))
@@ -727,8 +746,13 @@ export class Library {
     const section=this.validateSection({id:randomUUID(),workspaceId,parentId,title,x:g.x,y:g.y,width:g.width,height:g.height,color:'neutral',collapsed:0,locked:0})
     return this.mutate(workspaceId,()=>{this.insertSection(section);for(const p of members)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(section.id,p.id);const memberIds=new Set(members.map(p=>p.id)),live=this.rows(workspaceId).filter(p=>!p.deleted),groups=new Set(members.flatMap(p=>pathOf(p).map(g=>g.id)).filter(g=>live.filter(p=>pathOf(p).some(x=>x.id===g)).every(p=>memberIds.has(p.id))));this.consolidateContainer(workspaceId,section.id,memberIds,groups,'section');return unpackSection(section)})
   }
-  updateSection(id:string,patch:SectionPatch){
+  updateSection(id:string,patch:SectionPatch,heights?:Record<string,number>){
     const s=this.sectionRow(id);if(Object.keys(patch).some(k=>!['title','x','y','width','height','color','parentId','collapsed','locked'].includes(k))||['locked','collapsed'].some(k=>k in patch&&typeof patch[k as 'locked'|'collapsed']!=='boolean'))throw new Error('Invalid section patch');const next=this.validateSection({...s,...patch,locked:patch.locked===undefined?s.locked:Number(patch.locked),collapsed:patch.collapsed===undefined?s.collapsed:Number(patch.collapsed)})
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+    if(policy.enabled&&!s.parentId&&!next.parentId&&next.width===s.width&&next.height===s.height&&next.collapsed===s.collapsed&&(next.x!==s.x||next.y!==s.y)){
+      const delta=planRootSectionTranslation(spatialInput(this.readWorkspace(s.workspaceId),heights),id,{x:next.x-s.x,y:next.y-s.y},policy)
+      next.x=s.x+delta.x;next.y=s.y+delta.y
+    }
     const tree=this.subtree(s),dx=next.x-s.x,dy=next.y-s.y,changes=Object.keys(patch).some(k=>k!=='locked'&&k!=='collapsed')
     if(this.ancestors(s.parentId).some(r=>r.locked)&&(changes||patch.locked!==undefined))throw new Error('Unlock protected parent section first')
     if(s.locked&&changes&&patch.locked!==false)throw new Error('Unlock protected section first')
@@ -872,6 +896,10 @@ export class Library {
       const row=rows.find(r=>r.id===c.id)!
       if(!c.expected||row.x!==c.expected.x||row.y!==c.expected.y||row.width!==c.expected.width||row.revisionId!==c.expected.revisionId)throw new Error('Layout changed; retry the gesture')
       geometry(c.geometry)
+    }
+    const dx=changes[0].geometry.x-rows.find(r=>r.id===changes[0].id)!.x,dy=changes[0].geometry.y-rows.find(r=>r.id===changes[0].id)!.y
+    if(rows.length>1&&(dx||dy)&&spacingPolicy(readUISettings(this.getSetting('uiSettings',null))).enabled&&changes.every(c=>{const row=rows.find(r=>r.id===c.id)!;return Math.abs(c.geometry.x-row.x-dx)<.001&&Math.abs(c.geometry.y-row.y-dy)<.001&&c.geometry.width===row.width})&&isRootTranslationSelection(spatialInput(this.readWorkspace(rows[0].workspaceId),heights),rows.map(p=>p.id))){
+      return this.mutate(rows[0].workspaceId,()=>{this.translateRootUnits(rows[0].workspaceId,rows.map(p=>p.id),{x:dx,y:dy},heights);return rows.map(p=>this.placement(p.id))},undefined,undefined,heights)
     }
     return this.mutate(rows[0].workspaceId,()=>{
       for(const c of changes){const row=rows.find(r=>r.id===c.id)!;const g=c.geometry
@@ -1075,7 +1103,7 @@ export class Library {
   pullFromCommit(commitId:string,placementId:string,destination:string,g:Geometry){
     const saved=this.readCommit(commitId);this.workspace(saved.id);const source=saved.placements.find(p=>p.id===placementId)
     if(!source)throw new Error('Historical element not found')
-    return this.mutate(destination,()=>this.placeSnapshot(source,destination,g))
+    return this.mutate(destination,()=>{const copy=this.placeSnapshot(source,destination,g);this.commitRootPlacementGeometry([this.row(copy.id)]);return this.placement(copy.id)})
   }
   forkWorkspace(id:string,name:string,commitId?:string){
     this.workspace(id);const source=commitId?this.readCommit(commitId):this.readWorkspace(id)
@@ -1180,7 +1208,11 @@ export class Library {
       const source=this.placement(sourceId)
       if(source.workspaceId===destination)throw new Error('Choose another workspace')
       if(source.revisionId!==expectedRevisionId)throw new Error('Source changed; refresh the preview')
-      if(!wholeGroup||!source.groupId)return this.placeSnapshot(source,destination,g)
+      if(!wholeGroup||!source.groupId){
+        const copy=this.placeSnapshot(source,destination,g)
+        this.commitRootPlacementGeometry([this.row(copy.id)])
+        return this.placement(copy.id)
+      }
       const view=this.readWorkspace(source.workspaceId),copies=new Map<string,Placement>(),groups=new Map<string,string>()
       for(const p of view.placements)if(p.groupId===source.groupId){
         copies.set(p.id,this.placeSnapshot(p,destination,{x:g.x+p.x-source.x,y:g.y+p.y-source.y,width:p.width},groups))
@@ -1189,7 +1221,8 @@ export class Library {
         const from=copies.get(c.fromId),to=copies.get(c.toId)
         if(from&&to)this.insertConnection({...c,id:randomUUID(),workspaceId:destination,originId:c.id,fromId:from.id,toId:to.id})
       }
-      return copies.get(source.id)!
+      if(spacingPolicy(readUISettings(this.getSetting('uiSettings',null))).enabled)this.translateRootUnits(destination,[...copies.values()].map(p=>p.id),{x:0,y:0},undefined,true)
+      return this.placement(copies.get(source.id)!.id)
     })
   }
   private targetFor(source:Placement,destination:string,explicitId?:string):Row|undefined{

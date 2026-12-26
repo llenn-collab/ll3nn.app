@@ -15,6 +15,7 @@ import {documentText,textDocument,type ConnectEndpoint,type Document,type Geomet
 import {spacingPolicy} from '../core/preferences'
 import {gapIsValid,describePlanFailure,planIndependentGeometry} from '../core/planner'
 import {planTextWidth} from '../core/textSizing'
+import {isRootTranslationSelection,planRootTranslation,spatialInput} from '../core/spatialMutation'
 import {groupControl,nextFitMode,sectionGear,sectionSelectionState,type FitMode} from '../core/canvasControls'
 import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
@@ -109,24 +110,27 @@ export function Workspace(props:Props){
    return()=>{cancelAnimationFrame(frame);document.removeEventListener('selectionchange',keepCaret);document.removeEventListener('input',keepCaret)}
  },[active])
  const sections=view.sections??[],hidden=(p:Placement)=>sectionProjection(sections,p.sectionId),visibleSections=sections.filter(s=>!sectionProjection(sections,s.parentId))
- const sectionGesture=useRef<{id:string;start:Point;scale:number;mode:'move'|'resize';view:WorkspaceView}|null>(null)
+ const sectionGesture=useRef<{id:string;start:Point;scale:number;mode:'move'|'resize';view:WorkspaceView;heights:Record<string,number>}|null>(null)
  const [sectionPreview,setSectionPreview]=useState<Map<string,Partial<Section>>|null>(null)
  const startSection=(e:PointerEvent,s:Section,mode:'move'|'resize')=>{
   if(e.button!==0)return
   e.stopPropagation();e.preventDefault();setSectionSelection(s.id);onSelect([]);setActive(null);canvas.current?.focus()
   try{sectionDrag(view,s.id,{x:0,y:0},camera.scale,mode)}catch{props.onSection({type:'updateSection',id:s.id,patch:{x:s.x}});return}
   setActive(null);onSelect([]);canvas.current?.focus({preventScroll:true})
-  sectionGesture.current={id:s.id,start:{x:e.clientX,y:e.clientY},scale:camera.scale,mode,view}
+  sectionGesture.current={id:s.id,start:{x:e.clientX,y:e.clientY},scale:camera.scale,mode,view,heights:spatialInput(view,measuredHeights()).heights}
   canvas.current?.setPointerCapture(e.pointerId)
  }
  const moveSection=(e:PointerEvent,finish=false,cancel=false)=>{
   const g=sectionGesture.current;if(!g)return false
   const delta={x:e.clientX-g.start.x,y:e.clientY-g.start.y}
   if(finish){sectionGesture.current=null;if(canvas.current?.hasPointerCapture(e.pointerId))canvas.current.releasePointerCapture(e.pointerId);setSectionPreview(null);setPreview(null)}
-  if(cancel)return true
-  const plan=sectionDrag(g.view,g.id,delta,g.scale,g.mode)
-  if(finish){if(Math.hypot(delta.x,delta.y)>3)props.onSection({type:'updateSection',id:g.id,patch:plan.patch})}
-  else{setSectionPreview(plan.sections);setPreview(plan.placements)}
+  if(cancel){setLayoutCue(null);return true}
+  try{
+   const plan=sectionDrag(g.view,g.id,delta,g.scale,g.mode,spacingPolicy(props.ui),g.heights)
+   setLayoutCue(null)
+   if(finish){if(Math.hypot(delta.x,delta.y)>3)props.onSection({type:'updateSection',id:g.id,patch:plan.patch,heights:g.heights})}
+   else{setSectionPreview(plan.sections);setPreview(plan.placements)}
+  }catch(error){setLayoutCue({text:String(error),blocked:true})}
   return true
  }
  const [membership,setMembership]=useState<string|null>(null)
@@ -218,7 +222,7 @@ export function Workspace(props:Props){
    if(policy.enabled&&g.members.length===1&&!g.box.sectionId&&!pathOf(g.box).length&&(g.kind==='resize'||g.kind==='move'&&!sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera))){
     const box=g.box,t=transform(g,e),width=box.width*t.scale,heights={...g.heights}
     const desired={x:box.x+t.delta.x,y:box.y+t.delta.y,width,height:g.kind==='resize'?previewHeight(box,width,1,g.heights?.[box.id]):g.heights?.[box.id]??height(box)}
-    const plan=planIndependentGeometry({placements:view.placements,sections:view.sections,heights},{[box.id]:desired},policy)
+    const plan=planIndependentGeometry(spatialInput(view,heights),{[box.id]:desired},policy)
     if(!plan.ok)return {positions:new Map(),cue:{text:describePlanFailure(plan),blocked:true}}
     const positions=new Map<string,PreviewPlacement>()
     for(const u of plan.units)if(u.id.startsWith('placement:')){
@@ -227,6 +231,15 @@ export function Workspace(props:Props){
       heights[id]=u.height
     }
     return {positions,heights,cue:{text:'Fibonacci · compliant arrangement'}}
+   }
+   if(policy.enabled&&g.kind==='move'&&g.members.length>1&&!sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera)){
+    const input=spatialInput(view,g.heights),ids=g.members.map(p=>p.id)
+    if(isRootTranslationSelection(input,ids)){
+     try{
+      const plan=planRootTranslation(input,ids,transform(g,e).delta,policy),byId=new Map(g.members.map(p=>[p.id,p]))
+      return {positions:new Map(plan.map(t=>{const p=byId.get(t.id)!;return [t.id,{x:p.x+t.dx,y:p.y+t.dy,width:p.width}]})),heights:input.heights,cue:{text:'Fibonacci · compliant collective move'}}
+     }catch(error){return {positions:new Map(),cue:{text:String(error),blocked:true}}}
+    }
    }
    if(g.kind==='resize'&&g.members.length===1&&spacingPolicy(props.ui).enabled){
     const box=g.box,width=Math.max(80,Math.min(100000,box.width+(e.clientX-g.start.x)/g.camera.scale))

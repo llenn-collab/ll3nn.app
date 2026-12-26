@@ -260,10 +260,12 @@ void sequenceWithin
 // Place a generated batch as independent units, preserving its internal
 // offsets. Test the actual member geometry, not only its bounding rectangle.
 // Search is bounded; never accept a new violation when the budget runs out.
-export function planBatchTranslation(fixed:PlanRect[],batch:PlanRect[],policy:SpacingPolicy,maxTrials=2048):PlanRect[]{
+export function planBatchTranslation(fixed:PlanRect[],batch:PlanRect[],policy:SpacingPolicy,maxTrials=2048,previous?:PlanRect[]):PlanRect[]{
   if(!policy.enabled||!batch.length)return clone(batch)
   const moving=new Set(batch.map(u=>u.id))
-  const check=(units:PlanRect[])=>evaluateScope({id:'batch',kind:'root',units:asSpatial(units),children:[]},policy).every(v=>!moving.has(v.unitId)&&!moving.has(v.neighborId))
+  const violations=(units:PlanRect[])=>evaluateScope({id:'batch',kind:'root',units:asSpatial(units),children:[]},policy)
+  const legacy=previous?violations(previous):[]
+  const check=(units:PlanRect[])=>violations(units).every(v=>!moving.has(v.unitId)&&!moving.has(v.neighborId)&&(!previous||legacy.some(old=>old.axis===v.axis&&old.code===v.code&&old.unitId===v.unitId&&old.neighborId===v.neighborId&&Math.abs(old.gap-v.gap)<=GEOMETRY_EPSILON)))
   const baseline=clone(batch)
   if(check([...fixed,...baseline]))return baseline
   // A rigid translation cannot repair an invalid internal arrangement.
@@ -284,14 +286,23 @@ export function planBatchTranslation(fixed:PlanRect[],batch:PlanRect[],policy:Sp
   const xs=candidates('x'),ys=candidates('y')
   // Merge sorted per-x candidate sequences without constructing their product.
   const queue=xs.slice(0,maxTrials).map(x=>({x,j:0}))
+  // At equal displacement prefer the larger compliant exterior gaps,
+  // independent of which side of a stationary neighbor the batch occupies.
+  const score=(trial:PlanRect[])=>{const pairs=(['x','y'] as const).flatMap(axis=>planPairs([...fixed,...trial],axis));return pairs.filter(p=>moving.has(p.left.id)!==moving.has(p.right.id)).reduce((sum,p)=>sum+p.gap,0)}
+  let best:PlanRect[]|undefined,bestDistance=Infinity,bestScore=-Infinity
   for(let n=0;n<maxTrials&&queue.length;n++){
     queue.sort((a,b)=>a.x*a.x+ys[a.j]**2-b.x*b.x-ys[b.j]**2||b.x-a.x||ys[b.j]-ys[a.j])
-    const next=queue.shift()!,dy=ys[next.j],dx=next.x
+    const next=queue.shift()!,dy=ys[next.j],dx=next.x,distance=dx*dx+dy*dy
+    if(distance>bestDistance+GEOMETRY_EPSILON)break
     if(++next.j<ys.length)queue.push(next)
     if(!dx&&!dy)continue
     const trial=batch.map(u=>({...u,x:u.x+dx,y:u.y+dy}))
-    if(check([...fixed,...trial]))return trial
+    if(check([...fixed,...trial])){
+      const rank=score(trial)
+      if(distance<bestDistance-GEOMETRY_EPSILON||!best||rank>bestScore){best=trial;bestDistance=distance;bestScore=rank}
+    }
   }
+  if(best)return best
   // A crowded local neighborhood can consume the near-origin budget. Try
   // the four exterior lanes with top/left alignment and the configured gap
   // before declaring infeasibility. The actual member oracle still decides.

@@ -243,3 +243,7 @@ Introduced the synthetic fixture manifest, Developer Mode read-only inspector an
 ### v1.3 integrated candidate (#16)
 
 Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).
+
+
+## 26 Dec — architecture 01 root spatial authority checkpoint
+Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](../../docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.

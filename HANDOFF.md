@@ -47,3 +47,7 @@ The pinned synthetic manifest and Developer Mode inspector are available. See [s
 ## v1.3 Wayfinder integration candidate (#16)
 
 Eight issue branches (#17, #18, #19, #21, #22, #25, #27, #28) are integrated on `wayfinder/16-integration-candidate`. No installation or release approval. See [integration status](docs/v1.3-integration-status.md). Keep unresolved child issues and #16 open.
+
+
+## 26 Dec — architecture 01 root spatial authority checkpoint
+Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.

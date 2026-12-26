@@ -1,5 +1,13 @@
 # ll3nn Mac v1 execution ledger
 
+## 2026-12-26 · Consolidated source baseline
+
+See [repository status and remaining acceptance gates](../../docs/repository-status.md). All twelve PR heads #33–44 are included; combined verification: 336 tests in 82 files, typecheck and disposable phase-0 restore passed. Source v1.3.0 remains a development candidate, not an authorized production release. Historical entries below refer to their original checkpoints.
+
+## 2026-12-26 · macOS application icon candidate
+
+The owner-supplied ICNS is packaged by Electron Forge from `app/assets/ll3nn.icns`, without transformation. A regression test fails without the custom icon configuration and passes with it. On macOS arm64, typecheck and all 214 tests in 64 suites passed. The packaged v1.2.0 bundle's Info.plist icon resource matches the supplied ICNS byte-for-byte (SHA-256 0e81ce1c1af1d2fb8a413522cc7ecd97172a24990cd4510269c7e52eb2e72981); strict code-signature verification passed. Bundle identifier and versioned display name remain unchanged. No installation, production library access, version bump or Wayfinder release sign-off.
+
 ## 2026-12-25 · Wayfinder #24 candidate — panel visibility
 
 Implemented the single per-library canvas panel choice (sidebar, details, neither), keyboard switch and pointer toggle, temporary Requests/empty-library fallback, legacy preference migration and configurable shortcuts. Verified on an isolated macOS arm64 worktree with typecheck, 203/203 tests in 60 suites, a signed versioned package and synthetic native panel regression in dark/light themes including restart and workspace navigation. Release v1.3.0 and other Wayfinder gates remain open; no production data or installation touched. See [panel acceptance evidence](../../docs/v1.3-panel-acceptance.md).
@@ -243,6 +251,10 @@ Introduced the synthetic fixture manifest, Developer Mode read-only inspector an
 ### v1.3 integrated candidate (#16)
 
 Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).
+
+### v1.3.0 release-gate candidate (#26)
+
+Schema 9 migration mirror and packaged rollback fixture verified, 299 tests in 78 suites, typecheck, exact-row restore, versioned arm64 package and strict signature passed. Integrated native comparison: 36/36 captures, zero hard geometry failures, 44 unresolved deviations, strict exit 1. See [release gate](../../docs/v1.3-release-gate.md). No installation.
 
 
 ## 26 Dec — architecture 01 root spatial authority checkpoint

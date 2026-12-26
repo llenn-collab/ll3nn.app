@@ -1,0 +1,11 @@
+ALTER TABLE connections RENAME TO connections_legacy;
+CREATE TABLE connections (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), fromId TEXT NOT NULL, toId TEXT NOT NULL, explanation TEXT NOT NULL DEFAULT '', originId TEXT, label TEXT NOT NULL DEFAULT '', direction TEXT NOT NULL DEFAULT 'none' CHECK(direction IN ('none','forward','both')), route TEXT NOT NULL DEFAULT 'curved' CHECK(route IN ('curved','straight','orthogonal')), fromAnchor TEXT NOT NULL DEFAULT 'auto' CHECK(fromAnchor IN ('auto','top','right','bottom','left')), toAnchor TEXT NOT NULL DEFAULT 'auto' CHECK(toAnchor IN ('auto','top','right','bottom','left')), fromKind TEXT NOT NULL DEFAULT 'placement' CHECK(fromKind IN ('placement','group','section')), toKind TEXT NOT NULL DEFAULT 'placement' CHECK(toKind IN ('placement','group','section')), CHECK(fromId<>toId));
+INSERT INTO connections(id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor) SELECT id,workspaceId,fromId,toId,explanation,originId,label,direction,route,fromAnchor,toAnchor FROM connections_legacy;
+DROP TABLE connections_legacy;
+CREATE INDEX connections_workspace ON connections(workspaceId);
+CREATE TRIGGER authored_connections_insert AFTER INSERT ON connections BEGIN UPDATE metadata SET value=CAST(CAST(value AS INTEGER)+1 AS TEXT) WHERE key='changeSerial'; END;
+CREATE TRIGGER authored_connections_update AFTER UPDATE ON connections BEGIN UPDATE metadata SET value=CAST(CAST(value AS INTEGER)+1 AS TEXT) WHERE key='changeSerial'; END;
+CREATE TRIGGER authored_connections_delete AFTER DELETE ON connections BEGIN UPDATE metadata SET value=CAST(CAST(value AS INTEGER)+1 AS TEXT) WHERE key='changeSerial'; END;
+ALTER TABLE removed_connections ADD COLUMN fromKind TEXT NOT NULL DEFAULT 'placement';
+ALTER TABLE removed_connections ADD COLUMN toKind TEXT NOT NULL DEFAULT 'placement';
+PRAGMA user_version=9;

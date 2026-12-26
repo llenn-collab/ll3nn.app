@@ -1,5 +1,13 @@
 # Current implementation and verification status
 
+## 2026-12-26 · Consolidated source baseline
+
+See [repository status and remaining acceptance gates](repository-status.md). All twelve PR heads #33–44 are included; combined verification: 336 tests in 82 files, typecheck and disposable phase-0 restore passed. Source v1.3.0 remains a development candidate, not an authorized production release. Historical entries below refer to their original checkpoints.
+
+## 2026-12-26 · macOS application icon candidate
+
+The owner-supplied ICNS is packaged by Electron Forge from `app/assets/ll3nn.icns`, without transformation. A regression test fails without the custom icon configuration and passes with it. On macOS arm64, typecheck and all 214 tests in 64 suites passed. The packaged v1.2.0 bundle's Info.plist icon resource matches the supplied ICNS byte-for-byte (SHA-256 0e81ce1c1af1d2fb8a413522cc7ecd97172a24990cd4510269c7e52eb2e72981); strict code-signature verification passed. Bundle identifier and versioned display name remain unchanged. No installation, production library access, version bump or Wayfinder release sign-off.
+
 ## 2026-12-25 · Wayfinder candidate — spacing, text sizing, connections, controls, planner
 
 Implemented on `arena/81286250-ll3nn-app` from main `0d2cbeec`: #17 strict hierarchical Fibonacci spacing (oracle, snapping and sequence-gap pull), #18 spacing settings/preferences with explicit undoable normalize, #19 context-aware adaptive text sizing without the 520 cap, #21 typed group/section connection endpoints with schema 9 and inheritance on ungroup, #22 canvas control state tables (one contextual Group/Ungroup, Fit alternation, section gear, move handle removed) and #28 the deterministic layout planner. Typecheck passes and 258 tests in 68 disposable-fixture suites pass. #25 and #27 remain blocked on matched native macOS captures and #26 on the release gate; nothing was installed, published or pointed at the production library. See [implementation record](v1.3-wayfinder-implementation.md).
@@ -164,6 +172,8 @@ Pinned synthetic fixture manifest, source resolver replay, Developer Mode metada
 ## v1.3 integrated candidate (not installed)
 
 The isolated integration branch merges the eight issue implementations and verification gates. Typecheck and 298/298 tests across 77 suites passed, including typed endpoint preservation through normalization, undo/redo and portable import. The complete mutation solver, native header parity, full native interaction/traceability acceptance and release authorization remain open. See [integration status](v1.3-integration-status.md).
+
+The v1.3.0 release-gate branch packages the integrated candidate. Migration and rollback passed with synthetic schema 8 data; 299 tests passed. Native parity is blocked (36 captures, 44 unresolved deviations). [Release gate](v1.3-release-gate.md).
 
 
 ## 26 Dec — architecture 01 root spatial authority checkpoint

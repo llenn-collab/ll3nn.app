@@ -1,4 +1,5 @@
 import {groupLocked} from '../core/groups'
+import {planRootSectionTranslation,spatialInput} from '../core/spatialMutation'
 import {nearestSequence,type SpacingPolicy} from '../core/spatialGrammar'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
@@ -88,7 +89,7 @@ export function sectionLocked(sections:Section[],id:string|null|undefined):boole
  while(id){if(seen.has(id))return true;seen.add(id);const s=byId.get(id);if(!s)return true;if(s.locked)return true;id=s.parentId}
  return false
 }
-export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize'){
+export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize',policy?:SpacingPolicy,heights?:Record<string,number>){
  const all=view.sections??[],root=all.find(s=>s.id===id)
  if(!root||!Number.isFinite(scale)||scale<=0||![screenDelta.x,screenDelta.y].every(Number.isFinite))throw new Error('Invalid section gesture')
  const descendants=new Set([id])
@@ -96,7 +97,8 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
  const items=view.placements.filter(p=>p.sectionId&&descendants.has(p.sectionId))
  const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
  if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||groupLocked(p)||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
- const dx=screenDelta.x/scale,dy=screenDelta.y/scale
+ let dx=screenDelta.x/scale,dy=screenDelta.y/scale
+ if(mode==='move'&&policy?.enabled&&!root.parentId&&(dx||dy)){const planned=planRootSectionTranslation(spatialInput(view,heights),id,{x:dx,y:dy},policy);dx=planned.x;dy=planned.y}
  const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
  const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()
  if(mode==='move'){

@@ -51,3 +51,7 @@ Eight issue branches (#17, #18, #19, #21, #22, #25, #27, #28) are integrated on 
 ## v1.3.0 release gate (#26)
 
 A versioned candidate bundle, schema 9 SQL mirror, 299 passing tests, exact-row restore and packaged migration/rollback checks are verified. The integrated native header gate still fails on 44 deviations; solver and native catalogue acceptance also remain open. See [release gate and traceability](docs/v1.3-release-gate.md). Not installed or authorized for release.
+
+
+## 26 Dec — architecture 01 root spatial authority checkpoint
+Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.

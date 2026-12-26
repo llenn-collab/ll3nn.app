@@ -46,7 +46,7 @@ export type Command =
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
   | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean}
   | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
-  | {type:'updateSection';id:string;patch:SectionPatch}
+  | {type:'updateSection';id:string;patch:SectionPatch;heights?:Record<string,number>}
   | {type:'deleteSection';id:string;deleteContents?:boolean}
   | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
   | {type:'duplicateSelection';ids:string[];exact?:boolean}
@@ -188,7 +188,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
     case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing);break
     case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break
-    case 'updateSection':value=l.updateSection(command.id,command.patch);break
+    case 'updateSection':value=l.updateSection(command.id,command.patch,command.heights);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
     case 'duplicateSelection':value=l.duplicateSelection(command.ids,command.exact);break

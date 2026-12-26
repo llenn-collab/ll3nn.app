@@ -1,5 +1,9 @@
 # Current implementation and verification status
 
+## 2026-12-25 · Wayfinder candidate — spacing, text sizing, connections, controls, planner
+
+Implemented on `arena/81286250-ll3nn-app` from main `0d2cbeec`: #17 strict hierarchical Fibonacci spacing (oracle, snapping and sequence-gap pull), #18 spacing settings/preferences with explicit undoable normalize, #19 context-aware adaptive text sizing without the 520 cap, #21 typed group/section connection endpoints with schema 9 and inheritance on ungroup, #22 canvas control state tables (one contextual Group/Ungroup, Fit alternation, section gear, move handle removed) and #28 the deterministic layout planner. Typecheck passes and 258 tests in 68 disposable-fixture suites pass. #25 and #27 remain blocked on matched native macOS captures and #26 on the release gate; nothing was installed, published or pointed at the production library. See [implementation record](v1.3-wayfinder-implementation.md).
+
 
 ## 2026-12-25 · Wayfinder #24 candidate — panel visibility
 
@@ -156,3 +160,15 @@ The [Wayfinder map](https://github.com/llenn-collab/ll3nn.app/issues/6) tracks p
 ## v1.3.0 source catalogue implementation (#23)
 
 Pinned synthetic fixture manifest, source resolver replay, Developer Mode metadata inspector and local capture-pair validation infrastructure are implemented. See [catalogue evidence](../app/docs/t3-catalogue-v13.md). No visual parity, release or installation is claimed.
+
+## v1.3 integrated candidate (not installed)
+
+The isolated integration branch merges the eight issue implementations and verification gates. Typecheck and 298/298 tests across 77 suites passed, including typed endpoint preservation through normalization, undo/redo and portable import. The complete mutation solver, native header parity, full native interaction/traceability acceptance and release authorization remain open. See [integration status](v1.3-integration-status.md).
+
+
+## 26 Dec — architecture 01 root spatial authority checkpoint
+Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.
+
+
+### Candidate 02 — connection lifecycle (2026-12-26)
+Shared typed graph, live/historical nested-group transfer, conflict preview, explicit inheritance/archive and stale-review rejection implemented. Integration verification: 334/334 tests, 80 files; typecheck and phase-0 exact-row restore passed. See [v1.3-connection-lifecycle.md](v1.3-connection-lifecycle.md) for remaining acceptance; keep #21 open. Consolidate through #42 then #43, no individual constituent merges.

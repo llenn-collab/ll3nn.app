@@ -8,7 +8,7 @@ import {SettingsRouteModal} from './t3/SettingsRouteModal'
 import {SettingsSection} from './t3/SettingsSection'
 import {WorkspacePageContainer} from './t3/WorkspacePageContainer'
 import {SidebarContent,SidebarGroup,SidebarMenu,SidebarMenuItem,SidebarInput} from './t3/sidebar-layout'
-import {Settings2Icon,PaletteIcon,TypeIcon,PanelsTopLeftIcon,KeyboardIcon,BotIcon,Link2Icon,ArchiveIcon,InfoIcon,SearchIcon,XIcon} from 'lucide-react'
+import {Settings2Icon,PaletteIcon,TypeIcon,PanelsTopLeftIcon,KeyboardIcon,BotIcon,Link2Icon,ArchiveIcon,InfoIcon,SearchIcon,XIcon,RulerIcon} from 'lucide-react'
 import {shortcutLabels} from '../core/shortcuts'
 import {Kbd} from './t3/kbd'
 import {ChromeButton} from './t3/controls'
@@ -16,13 +16,14 @@ import {KnowledgeSettings} from './KnowledgeSettings'
 import {AgentSettings} from './AgentPanel'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import type {Theme,UISettings} from '../core/commands'
-import {defaultUISettings,interfaceSizes,canvasSizes,codeSizes,appZooms,gridSpacings} from '../core/preferences'
+import {defaultUISettings,interfaceSizes,canvasSizes,codeSizes,appZooms,gridSpacings,resetFibonacciSettings} from '../core/preferences'
+import {FIBONACCI_SEQUENCE,reflowStrategies} from '../core/spatialGrammar'
 import {Icon} from './Icon'
 import {ShortcutSettings} from './ShortcutSettings'
 import {LibrarySettings} from './LibrarySettings'
-export type Category='General'|'Appearance'|'Typography'|'Canvas and interaction'|'Keyboard shortcuts'|'Agents and permissions'|'GitHub synchronisation'|'Storage and recovery'|'Advanced'
+export type Category='General'|'Appearance'|'Typography'|'Canvas and interaction'|'Fibonacci spacing'|'Keyboard shortcuts'|'Agents and permissions'|'GitHub synchronisation'|'Storage and recovery'|'Advanced'
 const groups=[
- {heading:'Preferences',hidden:true,items:[['General',Settings2Icon],['Appearance',PaletteIcon],['Typography',TypeIcon],['Canvas and interaction',PanelsTopLeftIcon],['Keyboard shortcuts',KeyboardIcon]]},
+ {heading:'Preferences',hidden:true,items:[['General',Settings2Icon],['Appearance',PaletteIcon],['Typography',TypeIcon],['Canvas and interaction',PanelsTopLeftIcon],['Fibonacci spacing',RulerIcon],['Keyboard shortcuts',KeyboardIcon]]},
  {heading:'Agents',items:[['Agents and permissions',BotIcon]]},
  {heading:'Connections',items:[['GitHub synchronisation',Link2Icon]]},
  {heading:'More',hidden:true,items:[['Storage and recovery',ArchiveIcon],['Advanced',InfoIcon]]}
@@ -31,12 +32,12 @@ type Row={category:Category;title:string;description:string;control:ReactNode;re
 function SettingRow({row}:{row:Row}){
  return <div data-slot="settings-row" tabIndex={-1} className="group/settings-row @container/settings-row rounded-xl px-3 sm:px-4 py-3"><div className="flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8"><div className="min-w-0 flex-1 space-y-1"><div className="flex min-h-5 items-center gap-1.5"><h3 className="min-w-0 text-sm font-medium text-foreground">{row.title}</h3>{row.reset&&<ChromeButton variant="ghost-muted" size="icon-micro" className="disabled:opacity-0" disabled={!row.changed} title="Reset to default" aria-label={'Reset '+row.title} onClick={row.reset}><Icon name="undo" size={14}/></ChromeButton>}</div><p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">{row.description}</p></div><div className="flex w-full min-w-0 shrink-0 items-center gap-2 @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">{row.control}</div></div></div>
 }
-export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{initialTab?:Category;theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void}){
+export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch,onNormalize}:{initialTab?:Category;theme:Theme;ui:UISettings;onUI:(patch:Partial<UISettings>)=>void;onTheme:(t:Theme)=>void;onClose:()=>void;onSwitch:()=>void;onNormalize?:()=>void}){
  const [tab,setTab]=useState<Category>(initialTab??'Appearance'),[query,setQuery]=useState('')
  const [compactSearch,setCompactSearch]=useState(false);const search=useRef<HTMLInputElement>(null);const page=useRef<HTMLElement>(null);useEffect(()=>{page.current?.scrollTo?.({top:0})},[tab,query])
  const row=<K extends keyof UISettings,>(category:Category,key:K,title:string,description:string,control:ReactNode):Row=>({category,title,description,control,changed:ui[key]!==defaultUISettings[key],reset:()=>onUI({[key]:defaultUISettings[key]})})
  const select=<K extends keyof UISettings,>(key:K,title:string,options:readonly (string|number)[],suffix='')=><SettingSelect label={title} value={String(ui[key])} options={options.map(n=>({value:String(n),label:String(n)+suffix}))} onChange={value=>onUI({[key]:typeof ui[key]==='number'?Number(value):value})}/>
- const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders'|'fibonacciSpacing'|'optionSpacingBypass'|'autoTextWidth'|'developerEnabled',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
+ const toggle=(key:'gridVisible'|'justify'|'reducedMotion'|'gridSnap'|'syncReminders'|'fibonacciSpacing'|'showMeasurements'|'autoTextWidth'|'columnWidthInheritance'|'rowHeightAdaptation'|'manualWidthPrecedence'|'readabilityOptimization'|'developerEnabled',title:string)=><Switch aria-label={title} checked={ui[key]} onCheckedChange={checked=>onUI({[key]:checked})}/>
  const rows:Row[]=[
   {category:'General',title:'Local library',description:'Your work is stored on this Mac. Approval and integrity safeguards do not depend on appearance settings.',control:<ChromeButton className="secondary-button" onClick={()=>navigate('Storage and recovery')}>Storage</ChromeButton>},
   {category:'Appearance',title:'Color scheme',description:'Choose how ll3nn looks on this Mac.',control:<AppearanceModeTiles appearanceMode={theme} setMode={onTheme}/>},
@@ -48,15 +49,26 @@ export function Settings({initialTab,theme,ui,onUI,onTheme,onClose,onSwitch}:{in
   row('Typography','canvasFontSize','Canvas text size','SF Pro · default size of workspace writing.',select('canvasFontSize','Canvas text size',canvasSizes,'px')),
   row('Typography','codeFontSize','Code size','Menlo · code and technical output.',select('codeFontSize','Code size',codeSizes,'px')),
   row('Typography','justify','Justify prose','Justify suitable paragraphs; headings, lists and narrow boxes remain naturally aligned.',toggle('justify','Justify prose')),
-  row('Canvas and interaction','autoTextWidth','Automatic text width','New text grows and shrinks to a readable limit. Manual widths remain unchanged.',toggle('autoTextWidth','Automatic text width')),
-  row('Canvas and interaction','initialTextWidth','Maximum initial text width','Auto-width text wraps at this world-space width.',<Input type="number" min={240} max={1000} value={ui.initialTextWidth} onChange={e=>onUI({initialTextWidth:Number(e.target.value)})} aria-label="Maximum initial text width"/>),
-  row('Canvas and interaction','snapMode','Alignment snapping','Attract edges, centers and equal spacing near alignment.',select('snapMode','Alignment snapping',['off','subtle','standard','strong'])),
-  row('Canvas and interaction','fibonacciSpacing','Fibonacci spacing','Constrain nearby gaps in world units; existing layouts remain unchanged.',toggle('fibonacciSpacing','Fibonacci spacing')),
-  row('Canvas and interaction','optionSpacingBypass','Option drag bypass','Allow Option-drag to bypass spacing constraints.',toggle('optionSpacingBypass','Option drag bypass')),
+  row('Canvas and interaction','autoTextWidth','Automatic text width','New prose inherits its visual column and grows with the content. There is no fixed maximum width; manual widths remain unchanged.',toggle('autoTextWidth','Automatic text width')),
+  row('Canvas and interaction','snapMode','Alignment snapping','Attract edges, centers and equal spacing near alignment. Fibonacci spacing remains authoritative.',select('snapMode','Alignment snapping',['off','subtle','standard','strong'])),
   row('Canvas and interaction','gridSnap','Rigid grid snapping','Snap independently to the world grid.',toggle('gridSnap','Rigid grid snapping')),
   row('Canvas and interaction','gridVisible','Show grid','Show or hide the dot grid independently of snapping.',toggle('gridVisible','Show grid')),
   row('Canvas and interaction','gridSpacing','Grid spacing','Set world-space spacing between dots.',select('gridSpacing','Grid spacing',gridSpacings,'px')),
   row('Canvas and interaction','grid','Grid intensity','Adjust visibility without changing the workspace camera.',<SettingSlider label="Grid intensity" value={Math.round(ui.grid*100)} onChange={n=>onUI({grid:n/100})}/>),
+  row('Fibonacci spacing','fibonacciSpacing','Fibonacci spacing','Hard constraint on horizontal and vertical gaps between neighbouring units. Only this switch disables it; there is no Option bypass and existing arrangements stay unchanged until they are edited or normalized.',toggle('fibonacciSpacing','Fibonacci spacing')),
+  row('Fibonacci spacing','fibonacciMin','Minimum gap','Lowest allowed Fibonacci gap. Contact (0) and fractional gaps are never allowed while the constraint is on.',select('fibonacciMin','Minimum gap',FIBONACCI_SEQUENCE.filter(n=>n<=ui.fibonacciMax),' px')),
+  row('Fibonacci spacing','fibonacciMax','Maximum gap','Highest allowed neighbouring gap. It is a per-gap limit, not a canvas extent limit.',select('fibonacciMax','Maximum gap',FIBONACCI_SEQUENCE.filter(n=>n>=ui.fibonacciMin),' px')),
+  row('Fibonacci spacing','preferredGap','Preferred gap','Used for creation, import, duplicate and Tidy. It is always clamped into the sequence range.',select('preferredGap','Preferred gap',FIBONACCI_SEQUENCE.filter(n=>n>=ui.fibonacciMin&&n<=ui.fibonacciMax),' px')),
+  row('Fibonacci spacing','hierarchyGap','Hierarchy spacing','Preferred gap inside a new group or section. Internal sibling scopes follow the same hard constraint.',select('hierarchyGap','Hierarchy spacing',FIBONACCI_SEQUENCE.filter(n=>n>=ui.fibonacciMin&&n<=ui.fibonacciMax),' px')),
+  row('Fibonacci spacing','reflowStrategy','Reflow preset','Every preset obeys the same oracle. Adaptive is the default; Preserve positions never moves a neighbour.',select('reflowStrategy','Reflow preset',reflowStrategies)),
+  row('Fibonacci spacing','showMeasurements','Show measurements','Display exact world-unit edge gaps and their compliance while arranging.',toggle('showMeasurements','Show measurements')),
+  row('Fibonacci spacing','autoTextWidth','Automatic text width','Automatic prose follows the context-aware sizing model. Manual widths take precedence and are never re-synchronized implicitly.',toggle('autoTextWidth','Automatic text width')),
+  row('Fibonacci spacing','columnWidthInheritance','Column width inheritance','An automatic text box inherits the established visual column width.',toggle('columnWidthInheritance','Column width inheritance')),
+  row('Fibonacci spacing','rowHeightAdaptation','Row height adaptation','Row height is a soft preference when choosing between otherwise equal width candidates.',toggle('rowHeightAdaptation','Row height adaptation')),
+  row('Fibonacci spacing','manualWidthPrecedence','Manual width precedence','A manually sized visual neighbour is a stronger precedent than an automatic width.',toggle('manualWidthPrecedence','Manual width precedence')),
+  row('Fibonacci spacing','readabilityOptimization','Readability optimization','Keep the longest unbreakable word on one line. This is derived from typography, never a fixed world-unit cap.',toggle('readabilityOptimization','Readability optimization')),
+  {category:'Fibonacci spacing',title:'Normalize canvas spacing',description:'Explicit, undoable repair of invalid gaps in the open canvas. Changing settings never moves existing material by itself; locked or infeasible arrangements are reported instead of relaxed.',control:<ChromeButton variant="outline" disabled={!onNormalize||!ui.fibonacciSpacing} onClick={()=>onNormalize?.()}>Normalize canvas spacing</ChromeButton>},
+  {category:'Fibonacci spacing',title:'Reset section',description:'Restore the Fibonacci range, preferred gaps, reflow preset, measurement and text-sizing preferences. Existing content and geometry are not changed.',control:<ChromeButton variant="outline" onClick={()=>onUI(resetFibonacciSettings(ui))}>Reset section</ChromeButton>},
   {category:'Agents and permissions',title:'Agent access',description:'Start the local host and create scoped, revocable capabilities.',control:<ChromeButton onClick={()=>{setQuery('');setTab('Agents and permissions')}}>Manage</ChromeButton>},
   {category:'GitHub synchronisation',title:'Knowledge sync',description:'Encrypted personal knowledge uploads require explicit Sync Now. No automatic upload.',control:<ChromeButton onClick={()=>{setQuery('');setTab('GitHub synchronisation')}}>Manage</ChromeButton>},
   row('Advanced','developerEnabled','Developer mode','Enable the local annotation shortcut (⌘⇧D). Capture a frozen interface and export only reviewed drafts.',toggle('developerEnabled','Developer mode')),

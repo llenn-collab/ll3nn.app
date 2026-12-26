@@ -33,7 +33,7 @@ test('details uses floating Thread Details card without a legacy portal mount',(
 test('closed details leaves no duplicate floating canvas toolbar',()=>{
  const view={...w,placements:[],connections:[]}
  const r=render(<Workspace editTarget={null} onDiscard={noop} ui={defaultUISettings} view={view} workspaces={[w]} camera={{x:0,y:0,scale:1}} onCamera={noop} onAdd={()=>undefined} onEdit={noop} onTransform={noop} onSection={noop} onSectionActions={noop} onConnect={noop} onPreview={noop} onMention={noop} onSelect={noop} selected={[]} onPull={noop} onPush={noop} onActions={noop} onCapture={noop} onDropMaterial={noop} onRefresh={noop}/>)
- expect(r.queryByRole('button',{name:'Fit all'})).toBeNull()
+ expect(r.queryByRole('button',{name:'Fit canvas'})).toBeNull()
  expect(r.queryByRole('button',{name:'Zoom in'})).toBeNull()
 })
 test('sidebar does not display inactive T3-only controls',()=>{
@@ -46,7 +46,7 @@ test('the sole canvas tool set follows the details panel and keyboard zoom remai
  const props={editTarget:null,onDiscard:noop,ui:defaultUISettings,view,workspaces:[w],camera:{x:0,y:0,scale:1},onCamera,onAdd:()=>undefined,onEdit:noop,onTransform:noop,onSection:noop,onSectionActions:noop,onConnect:noop,onPreview:noop,onMention:noop,onSelect:noop,selected:[],onPull:noop,onPush:noop,onActions:noop,onCapture:noop,onDropMaterial:noop,onRefresh:noop}
  const renderDetails=(tools:React.ReactNode)=><DetailsPanel view={view} tools={tools} selected={[]} width={280} onResize={noop} onClose={noop} onCommand={noop} onActions={noop} onRecovery={noop} onSection={noop} onFocus={noop} onReviews={noop}/>
  const r=render(<Workspace {...props} renderDetails={renderDetails}/>)
- expect(r.getAllByRole('button',{name:'Fit all'})).toHaveLength(1)
+ expect(r.getAllByRole('button',{name:'Fit canvas'})).toHaveLength(1)
  expect(r.queryByRole('button',{name:'Zoom out'})).toBeNull()
  expect([...r.container.querySelectorAll('[data-slot=thread-details-control]')].map(el=>el.textContent?.trim())).toEqual(['Fit canvas','Add','Group','Section','Ownership','Branch','Push','Lock','Delete'])
  fireEvent.keyDown(r.getByLabelText('Infinite canvas'),{key:'+'})

@@ -298,6 +298,10 @@ html[data-reduced-motion=true] *,html[data-reduced-motion=true] *::before,html[d
 .overlay{top:calc(52px * var(--app-zoom,1))}
 .canvas-section{position:absolute;pointer-events:none!important;border:1px solid var(--stroke);border-radius:10px;background:color-mix(in srgb,var(--panel) 25%,transparent);box-sizing:border-box}
 .canvas-section-header{height:32px;display:flex;align-items:center;gap:6px;padding:0 7px;pointer-events:auto;font-size:13px;color:var(--muted-ink)}
+.canvas-section .section-connect{position:static;opacity:1;padding:2px;height:20px;min-height:0;border:0;background:transparent;color:inherit;cursor:pointer}
+.canvas-section .section-connect{margin-left:auto;cursor:crosshair}
+.canvas-section .section-connect:hover{background:color-mix(in srgb,var(--foreground) 8%,transparent);border-radius:4px}
+.container-connect{position:absolute;right:6px;top:6px;opacity:1;z-index:4;pointer-events:auto!important}
 .canvas-section-header span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .canvas-section-header button{border:0;background:transparent;color:inherit;padding:4px 7px}
 .canvas-section.section-target{border-color:var(--ring);box-shadow:inset 0 0 0 1px var(--ring)}
@@ -562,7 +566,6 @@ body{font-size:.875rem;line-height:1.25rem}
 .requests-view[data-list-only=true] .requests-detail:not([hidden]){flex:0 0 34%;min-width:180px}
 @container (max-width:620px){.requests-view .requests-body{flex-direction:column}.requests-view .review-nav{width:100%;max-height:38%;flex:none}.requests-view[data-list-only=true] .review-nav{max-height:none;flex:1}.requests-view .requests-detail{border-left:0;border-top:1px solid var(--border)}}
 /* Keep the status slot stable: hover swaps controls, never the project or title. */
-[data-sidebar-row]:hover .workspace-status,[data-sidebar-row]:has(.workspace-row-action:focus-visible) .workspace-status,[data-sidebar-row]:has(.workspace-row-action[data-popup-open]) .workspace-status{opacity:0}
 .workspace-status.snoozed{color:var(--muted-foreground)}
 
 .filter-active-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--foreground)}

@@ -102,7 +102,7 @@ export class AgentService{
    case 'layout':{
     this.scope(g,c.workspaceId);const parsed=interpretPaste(c.source)
     if(parsed.document.workspaces.length!==1)throw new Error('Preview one workspace at a time')
-    return {interpretation:parsed,preview:planPortableWorkspace(parsed.document.workspaces[0],this.l.readWorkspace(c.workspaceId).placements,c.offset,c.layout??parsed.layout,Array.isArray(parsed.document.extensions?.anchorIds)?parsed.document.extensions.anchorIds as string[]:undefined)}
+    return {interpretation:parsed,preview:planPortableWorkspace(parsed.document.workspaces[0],this.l.readWorkspace(c.workspaceId).placements,c.offset,c.layout??parsed.layout,Array.isArray(parsed.document.extensions?.anchorIds)?parsed.document.extensions.anchorIds as string[]:undefined,this.l.preferredPlacementGap())}
    }
    case 'list':return this.l.listWorkspaces().filter(w=>g.workspaceIds.includes(w.id))
    case 'read':this.scope(g,c.workspaceId);return this.l.readWorkspace(c.workspaceId)
@@ -148,6 +148,15 @@ export class AgentService{
     const additions=r.changes.filter(c=>accepted.has(c.id)&&c.operation==='add')
     const positions=requestLanding(this.l,r.workspaceId!,additions.map(c=>({width:c.geometry!.width,kind:'text',content:edits[c.id]??c.content!})))
     const landing=new Map(additions.map((c,i)=>[c.id,positions[i]]))
+    // Independent approved additions are one generated arrangement. Apply in
+    // source order and plan once, rather than snap each interim subset.
+    if(additions.length>1&&additions.length===accept.length&&additions.every(c=>c.dependencies.length===0)){
+      requireLevel(g!,1)
+      const entries=additions.map(c=>{const content=edits[c.id]??c.content!;validatePortableContent(content);return {geometry:landing.get(c.id)!,content}})
+      const placed=this.l.addIndependentBatch(r.workspaceId!,entries)
+      additions.forEach((c,i)=>{c.resultId=placed[i].id;c.status='accepted';done.set(c.id,c.resultId)})
+    }
+
     const apply=(cid:string)=>{
       if(done.has(cid))return;const c=byId.get(cid)!;if(!c||c.status!=='pending'||!accepted.has(cid))throw new Error('Dependency must be accepted first')
       for(const d of c.dependencies)apply(d)

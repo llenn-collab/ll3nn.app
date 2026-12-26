@@ -1,3 +1,5 @@
+import {ConnectionConflictError,type ConnectionMergeDecision} from './connectionGraph'
+import {validateRendererCommand} from './commandBoundary'
 import type {LayoutChange,ReflowMeasurement} from './arrangement'
 import {randomUUID} from 'node:crypto'
 import {AgentService,type Level,type Grant,type AgentRequest} from './agents'
@@ -5,11 +7,20 @@ import {interpretPaste,portableText,planPortableWorkspace,validatePortable,type 
 import type {SearchResult} from './search'
 import type { Library,Commit,CaptureEntry,ArrangeMode,TrashScope,RetentionPolicy } from './library'
 import type { Proposal,ProposalReview,Resolutions,PushOptions } from './review'
-import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, Section, SectionPatch, ConnectionStyle } from './types'
+import type { Document, Geometry, Placement, Workspace, WorkspaceKind, WorkspaceView, Crop, Connection, ConnectionKind, Section, SectionPatch, ConnectionStyle } from './types'
 import {defaultUISettings,readUISettings,updateUISettings,type UISettings} from './preferences'
 export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
+export type MembershipCommand =
+  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'updateSection';id:string;patch:SectionPatch;heights?:Record<string,number>;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'deleteSection';id:string;deleteContents?:boolean;inheritance?:Record<string,import('./types').ConnectEndpoint|null>;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'ungroup';ids:string[];inheritorId?:string;inheritance?:Record<string,import('./types').ConnectEndpoint>;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'group';ids:string[];connectionChoices?:ConnectionMergeDecision[]}
 export type Command =
+  | MembershipCommand
+  | {type:'previewConnectionConflicts';request:MembershipCommand}
   | {type:'interpretPaste';source:string}
   | {type:'exportPortable';scope:PortableScope;format:'ll3nn'|'json'|'markdown'|'csv'|'mermaid'}
   | {type:'previewPortable';destination:string|null;document:PortableDocument;offset:{x:number;y:number};layout:LayoutMode}
@@ -37,15 +48,17 @@ export type Command =
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
+  | {type:'fitText';id:string;width?:number}
+  | {type:'normalizeSpacing';workspaceId:string;heights?:Record<string,number>}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
   | {type:'applyLayout';changes:LayoutChange[];heights?:Record<string,number>}
   | {type:'arrangeSelection';ids:string[];mode:ArrangeMode;dx?:number;dy?:number}
-  | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean}
-  | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null}
-  | {type:'updateSection';id:string;patch:SectionPatch}
-  | {type:'deleteSection';id:string;deleteContents?:boolean}
+
+
+
+
   | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
   | {type:'duplicateSelection';ids:string[];exact?:boolean}
   | {type:'cameraState'}
@@ -67,16 +80,17 @@ export type Command =
   | {type:'reject';id:string;token:string}
   | {type:'search';query:string}
   | {type:'flags';ids:string[];patch:{locked?:boolean;converted?:boolean;groupId?:string|null}}
-  | {type:'group'|'breakSharing';ids:string[]}
+  | {type:'breakSharing';ids:string[]}
+
   | {type:'tidy';ids:string[];measured?:Record<string,number>;exact?:boolean}
-  | {type:'connect';fromId:string;toId:string;explanation?:string}
+  | {type:'connect';fromId:string;toId:string;explanation?:string;fromKind?:ConnectionKind;toKind?:ConnectionKind}
   | {type:'removeConnection';id:string}
   | {type:'removedConnections';id:string}
   | {type:'trash'|'restoreBin';ids:string[]}
   | {type:'bin';id:string}|{type:'clearBin';id:string}|{type:'listCommits';id:string}
   | {type:'commit';id:string;label:string}
   | {type:'readCommit';id:string}
-  | {type:'pullFromCommit';commitId:string;placementId:string;destination:string;geometry:Geometry}
+  | {type:'pullFromCommit';commitId:string;placementId:string;destination:string;geometry:Geometry;wholeGroup?:boolean}
   | {type:'fork';id:string;name:string;commitId?:string}
   | {type:'updatePush';ids:string[];versions:Record<string,number>}
   | {type:'withdraw';id:string;version:number}
@@ -101,6 +115,7 @@ function projectExists(n:Navigation,id:string|null|undefined){if(id!=null&&!n.pr
 
 export type Preferences={theme:Theme;activeWorkspace:string|null}
 export type CommandResult<C extends Command> =
+  C extends {type:'previewConnectionConflicts'}?Connection[][]:
   C extends {type:'agentGrants'}?Grant[]:
   C extends {type:'agentGrant'}?{id:string;token:string}:
   C extends {type:'agentRevoke'}?boolean:
@@ -127,12 +142,12 @@ export type CommandResult<C extends Command> =
   C extends {type:'read'|'readCommit'}?WorkspaceView:
   C extends {type:'create'|'rename'|'fork'}?Workspace:
   C extends {type:'edit'}?ReturnType<Library['edit']>:
-  C extends {type:'add'|'addAutoText'|'setTextStyle'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
+  C extends {type:'add'|'addAutoText'|'setTextStyle'|'fitText'|'arrange'|'pull'|'pullFromCommit'|'importImage'|'addReference'|'crop'|'repairOriginal'}?Placement:
   C extends {type:'push'|'proposals'|'updatePush'}?Proposal[]:
   C extends {type:'review'}?ProposalReview:
   C extends {type:'accept'|'reject'|'withdraw'}?Proposal:
   C extends {type:'search'}?SearchResult[]:
-  C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'}?Placement[]:
+  C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'|'ungroup'}?Placement[]:
   C extends {type:'connect'|'editConnection'|'styleConnection'}?Connection:
   C extends {type:'createSection'|'updateSection'}?Section:
   C extends {type:'removedConnections'}?Connection[]:
@@ -140,7 +155,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'listCommits'}?Commit[]:
   C extends {type:'media'}?string|null:
   C extends {type:'storage'}?ReturnType<Library['storage']>:
-  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'}?boolean:
+  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'|'normalizeSpacing'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
   C extends {type:'uiSettings'|'setUISettings'}?UISettings:
   C extends {type:'theme'}?Theme:
@@ -149,9 +164,10 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
   if(!command||typeof command!=='object'||typeof command.type!=='string')throw new Error('Invalid command')
   let value:unknown
   switch(command.type){
+    case 'previewConnectionConflicts':{const request=validateRendererCommand(command.request);if(!['group','ungroup','createSection','updateSection','deleteSection','transformSelection'].includes(request.type))throw new Error('Invalid membership preview');try{l.validateApproved(()=>execute(l,request));value=[]}catch(e){if(e instanceof ConnectionConflictError)value=e.conflicts;else throw e}break}
     case 'interpretPaste':value=interpretPaste(command.source);break
     case 'exportPortable':{const p=l.exportPortable(command.scope);value=command.format==='ll3nn'||command.format==='json'?{text:JSON.stringify(p,null,2),losses:['Portable copies exclude trash, commits, requests and earlier revisions. Use library backup for full recovery.']}:portableText(p,command.format);break}
-    case 'previewPortable':{const pkg=validatePortable(command.document);value=planPortableWorkspace(pkg.workspaces[0],command.destination?l.readWorkspace(command.destination).placements:[],command.offset,command.layout,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined);break}
+    case 'previewPortable':{const pkg=validatePortable(command.document);value=planPortableWorkspace(pkg.workspaces[0],command.destination?l.readWorkspace(command.destination).placements:[],command.offset,command.layout,Array.isArray(pkg.extensions?.anchorIds)?pkg.extensions.anchorIds as string[]:undefined,l.preferredPlacementGap());break}
     case 'importPortable':value=l.importPortable(command.destination,command.document,command.offset,command.layout);break
     case 'agentGrants':value=new AgentService(l).grants();break
     case 'agentGrant':value=new AgentService(l).grant(command.name,command.workspaceIds,command.level);break
@@ -176,15 +192,17 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
+    case 'fitText':value=l.fitText(command.id,command.width);break
+    case 'normalizeSpacing':value=l.normalizeSpacing(command.workspaceId,command.heights);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break
     case 'applyLayout':value=l.applyLayout(command.changes,command.heights);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
-    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing);break
-    case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId);break
-    case 'updateSection':value=l.updateSection(command.id,command.patch);break
-    case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true);break
+    case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing,command.connectionChoices);break
+    case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId,command.connectionChoices);break
+    case 'updateSection':value=l.updateSection(command.id,command.patch,command.heights,command.connectionChoices);break
+    case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true,command.inheritance,command.connectionChoices);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
     case 'duplicateSelection':value=l.duplicateSelection(command.ids,command.exact);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
@@ -215,10 +233,11 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'reject': value=l.reject(command.id,command.token);break
     case 'search': value=l.search(command.query);break
     case 'flags': value=l.flags(command.ids,command.patch);break
-    case 'group': value=l.group(command.ids);break
+    case 'group': value=l.group(command.ids,command.connectionChoices);break
     case 'tidy': value=l.tidy(command.ids,command.measured,command.exact);break
     case 'breakSharing': value=l.breakSharing(command.ids);break
-    case 'connect': value=l.connect(command.fromId,command.toId,command.explanation);break
+    case 'connect': value=l.connect(command.fromId,command.toId,command.explanation,command.fromKind,command.toKind);break
+    case 'ungroup': value=l.ungroup(command.ids,command.inheritorId,command.inheritance,command.connectionChoices);break
     case 'removedConnections': value=l.removedConnections(command.id);break
     case 'removeConnection': value=l.removeConnection(command.id);break
     case 'trash': value=l.trash(command.ids);break
@@ -228,7 +247,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'commit': value=l.commitWorkspace(command.id,command.label);break
     case 'listCommits': value=l.listCommits(command.id);break
     case 'readCommit': value=l.readCommit(command.id);break
-    case 'pullFromCommit': value=l.pullFromCommit(command.commitId,command.placementId,command.destination,command.geometry);break
+    case 'pullFromCommit': value=l.pullFromCommit(command.commitId,command.placementId,command.destination,command.geometry,command.wholeGroup);break
     case 'fork': value=l.forkWorkspace(command.id,command.name,command.commitId);break
     case 'updatePush': value=l.updatePush(command.ids,command.versions);break
     case 'withdraw': value=l.withdraw(command.id,command.version);break

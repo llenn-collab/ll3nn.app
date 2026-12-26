@@ -1,3 +1,4 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {test,expect} from 'vitest'
 import {compactGrid,gridShape,tidyUnits,reflowColumn,nearestFibonacci,edgeGap,planReorder} from '../src/core/arrangement'
 const unit=(id:string,x:number,y:number,width=100,height=80,locked=false)=>({id,x,y,width,height,locked})
@@ -52,9 +53,9 @@ test('library Tidy moves three groups and four loose items as seven units and pr
  try{
   const w=l.createWorkspace('Canvas','Tidy fixture')
   const add=(x:number,y:number,width=100)=>l.add(w.id,{x,y,width},textDocument('note'))
-  const groups=[[add(300,100),add(430,120)],[add(-400,800),add(-270,820)],[add(900,-700),add(1030,-680)]]
+  const groups=seedLegacyGeometry(l,()=>[[add(300,100),add(430,120)],[add(-400,800),add(-270,820)],[add(900,-700),add(1030,-680)]])
   for(const g of groups)l.group(g.map(p=>p.id))
-  const loose=[add(-100,-200),add(600,600),add(150,900),add(900,200)]
+  const loose=seedLegacyGeometry(l,()=>[add(-100,-200),add(600,600),add(150,900),add(900,200)])
   const ids=[...groups.map(g=>g[0].id),...loose.map(p=>p.id)]
   const all=[...groups.flat(),...loose],heights=Object.fromEntries(all.map(p=>[p.id,80]))
   const initial=l.readWorkspace(w.id).placements
@@ -70,11 +71,13 @@ test('library Tidy moves three groups and four loose items as seven units and pr
   l.undo(w.id);expect(l.readWorkspace(w.id).placements).toEqual(initial)
  }finally{l.close()}
 })
-test('Fibonacci spacing defaults enabled and Option bypass is explicitly opt-in',()=>{
+test('Fibonacci spacing defaults enabled with no Option bypass and a validated range',()=>{
  const ui=readUISettings(null)
- expect(ui.fibonacciSpacing).toBe(true)
- expect(ui.optionSpacingBypass).toBe(false)
- expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,optionSpacingBypass:true})).toMatchObject({fibonacciSpacing:false,optionSpacingBypass:true})
+ expect(ui).toMatchObject({fibonacciSpacing:true,fibonacciMin:1,fibonacciMax:121393,preferredGap:13,reflowStrategy:'adaptive'})
+ expect(updateUISettings(defaultUISettings,{fibonacciSpacing:false,preferredGap:999999})).toMatchObject({fibonacciSpacing:false,preferredGap:121393})
+ expect(updateUISettings(defaultUISettings,{fibonacciMin:21,fibonacciMax:8})).toMatchObject({fibonacciMin:21,fibonacciMax:121393})
+ expect('optionSpacingBypass' in ui).toBe(false)
+ expect('initialTextWidth' in ui).toBe(false)
 })
 
 import {measureGaps,sharedColumn,resizeColumn,dropMode,planDrop,dropTarget,nearestFreeOrigin} from '../src/core/arrangement'
@@ -119,7 +122,7 @@ test('one checked atomic layout mutation updates geometry and supports undo with
 test('content edit keeps measured 13-unit gaps in one undoable transaction and never moves locked neighbours',()=>{
  const l=openLibrary(':memory:')
  try{
-  const w=l.createWorkspace('Canvas','Reflow'),a=l.add(w.id,{x:0,y:0,width:200},textDocument('short')),b=l.add(w.id,{x:0,y:93,width:200},textDocument('b')),c=l.add(w.id,{x:0,y:186,width:200},textDocument('c'))
+  const w=l.createWorkspace('Canvas','Reflow'),[a,b,c]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:0,y:0,width:200},textDocument('short')),l.add(w.id,{x:0,y:93,width:200},textDocument('b')),l.add(w.id,{x:0,y:186,width:200},textDocument('c'))])
   const measured={before:{[a.id]:80,[b.id]:80,[c.id]:80},after:120}
   l.edit(a.id,textDocument('grown'),false,a.revisionId,undefined,measured)
   expect(l.placement(b.id).y).toBe(133);expect(l.placement(c.id).y).toBe(226)
@@ -148,7 +151,7 @@ test('collective corner scaling reflows neighbouring rigid groups with one Undo 
  try{
   const w=l.createWorkspace('Canvas','Collective reflow')
   const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:113,y:0,width:100})
-  const c=l.add(w.id,{x:226,y:0,width:100}),d=l.add(w.id,{x:226,y:93,width:100})
+  const [c,d]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:226,y:0,width:100}),l.add(w.id,{x:226,y:93,width:100})])
   l.group([a.id,b.id]);l.group([c.id,d.id])
   const heights=Object.fromEntries([a,b,c,d].map(p=>[p.id,80]))
   const before=l.readWorkspace(w.id).placements
@@ -182,7 +185,8 @@ test('nested group scale moves only sibling units, and an external obstacle bloc
   expect(l.readWorkspace(w.id).placements).toEqual(before)
   l.transformSelection([d.id],{x:d.x,y:0},{x:300,y:0},1)
   l.transformSelection([a.id,b.id],{x:0,y:0},{x:0,y:0},1.5,undefined,true,heights)
-  expect(l.placement(c.id).x).toBe(332.5);expect(l.placement(d.id).x).toBe(639)
+  expect(l.placement(c.id).x).toBe(332.5);// Requested gap was 313; the nearest Fibonacci gap is 377.
+  expect(l.placement(d.id).x).toBe(703)
  }finally{l.close()}
 })
 

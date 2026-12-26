@@ -1,9 +1,10 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {test,expect,afterEach} from 'vitest'
 import {openLibrary} from '../src/core/library'
 const zero={x:0,y:0},box={...zero,width:200,height:140}
 function setup(){
  const l=openLibrary(':memory:'),w=l.createWorkspace('Canvas','Source').id
- const [a,b,c,d]=[0,300,600,900].map(x=>l.add(w,{...box,x}).id)
+ const [a,b,c,d]=seedLegacyGeometry(l,()=>[0,300,600,900].map(x=>l.add(w,{...box,x}).id))
  return {l,w,a,b,c,d}
 }
 let f:ReturnType<typeof setup>
@@ -99,7 +100,8 @@ test('selection descends and steps back one level, locked groups stay directly i
  l.flags([a,b,c],{locked:true})
  expect(()=>l.trash([a])).toThrow(/lock/i)
  l.undo(w);l.transformSelection([a],zero,{x:1,y:1},1)
- expect(l.placement(c).x).toBe(601)
+ expect(l.placement(c).x).toBe(611) // Legacy exterior gap 100 -> nearest permitted 89.
+ expect(l.placement(c).x-l.placement(a).x).toBe(600)
 })
 test('nested Section growth uses measured content, collapsed targets reject drop and final exit cascades',()=>{
  const {l,w,a,b}=f=setup()

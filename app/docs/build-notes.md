@@ -239,3 +239,15 @@ Typecheck and 191/191 tests across 58 suites passed. Native dark/light 1118×702
 ### v1.3 Wayfinder #23 — pinned T3 catalogue and verification infrastructure
 
 Introduced the synthetic fixture manifest, Developer Mode read-only inspector and native matched-capture metadata/file verifier described in [t3-catalogue-v13.md](t3-catalogue-v13.md). No production library, private screenshot or T3 service access. #25/#27 own actual native and rendered acceptance.
+
+### v1.3 integrated candidate (#16)
+
+Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).
+
+
+## 26 Dec — architecture 01 root spatial authority checkpoint
+Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](../../docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.
+
+
+### Candidate 02 — connection lifecycle (2026-12-26)
+Shared typed graph, live/historical nested-group transfer, conflict preview, explicit inheritance/archive and stale-review rejection implemented. Integration verification: 334/334 tests, 80 files; typecheck and phase-0 exact-row restore passed. See [../../docs/v1.3-connection-lifecycle.md](../../docs/v1.3-connection-lifecycle.md) for remaining acceptance; keep #21 open. Consolidate through #42 then #43, no individual constituent merges.

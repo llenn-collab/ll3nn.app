@@ -9,7 +9,7 @@ import {readStructured} from './structured'
 import {readUISettings,canvasSizes,spacingPolicy} from './preferences'
 import {buildSpatialScopes,normalizeSpacingPolicy,unitRects,type SpatialScope} from './spatialGrammar'
 import {planTextWidth,type SizingBox} from './textSizing'
-import {describePlanFailure,planNormalize,planSpacing} from './planner'
+import {describePlanFailure,planNormalize,planSpacing,planIndependentGeometry,planBatchTranslation} from './planner'
 import { History } from './history'
 import {searchMaterial} from './search'
 import {imageMime,webURL} from './media'
@@ -217,16 +217,55 @@ export class Library {
     const endpoint=(id:string,kind:ConnectionKind|undefined)=>kind==='group'?groupIds.has(id):kind==='section'?sectionIds.has(id):ids.has(id)
     return {...w,sections:(sections??[]).map(unpackSection),placements:visible.map(p=>this.unpack(p,docs.get(p.revisionId))),connections:connections.filter(c=>endpoint(c.fromId,c.fromKind)&&endpoint(c.toId,c.toKind))}
   }
-  add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'|'widthMode'|'textSize'>>={}):Placement{
+  // First runtime adapter: an independent root placement uses the same
+  // planner for creation, coordinate edits, manual resize and layout commits.
+  // The surrounding transaction owns history and rolls back on infeasibility.
+  private commitRootPlacementGeometry(rows:Row[],previous:Row[]=[],heights?:Record<string,number>){
+    const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+    if(!policy.enabled||!rows.length||rows.some(row=>row.sectionId||pathOf(row).length))return
+    const view=this.readWorkspace(rows[0].workspaceId)
+    const measured=Object.fromEntries(view.placements.map(p=>{
+      const h=heights?.[p.id];return [p.id,typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(p)]
+    }))
+    const originals=new Map(previous.map(p=>[p.id,p]))
+    const placements=view.placements.map(p=>{const old=originals.get(p.id);return old?{...p,x:old.x,y:old.y,width:old.width}:p})
+    const desired=Object.fromEntries(rows.map(row=>[row.id,{x:row.x,y:row.y,width:row.width,height:measured[row.id]}]))
+    const plan=planIndependentGeometry({placements,sections:view.sections,heights:measured},desired,policy)
+    if(!plan.ok)throw new Error(describePlanFailure(plan))
+    const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+    const byId=new Map(view.placements.map(p=>[p.id,p]))
+    for(const u of plan.units){
+      if(!u.id.startsWith('placement:'))continue
+      const p=byId.get(u.id.slice('placement:'.length))!
+      if(u.x===p.x&&u.y===p.y)continue
+      this.assertWritable([this.row(p.id)])
+      geometry({...p,x:u.x,y:u.y});update.run(u.x,u.y,p.id)
+    }
+  }
+  private insertNewPlacement(id:string,g:Geometry,doc:Document,extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'|'widthMode'|'textSize'>>={}):Row{
     geometry(g);validateDoc(doc)
-    this.workspace(id)
-    const result=this.db.transaction(()=>{
-      const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
-      const revisionId=this.revision(itemId,doc)
-      const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null,widthMode:extra.widthMode??'manual',textSize:extra.textSize??null,deletedAt:null}
-      this.insertRow(row);return this.unpack(row)
-    })()
-    this.record(id,{placements:[],connections:[]},{placements:[this.row(result.id)],connections:[]});return result
+    const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
+    const revisionId=this.revision(itemId,doc)
+    const row:Row={id:randomUUID(),workspaceId:id,itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,x:g.x,y:g.y,width:g.width,kind:extra.kind??'text',mediaHash:extra.mediaHash??null,url:extra.url??null,crop:null,locked:0,converted:0,groupId:null,deleted:0,sectionId:null,widthMode:extra.widthMode??'manual',textSize:extra.textSize??null,deletedAt:null}
+    this.insertRow(row);return row
+  }
+  add(id:string,g:Geometry,doc:Document=textDocument(''),extra:Partial<Pick<Row,'kind'|'mediaHash'|'url'|'widthMode'|'textSize'>>={}):Placement{
+    return this.mutate(id,()=>{
+      const row=this.insertNewPlacement(id,g,doc,extra)
+      this.commitRootPlacementGeometry([row])
+      return this.placement(row.id)
+    })
+  }
+  addIndependentBatch(id:string,entries:{geometry:Geometry;content:Document}[]):Placement[]{
+    if(!entries.length||entries.length>1000)throw new Error('Invalid independent capture batch')
+    return this.mutate(id,()=>{
+      const policy=spacingPolicy(readUISettings(this.getSetting('uiSettings',null)))
+      const view=this.readWorkspace(id),heights=Object.fromEntries(view.placements.map(p=>[p.id,estimatePortableHeight(p)]))
+      const fixed=unitRects(buildSpatialScopes({placements:view.placements,sections:view.sections,heights})[0])
+      const batch=entries.map((e,i)=>({id:'batch:'+i,...geometry(e.geometry),height:estimatePortableHeight({kind:'text',content:e.content,width:e.geometry.width}),locked:false}))
+      const planned=planBatchTranslation(fixed,batch,policy)
+      return entries.map((e,i)=>this.placement(this.insertNewPlacement(id,planned[i],e.content).id))
+    })
   }
   private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
     // Q36: no fixed universal cap. Intrinsic measurement wins when the renderer
@@ -406,7 +445,11 @@ export class Library {
         const update=this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?')
         for(const p of next){update.run(p.x,p.y,p.width,p.id);if(scale!==1)this.db.prepare("UPDATE placements SET widthMode='manual',contentScale=contentScale*? WHERE id=?").run(scale,p.id)}
       }
-      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id);if(patch.width!==undefined)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(id);else if(!row.groupId&&(g.x!==row.x||g.y!==row.y))this.recontextualizeText(id);return this.placement(id)
+      this.db.prepare('UPDATE placements SET x=?,y=?,width=? WHERE id=?').run(g.x,g.y,g.width,id)
+      if(patch.width!==undefined)this.db.prepare("UPDATE placements SET widthMode='manual' WHERE id=?").run(id)
+      else if(!row.groupId&&(g.x!==row.x||g.y!==row.y))this.recontextualizeText(id)
+      if(g.x!==row.x||g.y!==row.y||g.width!==row.width)this.commitRootPlacementGeometry([this.row(id)],[row])
+      return this.placement(id)
     })
   }
   captureBatch(id:string,g:Geometry,entries:CaptureEntry[],requestId:string,session:string):Placement[]{
@@ -450,6 +493,7 @@ export class Library {
     return this.mutate(id,()=>{
       let x=left;const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
       for(const p of sorted){const next=geometry({...p,x:mode==='nudge'?p.x+dx:mode==='left'?left:mode==='distribute'?x:p.x,y:mode==='nudge'?p.y+dy:mode==='top'?top:p.y});update.run(next.x,next.y,p.id);x+=p.width+gap}
+      if(mode==='nudge'&&(dx||dy))this.commitRootPlacementGeometry(rows.map(p=>this.row(p.id)),rows)
       return rows.map(p=>this.placement(p.id))
     })
   }
@@ -490,6 +534,7 @@ export class Library {
         if(sectionId!==undefined&&selected.has(p.id))join.run(sectionId,p.id)
       }
       if(scale===1&&rows.length===1)this.recontextualizeText(rows[0].id,finalHeights)
+      if(rows.length===1&&(sectionId===undefined||sectionId===null)&&!rows[0].sectionId&&(delta.x||delta.y||scale!==1))this.commitRootPlacementGeometry([this.row(rows[0].id)],rows,finalHeights)
       return rows.map(p=>this.placement(p.id))
     },undefined,undefined,finalHeights)
   }
@@ -798,6 +843,8 @@ export class Library {
         this.db.prepare("UPDATE placements SET x=?,y=?,width=?,widthMode=? WHERE id=?").run(g.x,g.y,g.width,g.width===row.width?row.widthMode??'manual':'manual',c.id)
       }
       if(changes.length===1){const c=changes[0],row=rows[0];if(c.geometry.width===row.width&&(c.geometry.x!==row.x||c.geometry.y!==row.y))this.recontextualizeText(row.id,heights)}
+      const changed=rows.filter(row=>{const g=changes.find(c=>c.id===row.id)!.geometry;return g.x!==row.x||g.y!==row.y||g.width!==row.width})
+      this.commitRootPlacementGeometry(changed.map(row=>this.row(row.id)),changed,heights)
       return rows.map(r=>this.placement(r.id))
     },undefined,undefined,heights)
   }

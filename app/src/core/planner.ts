@@ -1,4 +1,4 @@
-import {GEOMETRY_EPSILON, nearestSequence, normalizeSpacingPolicy, reflowStrategies, sequenceWithin, immediatePairs, diagonalPairs, overlapPairs, evaluateScope, type Axis, type ReflowStrategy, type SpacingPolicy, type SpatialUnit} from './spatialGrammar'
+import {GEOMETRY_EPSILON, nearestSequence, normalizeSpacingPolicy, reflowStrategies, sequenceWithin, immediatePairs, diagonalPairs, overlapPairs, evaluateScope, buildSpatialScopes, unitRects, type SpatialInput, type Axis, type ReflowStrategy, type SpacingPolicy, type SpatialUnit} from './spatialGrammar'
 // Shared deterministic planning/commit engine (Wayfinder #28).
 // Every mutation asks for a world-coordinate plan; the planner validates the
 // complete post-mutation geometry against the strict Fibonacci oracle before a
@@ -100,6 +100,11 @@ function positionUnit(units: PlanRect[], unit: PlanRect, axis: Axis, target: num
   const from = next[axis]
   next[axis] = start
   if (Math.abs(start - from) <= GEOMETRY_EPSILON) return false
+  for(const peer of units){
+    if(peer.id===unit.id||!crossOverlap(unit,peer,axis))continue
+    if(unit[axis]+unit[dim]<=peer[axis]+GEOMETRY_EPSILON&&next[axis]>=peer[axis]+peer[dim]-GEOMETRY_EPSILON)return false
+    if(peer[axis]+peer[dim]<=unit[axis]+GEOMETRY_EPSILON&&next[axis]+next[dim]<=peer[axis]+GEOMETRY_EPSILON)return false
+  }
   for (const pair of planPairs(trial, axis)) if ((pair.left.id === unit.id || pair.right.id === unit.id) && !gapIsValid(pair.gap, policy)) return false
   if (collides(trial, new Set([unit.id]))) return false
   units.find(candidate => candidate.id === unit.id)![axis] = start
@@ -154,6 +159,11 @@ export function planSpacing(input: PlanInput): PlanResult {
   const affected = new Set([...input.moving, ...(input.desired ? Object.keys(input.desired) : [])])
   const originalGaps = new Map<string, number>()
   for (const pair of [...planPairs(original, 'x'), ...planPairs(original, 'y')]) originalGaps.set(pairKey(pair.axis, pair.left.id, pair.right.id), pair.gap)
+  const wasInvalid=(pair:PlanPair)=>{
+    const gap=originalGaps.get(pairKey(pair.axis,pair.left.id,pair.right.id))
+    return gap!==undefined&&!gapIsValid(gap,policy)
+  }
+
   // A normalization request has no requested geometry: prefer translating the
   // later chain so earlier anchors stay where the owner placed them.
   const preferChain = !Object.keys(desired).length
@@ -162,7 +172,12 @@ export function planSpacing(input: PlanInput): PlanResult {
   const maxSteps = Math.max(1, Math.min(input.maxSteps ?? 128, 4096))
   for (let step = 0; step < maxSteps; step++) {
     if (input.cancel?.()) return failure('cancelled', 'The operation was cancelled.')
-    const violations = (['x', 'y'] as const).flatMap(axis => planPairs(candidate, axis).filter(pair => !gapIsValid(pair.gap, policy))).filter(pair => affected.has(pair.left.id) || affected.has(pair.right.id))
+    const violations = (['x', 'y'] as const).flatMap(axis => planPairs(candidate, axis).filter(pair => !gapIsValid(pair.gap, policy))).filter(pair => affected.has(pair.left.id) || affected.has(pair.right.id) || !wasInvalid(pair))
+    // Moving an intervening unit may expose an invalid gap between previously
+    // non-adjacent stationary units. This is not a grandfathered legacy gap.
+    for(const pair of violations)if(!wasInvalid(pair)&&!affected.has(pair.left.id)&&!affected.has(pair.right.id)){
+      affected.add(pair.left.id);affected.add(pair.right.id)
+    }
     if (!violations.length) {
       const remaining = evaluateScope({id: 'plan', kind: 'root', units: asSpatial(candidate), children: []}, policy).filter(v => affected.has(v.unitId) || affected.has(v.neighborId))
       if (remaining.length) return failure('infeasible', remaining[0].message)
@@ -185,10 +200,15 @@ export function planSpacing(input: PlanInput): PlanResult {
     // Prefer moving the later unit on equal displacement so earlier anchors stay stable.
     const movable = [pair.right, pair.left].filter(unit => affected.has(unit.id) && !unit.locked)
     const reposition = () => {
-      for (const unit of movable) {
-        if (unit.id === pair.left.id ? positionUnit(candidate, unit, pair.axis, target, pair.right, 'before', policy) : positionUnit(candidate, unit, pair.axis, target, pair.left, 'after', policy)) {
+      // A nearest individual gap may make the opposite fixed gap invalid.
+      // Search the remaining configured sequence before moving neighbours.
+      const alternatives=sequenceWithin(policy).filter(gap=>gap!==target).sort((a,b)=>strategy==='compact'?a-b:strategy==='spacious'?b-a:Math.abs(a-pair.gap)-Math.abs(b-pair.gap)||b-a)
+      for (const gap of [target,...alternatives]) for (const unit of movable) {
+        const anchor=unit.id===pair.left.id?pair.right:pair.left
+        const from=unit[pair.axis]
+        if (positionUnit(candidate,unit,pair.axis,gap,anchor,unit.id===pair.left.id?'before':'after',policy)) {
           const moved = candidate.find(candidateUnit => candidateUnit.id === unit.id)!
-          steps.push({axis: pair.axis, unitId: unit.id, from: original.find(originalUnit => originalUnit.id === unit.id)![pair.axis], to: moved[pair.axis], gap: target, neighborId: unit.id === pair.left.id ? pair.right.id : pair.left.id, reason: 'Reposition moving unit; neighbours fixed'})
+          steps.push({axis: pair.axis, unitId: unit.id, from, to: moved[pair.axis], gap, neighborId: anchor.id, reason: 'Reposition moving unit; neighbours fixed'})
           return true
         }
       }
@@ -236,3 +256,72 @@ export function planBudget(unitCount: number) {
   return {passes: Math.max(64, unitCount * 8), pairChecksPerPass: unitCount * 4}
 }
 void sequenceWithin
+
+// Place a generated batch as independent units, preserving its internal
+// offsets. Test the actual member geometry, not only its bounding rectangle.
+// Search is bounded; never accept a new violation when the budget runs out.
+export function planBatchTranslation(fixed:PlanRect[],batch:PlanRect[],policy:SpacingPolicy,maxTrials=2048):PlanRect[]{
+  if(!policy.enabled||!batch.length)return clone(batch)
+  const moving=new Set(batch.map(u=>u.id))
+  const check=(units:PlanRect[])=>evaluateScope({id:'batch',kind:'root',units:asSpatial(units),children:[]},policy).every(v=>!moving.has(v.unitId)&&!moving.has(v.neighborId))
+  const baseline=clone(batch)
+  if(check([...fixed,...baseline]))return baseline
+  // A rigid translation cannot repair an invalid internal arrangement.
+  if(!check(baseline))throw new Error('Generated batch has invalid internal spacing')
+  const candidates=(axis:Axis)=>{
+    const dim=sizeOf(axis),values=new Set<number>([0])
+    for(const a of fixed)for(const b of batch){
+      for(const gap of sequenceWithin(policy)){
+        values.add(a[axis]+a[dim]+gap-b[axis])
+        values.add(a[axis]-gap-b[axis]-b[dim])
+      }
+      // Align projections without creating an independent touching edge.
+      values.add(a[axis]-b[axis]);values.add(a[axis]+a[dim]-b[axis]-b[dim])
+    }
+    return [...values].filter(finite).sort((a,b)=>Math.abs(a)-Math.abs(b)||b-a)
+  }
+  if(fixed.length*batch.length>10000)throw new Error('Batch placement exceeds the bounded spacing search')
+  const xs=candidates('x'),ys=candidates('y')
+  // Merge sorted per-x candidate sequences without constructing their product.
+  const queue=xs.slice(0,maxTrials).map(x=>({x,j:0}))
+  for(let n=0;n<maxTrials&&queue.length;n++){
+    queue.sort((a,b)=>a.x*a.x+ys[a.j]**2-b.x*b.x-ys[b.j]**2||b.x-a.x||ys[b.j]-ys[a.j])
+    const next=queue.shift()!,dy=ys[next.j],dx=next.x
+    if(++next.j<ys.length)queue.push(next)
+    if(!dx&&!dy)continue
+    const trial=batch.map(u=>({...u,x:u.x+dx,y:u.y+dy}))
+    if(check([...fixed,...trial]))return trial
+  }
+  // A crowded local neighborhood can consume the near-origin budget. Try
+  // the four exterior lanes with top/left alignment and the configured gap
+  // before declaring infeasibility. The actual member oracle still decides.
+  const min=(units:PlanRect[],axis:Axis)=>Math.min(...units.map(u=>u[axis]))
+  const max=(units:PlanRect[],axis:Axis)=>Math.max(...units.map(u=>u[axis]+u[sizeOf(axis)]))
+  const exterior:{dx:number;dy:number}[]=[]
+  for(const axis of ['x','y'] as const){
+    const cross=crossAxis(axis)
+    const crossOffsets=[0,min(fixed,cross)-min(batch,cross),max(fixed,cross)-max(batch,cross)]
+    for(const gap of [...new Set([policy.preferredGap,...sequenceWithin(policy)])]){
+      for(const shift of [max(fixed,axis)+gap-min(batch,axis),min(fixed,axis)-gap-max(batch,axis)]){
+        for(const aligned of crossOffsets)exterior.push(axis==='x'?{dx:shift,dy:aligned}:{dx:aligned,dy:shift})
+      }
+    }
+  }
+  exterior.sort((a,b)=>a.dx*a.dx+a.dy*a.dy-b.dx*b.dx-b.dy*b.dy||b.dx-a.dx||b.dy-a.dy)
+  for(const {dx,dy} of exterior){
+    const trial=batch.map(u=>({...u,x:u.x+dx,y:u.y+dy}))
+    if(check([...fixed,...trial]))return trial
+  }
+  throw new Error('No compliant batch position found within the bounded spacing search')
+}
+
+// Renderer and database use this exact adapter for independent root units.
+// Other containers remain atomic obstacles until their collective transaction
+// path can translate the entire subtree.
+export function planIndependentGeometry(input:SpatialInput,changes:Record<string,Partial<Pick<PlanRect,'x'|'y'|'width'|'height'>>>,policy:SpacingPolicy):PlanResult{
+  const scope=buildSpatialScopes(input)[0],desired=Object.fromEntries(Object.entries(changes).map(([id,g])=>['placement:'+id,g]))
+  const moving=Object.keys(desired),selected=new Set(moving),units=unitRects(scope).map(u=>({...u,locked:u.locked||!u.id.startsWith('placement:')}))
+  const planFor=(fixed:boolean)=>planSpacing({units:units.map(u=>({...u,locked:u.locked||fixed&&!selected.has(u.id)})),moving,desired,policy,strategy:policy.reflowStrategy})
+  const first=planFor(true)
+  return first.ok||policy.reflowStrategy==='preserve-positions'?first:planFor(false)
+}

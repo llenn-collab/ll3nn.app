@@ -67,13 +67,13 @@ describe('deterministic constraint planner (#28)',()=>{
   })
   it('shifts an unlocked neighbour chain when the moving unit cannot satisfy both sides',()=>{
     const units=[rect('a',0),rect('b',113,110),rect('c',226)]
-    const result=planResize({units,id:'b',width:113,policy:policy()})
+    const result=planResize({units,id:'b',width:114,policy:policy()})
     expect(result.ok).toBe(true)
     if(result.ok){expect(gap(result.units)[0]).toBe(13);expect(report(result.units).ok).toBe(true);expect(result.steps.some(step=>step.reason.includes('chain'))).toBe(true)}
   })
   it('honours preserve-positions by refusing to move neighbours',()=>{
     const units=[rect('a',0),rect('b',113,110),rect('c',226)]
-    const result=planResize({units,id:'b',width:113,policy:policy(),strategy:'preserve-positions'})
+    const result=planResize({units,id:'b',width:114,policy:policy(),strategy:'preserve-positions'})
     expect(result.ok).toBe(false)
     if(!result.ok){expect(result.units).toEqual(units);expect(result.code).toBe('infeasible')}
   })

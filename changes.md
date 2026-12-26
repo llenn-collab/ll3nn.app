@@ -1,5 +1,7 @@
 # Working documentation change log
 
+Post-v1.3 Tables Task 1 verified: explicit simple format and pure bounded cell operations; legacy metadata and native portable history intact. TypeScript, 19 targeted, full 316/316 (84 suites). New renderer is Task 2; no install.
+
 Post-v1.3 Chrome Task 3 verified: General preferences replace Local library; startup/workspace/project/name/capture/camera/panel and existing supported preview/browser defaults. Real command-backed renderer fixture, 12 targeted tests, full 312/312 (83 suites), typecheck. No new navigator or sidebar/status change.
 
 Post-v1.3 Chrome Task 2 verified on isolated branch: Section Title/Color swatch/Parent/Save/Delete only; 40 CSS px header and exact project monogram color. RED 3, GREEN full 306/306 (81 suites), typecheck, signed package, 16/16 real native synthetic header cases. Existing navigation unchanged.

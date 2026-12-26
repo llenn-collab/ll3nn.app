@@ -32,10 +32,10 @@
 **Files:** app/src/core/structured.ts, new app/src/core/simpleTable.ts, app/src/core/portable.ts if validator requires, new app/tests/post-v13-simple-table.test.ts, update app/tests/table-structure.test.ts.
 **Interfaces:** Table adds format?:'simple'; initialStructured('table',[r,c]) returns format simple, header false, auto widths. isSimpleTable(t:Table):boolean; insertSimpleRow(t:Table,after:number):Table; resizeSimpleTable(t:Table,rows:number,columns:number):{table:Table;removesContent:boolean}; pasteSimpleCells(t:Table,r:number,c:number,cells:string[][]):{table:Table;overwrite:boolean}; keep 1–2000 rows, 1–100 columns and current document validation limits.
 
-- [ ] Test new 2×3 table all empty cells, format simple; insert below row 0 yields 3 rows preserving old row1; shrink 2×3→1×2 with populated trailing cell returns removesContent true, empty false; paste at (1,2) a 2×2 range yields 3×4 with exact values and overwrite flag; invalid bounds throws without mutation; legacy merged/style metadata exact read/export/import and no format coercion. Test portable roundtrip format retained.
-- [ ] npm test -- tests/post-v13-simple-table.test.ts tests/table-structure.test.ts tests/phase5-portability.test.ts; expect red.
-- [ ] Implement pure helpers around current validated storage; leave legacy algorithms/format unmodified; explicit format validated, no new title or per-cell flags; CSV import may retain old format as legacy per deferred policy, new ordinary picker simple.
-- [ ] Same tests and npm run typecheck; commit "introduce explicit simple table contract".
+- [x] Test new 2×3 table all empty cells, format simple; insert below row 0 yields 3 rows preserving old row1; shrink 2×3→1×2 with populated trailing cell returns removesContent true, empty false; paste at (1,2) a 2×2 range yields 3×4 with exact values and overwrite flag; invalid bounds throws without mutation; legacy merged/style metadata exact read/export/import and no format coercion. Test portable roundtrip format retained.
+- [x] npm test -- tests/post-v13-simple-table.test.ts tests/table-structure.test.ts tests/phase5-portability.test.ts; expect red.
+- [x] Implement pure helpers around current validated storage; leave legacy algorithms/format unmodified; explicit format validated, no new title or per-cell flags; CSV import may retain old format as legacy per deferred policy, new ordinary picker simple.
+- [x] Same tests and npm run typecheck; commit "introduce explicit simple table contract".
 
 ### Task 2: Cell interaction and rendering
 

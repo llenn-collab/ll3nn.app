@@ -1,5 +1,8 @@
 # ll3nn Mac v1 execution ledger
 
+Task 11 — pure role-gap and adjacency planner: 346/346 tests, 93 suites and typecheck. Deterministic old-profile runs, directional/subtype gaps, anchor preservation and blocked components. Runtime snapping/reflow remains subsequent tasks.
+
+
 Task 10 — unified Code editor and Typography settings: 341/341 tests across 92 suites, typecheck and signed native fixture passed. Live role preview, scoped profile controls, searchable language registry, source-preserving switch and native IME; light/dark screenshots inspected. Local lexical highlighting, no execution/new dependency. Geometry transactions pending rhythm increments.
 
 

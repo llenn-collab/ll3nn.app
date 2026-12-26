@@ -32,10 +32,10 @@
 **Files:** create app/src/core/rhythm.ts and app/tests/post-v13-rhythm.test.ts; consume typography.ts and arrangement.ts LayoutRect.
 **Interfaces:** RhythmBox/RhythmEdge per spec; gap(profile:SpacingProfile,axis:Axis,before:RhythmBox,after:RhythmBox):number; findRhythmEdges(boxes:readonly RhythmBox[],profile:SpacingProfile,tolerance=1):RhythmEdge[]; planRhythmReflow(before:readonly RhythmBox[],after:readonly RhythmBox[],changedIds:readonly string[],oldProfile:SpacingProfile,newProfile:SpacingProfile):{changes:LayoutChange[];blocked:string[]}. RoleMeasurement={before:Record<string,number>;after:Record<string,number>} with finite world heights, consistent old/new widths via existing LayoutRect construction. Only same immediate group/section context, nearest aligned peers, deterministic tie-break, axis-specific edges.
 
-- [ ] Test H→B gap13, B→H55, S→B8, B→B13; X override before/after precedence; horizontal21 independent. Boxes H height40 at y0, B y53 h20, next H y128 yields edges H→B and B→H. Increase B height to30 moves next H to138, unrelated y900 stays. Different context and arbitrary gaps not edges. Locked downstream returns blocked and no illegal changes. Repeated plan same result, no input mutation.
-- [ ] npm test -- tests/post-v13-rhythm.test.ts; expect red.
-- [ ] Implement matrix and graph-like adjacency derived from actual geometry, no persistent layout/ownership entity; compute old/new runs from before geometry, ordered world coordinates and stable ID tie breaks; preserve leading anchor and cross-axis positions; collision/lock guard and explicit blocked status. Use tests and spec rather than resurrect old Fibonacci movement.
-- [ ] Same tests/typecheck; commit "add pure role-rhythm spacing planner".
+- [x] Test H→B gap13, B→H55, S→B8, B→B13; X override before/after precedence; horizontal21 independent. Boxes H height40 at y0, B y53 h20, next H y128 yields edges H→B and B→H. Increase B height to30 moves next H to138, unrelated y900 stays. Different context and arbitrary gaps not edges. Locked downstream returns blocked and no illegal changes. Repeated plan same result, no input mutation.
+- [x] npm test -- tests/post-v13-rhythm.test.ts; expect red.
+- [x] Implement matrix and graph-like adjacency derived from actual geometry, no persistent layout/ownership entity; compute old/new runs from before geometry, ordered world coordinates and stable ID tie breaks; preserve leading anchor and cross-axis positions; collision/lock guard and explicit blocked status. Use tests and spec rather than resurrect old Fibonacci movement.
+- [x] Same tests/typecheck; commit "add pure role-rhythm spacing planner".
 
 ### Task 2: Magnetic preview and placement
 

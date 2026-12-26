@@ -1,6 +1,5 @@
 import {groupLocked} from '../core/groups'
-import {planRootSectionTranslation,spatialInput} from '../core/spatialMutation'
-import {nearestSequence,type SpacingPolicy} from '../core/spatialGrammar'
+import {resolveMovement,type MovementMode} from '../core/movement'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
 import {toWorld,type Point,type Camera} from './camera'
@@ -23,7 +22,8 @@ export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction
  }return best
 }
 export type Guide={axis:'x'|'y';at:number}
-export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,policy:SpacingPolicy):{delta:Point;guides:Guide[]}{
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,movementMode:MovementMode='free'):{delta:Point;guides:Guide[]}{
+ if(movementMode==='fibonacci')return {delta:resolveMovement(raw,movementMode),guides:[]}
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
  if(mode==='off'||gridSpacing>0)return {delta,guides}
@@ -41,13 +41,6 @@ export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,m
   let before=-Infinity,after=Infinity
   for(const r of nearby){if(r[other]>crossStart+moving[cross]+threshold*3||r[other]+r[cross]<crossStart-threshold*3)continue;const end=r[axis]+r[dimension];if(end<=start+threshold)before=Math.max(before,end);if(r[axis]>=start+span-threshold)after=Math.min(after,r[axis])}
   if(Number.isFinite(before)&&Number.isFinite(after)&&after-before>=span)candidate(start,(before+after-span)/2)
-  // Only when ordinary alignment found nothing does the strict policy pull an
-  // otherwise invalid neighbouring gap onto the configured sequence.
-  if(policy.enabled&&best>threshold){
-   const valid=(gap:number)=>gap>0&&gap>=policy.minGap&&gap<=policy.maxGap&&Math.abs(nearestSequence(gap,policy)-gap)<=.001
-   if(Number.isFinite(before)&&start>=before&&start-before<=policy.maxGap&&!valid(start-before))candidate(start,before+nearestSequence(start-before,policy))
-   if(Number.isFinite(after)&&after>=start+span&&after-start-span<=policy.maxGap&&!valid(after-start-span))candidate(start+span,after-nearestSequence(after-start-span,policy))
-  }
   if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
  }
  return {delta,guides}
@@ -89,7 +82,7 @@ export function sectionLocked(sections:Section[],id:string|null|undefined):boole
  while(id){if(seen.has(id))return true;seen.add(id);const s=byId.get(id);if(!s)return true;if(s.locked)return true;id=s.parentId}
  return false
 }
-export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize',policy?:SpacingPolicy,heights?:Record<string,number>){
+export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize',movementMode:MovementMode='free'){
  const all=view.sections??[],root=all.find(s=>s.id===id)
  if(!root||!Number.isFinite(scale)||scale<=0||![screenDelta.x,screenDelta.y].every(Number.isFinite))throw new Error('Invalid section gesture')
  const descendants=new Set([id])
@@ -98,7 +91,7 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
  const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
  if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||groupLocked(p)||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
  let dx=screenDelta.x/scale,dy=screenDelta.y/scale
- if(mode==='move'&&policy?.enabled&&!root.parentId&&(dx||dy)){const planned=planRootSectionTranslation(spatialInput(view,heights),id,{x:dx,y:dy},policy);dx=planned.x;dy=planned.y}
+ if(mode==='move'){const planned=resolveMovement({x:dx,y:dy},movementMode);dx=planned.x;dy=planned.y}
  const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
  const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()
  if(mode==='move'){

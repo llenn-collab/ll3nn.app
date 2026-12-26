@@ -13,29 +13,26 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 | Start here | [HANDOFF](../HANDOFF.md), [current state](current-state.md), [this map](repository-status.md) |
 | Product decisions | [product brief](../bundle/product.md), [v1.3 interview](v1.3-interview.md), [glossary](../GLOSSARY.md) |
 | Architecture | [architecture brief](../bundle/architecture.md), app/src/core (headless domain and SQLite), app/src/ui (React renderer), app/src (Electron/CLI adapters) |
-| Spatial authority | app/src/core/planner.ts, spatialGrammar.ts, spatialMutation.ts, [coverage](v1.3-spatial-authority.md) |
+| Movement | app/src/core/movement.ts, app/src/ui/spatial.ts, [revised contract and verification](v1.3-fibonacci-movement.md) |
 | Connection lifecycle | app/src/core/connectionGraph.ts, library.ts, [coverage](v1.3-connection-lifecycle.md) |
 | UI reference | app/src/ui/t3, design-reference, app/docs/t3-source-map.md |
 | Tests / migration | app/tests, app/migrations, app/scripts; use disposable fixture launcher |
 | Release / icon | app/package.json, app/forge.config.js, app/assets/ll3nn.icns, [release gates](v1.3-release-gate.md) |
 | Work tracking | [Wayfinder #16](https://github.com/llenn-collab/ll3nn.app/issues/16) |
 
-## Remaining work (source integrated, acceptance not complete)
+## Wayfinder acceptance map
+
+PR 1 implements the owner-approved replacement of the global solver. Its closure issues are #17, #18, #19 and #28; with previously closed #23–25, acceptance of this PR yields seven of eleven child issues closed.
 
 | Issue | Next gate |
 |---|---|
-| #17 | Hierarchical spatial oracle acceptance with all runtime mutations |
-| #18 | Strict spacing settings and normalization across all mutation pathways |
-| #19 | Contextual text sizing, measured text/media reflow and native acceptance |
-| #21 | Complete section transfer, last-member inheritance prompt, typed external references/registry and native checks; per-field conflict resolution implemented and regression-covered |
-| #22 | Fit lifecycle and gesture cancellation hardened (341 tests); remaining structural selection/shortcut consistency and native contextual-control acceptance |
-| #25 | Scoped header correction: strict native geometry 36/36, zero deviations; fresh physical drag and accessibility acceptance still required |
-| #27 | Full native thread-card catalogue, menu and accessibility parity |
-| #28 | All nested/collective geometry mutation paths, preview/commit parity, measured geometry, performance |
-| #26 | Final package, packaged migration and rollback, native acceptance and explicit release authorization |
-| #16 | Parent integration/acceptance map; stays open until all gates met |
+| #21 | PR 2: unified membership and deterministic connection ownership, last-member transfer, element-only Push/Pull, safe history |
+| #22 | PR 3: consistent contextual actions and selection, grouping sibling sections, section gear, native checks |
+| #27 | PR 3: complete T3 design kit and interactive Developer Mode catalogue; shared project identity |
+| #26 | PR 4: integrated package, migration/rollback, native checks and explicit production-install authorization |
+| #16 | Parent integration and acceptance map; stays open until all gates met |
 
-#23 (source catalogue) and #24 (panel visibility) were previously closed; final integrated native acceptance is still required. Architecture candidates 03–08 have not been completed by this consolidation. See [integration record](v1.3-integration-status.md) and [release gate](v1.3-release-gate.md) for historical evidence.
+Architecture 01's global solver is superseded, not deferred. The previous solver tests are historical; current verification is 295 tests across 78 files, TypeScript, package and both packaged workspace interaction checks. See [movement acceptance](v1.3-fibonacci-movement.md). Architecture 02–08 remain workstreams as applicable, not separate closure counts. Historical source integration evidence is in [integration status](v1.3-integration-status.md).
 
 ## Branch policy
 

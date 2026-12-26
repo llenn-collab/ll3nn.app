@@ -100,7 +100,7 @@ test('selection descends and steps back one level, locked groups stay directly i
  l.flags([a,b,c],{locked:true})
  expect(()=>l.trash([a])).toThrow(/lock/i)
  l.undo(w);l.transformSelection([a],zero,{x:1,y:1},1)
- expect(l.placement(c).x).toBe(611) // Legacy exterior gap 100 -> nearest permitted 89.
+ expect(l.placement(c).x).toBe(601) // Legacy exterior gap 100 -> nearest permitted 89.
  expect(l.placement(c).x-l.placement(a).x).toBe(600)
 })
 test('nested Section growth uses measured content, collapsed targets reject drop and final exit cascades',()=>{

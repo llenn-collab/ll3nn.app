@@ -1,12 +1,6 @@
-import {pathOf} from './groups'
 // World-unit geometry. Layout decisions never depend on camera or device pixel scale.
 export type LayoutRect={id:string;x:number;y:number;width:number;height:number;locked?:boolean}
 export type Axis='x'|'y'
-export const FIBONACCI_GAPS=[0,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181,6765] as const
-export function nearestFibonacci(n:number):number{
- if(!Number.isFinite(n))throw new Error('Invalid gap')
- return FIBONACCI_GAPS.reduce<number>((a,b)=>Math.abs(n-b)<Math.abs(n-a)?b:a,0)
-}
 export function edgeGap(a:LayoutRect,b:LayoutRect){
  return {x:Math.max(0,b.x-a.x-a.width,a.x-b.x-b.width),y:Math.max(0,b.y-a.y-a.height,a.y-b.y-b.height)}
 }
@@ -68,23 +62,6 @@ export function tidyUnits<T extends LayoutRect>(items:T[],gap=13):T[]{
  }else planned=compactGrid([...items].sort(compare('y')),{x:minX,y:minY},gap)
  // Deterministic order independent of selection order. A plan cannot move locked units.
  return checkLocks(items,planned)
-}
-export function reflowColumn<T extends LayoutRect>(items:T[],id:string,height:number):T[]{
- if(!Number.isFinite(height)||height<=0)throw new Error('Invalid height')
- const sorted=[...items].sort(compare('y')),idx=sorted.findIndex(n=>n.id===id)
- if(idx<0)throw new Error('Missing resize target')
- const changed=sorted[idx],result=sorted.map(n=>({...n}))
- if(changed.locked)throw new Error('Locked material cannot resize')
- result[idx].height=height
- // Follow only the contiguous aligned column; stop at isolated material.
- for(let i=idx+1;i<sorted.length;i++){
-  const prev=sorted[i-1],next=sorted[i],gap=next.y-prev.y-prev.height
-  if(Math.abs(next.x-changed.x)>1||gap<0||gap>89||!FIBONACCI_GAPS.includes(gap as never))break
-  result[i].y=result[i-1].y+result[i-1].height+gap
- }
- checkLocks(items,result)
- for(const p of result)for(const q of result)if(p.id!==q.id&&overlap(p,q)&&!overlap(items.find(n=>n.id===p.id)!,items.find(n=>n.id===q.id)!))throw new Error('Resize would overlap material')
- return items.map(n=>result.find(p=>p.id===n.id)!)
 }
 export function planReorder<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:'swap'|'before'|'after',axis:Axis,gap=13):T[]{
  const sorted=[...items].sort(compare(axis)),from=sorted.findIndex(p=>p.id===movingId),to=sorted.findIndex(p=>p.id===targetId)
@@ -189,80 +166,14 @@ export type LayoutChange={id:string;expected:{x:number;y:number;width:number;rev
 
 // Measured pre-edit heights and the post-edit height are world units, not screen pixels.
 export type ReflowMeasurement={before:Record<string,number>;after:number}
-export function reflowAround<T extends LayoutRect>(items:T[],id:string,width:number,height:number):{positions:T[];warning?:string}{
- const origin=items.find(p=>p.id===id)
- if(!origin)return {positions:items}
- const proposed=new Map(items.map(p=>[p.id,{...p}]))
- const next=proposed.get(id)!
- next.width=width;next.height=height
- const warn=(text:string)=>({positions:items.map(p=>p.id===id?{...p,width,height}:p),warning:text})
- for(const axis of ['y','x'] as const){
-  const cross=other(axis),dim=length(axis)
-  if(Math.abs(next[dim]-origin[dim])<.01)continue
-  const column=items.filter(p=>Math.abs(p[cross]-origin[cross])<=3).sort(compare(axis)),index=column.findIndex(p=>p.id===id)
-  for(let i=index+1;i<column.length;i++){
-   const prev=column[i-1],p=column[i],gap=p[axis]-prev[axis]-prev[dim],f=nearestFibonacci(gap)
-   if(gap<-.75||gap>89||Math.abs(gap-f)>.75)break
-   const q=proposed.get(p.id)!,n=proposed.get(prev.id)!
-   const target=n[axis]+n[dim]+f
-   if(p.locked&&Math.abs(target-p[axis])>.01)return warn('A locked neighbour blocks spacing reflow.')
-   q[axis]=target
-  }
- }
- for(const p of proposed.values())for(const q of proposed.values())if(p.id!==q.id&&overlap(p,q)&&!overlap(items.find(x=>x.id===p.id)!,items.find(x=>x.id===q.id)!))return warn('Nearby material blocks spacing reflow; existing positions retained.')
- return {positions:items.map(p=>proposed.get(p.id)!)}
-}
-
-// A collective scale is a single bounding-box resize at its parent level.
-// Its members scale proportionally, while adjacent sibling units translate
-// rigidly. The same world-coordinate plan is used in preview and transaction.
+// Collective scale changes only the selected members.
 type ScaleMember=LayoutRect&{groupId:string|null;groupPath?:string|null;sectionId?:string|null}
-export function planCollectiveScale<T extends ScaleMember>(items:T[],ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},factor:number,afterHeights?:Record<string,number>,spacing=true):T[]{
+export function planCollectiveScale<T extends ScaleMember>(items:T[],ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},factor:number,afterHeights?:Record<string,number>):T[]{
  const selected=new Set(ids),members=items.filter(p=>selected.has(p.id))
  if(members.length!==selected.size||!members.length||!Number.isFinite(factor)||factor<=0)throw new Error('Invalid collective scale')
  const scaled=members.map(p=>({...p,x:anchor.x+(p.x-anchor.x)*factor+delta.x,y:anchor.y+(p.y-anchor.y)*factor+delta.y,width:p.width*factor,height:afterHeights?.[p.id]??p.height*factor}))
  if(scaled.some(p=>!Number.isFinite(p.height)||p.height<=0||p.height>100000))throw new Error('Invalid measured height')
- if(!spacing||factor===1||members.length<2)return scaled
- const section=members[0].sectionId??null
- if(members.some(p=>(p.sectionId??null)!==section))return scaled
- const inSection=items.filter(p=>(p.sectionId??null)===section)
- const paths=new Map(inSection.map(p=>[p.id,pathOf(p).map(g=>g.id)]))
- let parent=[...paths.get(members[0].id)!]
- for(const p of members)while(parent.length&&!parent.every((id,i)=>paths.get(p.id)![i]===id))parent.pop()
- // If every member of the common group is selected, its parent is the
- // arrangement scope. Otherwise work inside that group, never pull outsiders.
- while(parent.length&&inSection.filter(p=>parent.every((id,i)=>paths.get(p.id)![i]===id)).every(p=>selected.has(p.id)))parent.pop()
- const peers=inSection.filter(p=>!selected.has(p.id)&&parent.every((id,i)=>paths.get(p.id)![i]===id))
- const buckets=new Map<string,T[]>()
- for(const p of peers){
-  const group=paths.get(p.id)![parent.length],key=group?'group:'+group:'item:'+p.id
-  buckets.set(key,[...(buckets.get(key)??[]),p])
- }
- const bounds=(ps:T[],id:string):LayoutRect=>{
-  const x=Math.min(...ps.map(p=>p.x)),y=Math.min(...ps.map(p=>p.y))
-  return {id,x,y,width:Math.max(...ps.map(p=>p.x+p.width))-x,height:Math.max(...ps.map(p=>p.y+p.height))-y,locked:ps.some(p=>p.locked)}
- }
- const origin=bounds(members,'selection'),next=bounds(scaled,'selection')
- // A corner resize anchors the top-left; explicit translated transforms
- // retain their existing free-placement semantics.
- if(!close(origin.x,next.x)||!close(origin.y,next.y))return scaled
- const units=[origin,...[...buckets].map(([id,ps])=>bounds(ps,id))]
- const plan=reflowAround(units,origin.id,next.width,next.height)
- if(plan.warning)throw new Error(plan.warning)
- const moved:T[]=[]
- for(const u of plan.positions){
-  const old=units.find(p=>p.id===u.id)!
-  if(u.id===origin.id||same(u,old))continue
-  for(const p of buckets.get(u.id)!)moved.push({...p,x:p.x+u.x-old.x,y:p.y+u.y-old.y})
- }
- const result=[...scaled,...moved],changed=new Map(result.map(p=>[p.id,p]))
- // Check against all visible items, including objects outside the parent
- // scope. Existing overlap is not treated as a new collision.
- for(const a of result)for(const b of items){
-  if(a.id===b.id||selected.has(a.id)&&selected.has(b.id))continue
-  if(overlap(a,changed.get(b.id)??b)&&!overlap(items.find(p=>p.id===a.id)!,b))throw new Error('Nearby material blocks collective spacing reflow.')
- }
- return result
+ return scaled
 }
 
 // Find the closest clear top-left for an automatic batch. Expand each obstacle

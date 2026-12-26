@@ -4,8 +4,8 @@ A private, hand-built map of the owner’s thinking across domains, used to deve
 
 ## Language
 
-**Fibonacci spacing**
-A strict spacing rule that limits neighboring horizontal and vertical edge gaps to positive whole-number Fibonacci values. A group or section participates through its boundary externally, with its own independent internal spacing scope.
+**Fibonacci movement**
+An opt-in, workspace-local movement mode. Each axis of a drag is quantized independently to a signed Fibonacci displacement from its gesture origin; zero is valid. Neighbouring material is not repositioned.
 
 **Spatial envelope**
 The visible outer boundary of an element, group or section used to determine its separation from neighboring units.

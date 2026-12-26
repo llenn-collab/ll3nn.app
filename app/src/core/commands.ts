@@ -47,9 +47,8 @@ export type Command =
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
-  | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null}}
+  | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null;width?:number}}
   | {type:'fitText';id:string;width?:number}
-  | {type:'normalizeSpacing';workspaceId:string;heights?:Record<string,number>}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
   | {type:'librarySession'}
   | {type:'captureBatch';workspaceId:string;geometry:Geometry;entries:CaptureEntry[];requestId:string;session:string}
@@ -155,7 +154,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'listCommits'}?Commit[]:
   C extends {type:'media'}?string|null:
   C extends {type:'storage'}?ReturnType<Library['storage']>:
-  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'|'normalizeSpacing'}?boolean:
+  C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
   C extends {type:'uiSettings'|'setUISettings'}?UISettings:
   C extends {type:'theme'}?Theme:
@@ -193,7 +192,6 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
     case 'fitText':value=l.fitText(command.id,command.width);break
-    case 'normalizeSpacing':value=l.normalizeSpacing(command.workspaceId,command.heights);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
     case 'librarySession':value=l.sessionId;break
     case 'captureBatch':value=l.captureBatch(command.workspaceId,command.geometry,command.entries,command.requestId,command.session);break

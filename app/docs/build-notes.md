@@ -1,5 +1,9 @@
 # ll3nn Mac v1 execution ledger
 
+## 2026-12-26 · PR 1 — Fibonacci movement
+
+The owner superseded global Fibonacci spacing with opt-in workspace movement; accepted the existing adaptive text sizing. The global solver, normalization, spacing presets and gap enforcement are removed. Thread Details and the configurable Command-Shift-I shortcut toggle movement; the default is off. Existing coordinates and text sizing are retained. See [revised contract and acceptance evidence](../../docs/v1.3-fibonacci-movement.md). Typecheck, 295/295 tests (78 suites), macOS arm64 packaging and both packaged Canvas and Universe interaction checks passed. No production installation or library access.
+
 ## 2026-12-26 · Wayfinder #21 field conflict resolution
 
 Connection review now supports explicit per-field choices from frozen original records, retaining survivor identity, archiving displaced originals, rejecting invalid/stale decisions and preserving exact undo/redo. Typecheck and 344/344 tests (83 files) passed on main `019408c` plus the isolated change. Remaining #21 gates: complete section transfer, last-member inheritance, typed external references/registry, durable survivor provenance and native acceptance. No production installation or library access.

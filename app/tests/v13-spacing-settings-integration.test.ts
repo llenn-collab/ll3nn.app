@@ -1,3 +1,4 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {expect,it} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {execute,defaultUISettings} from '../src/core/commands'
@@ -11,7 +12,7 @@ it('empty normalization is a harmless no-op and settings never implicitly move g
  const {l,w}=setup()
  try{
   expect(l.normalizeSpacing(w.id)).toBe(true)
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:117,y:0,width:100})
+  const [a,b]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:0,y:0,width:100}),l.add(w.id,{x:117,y:0,width:100})])
   execute(l,{type:'setUISettings',patch:{fibonacciMin:13,fibonacciMax:21,preferredGap:8,hierarchyGap:55,sidebarWidth:333}})
   expect(execute(l,{type:'uiSettings'})).toMatchObject({fibonacciMin:13,fibonacciMax:21,preferredGap:13,hierarchyGap:21})
   expect(l.placement(b.id).x).toBe(117)
@@ -23,7 +24,7 @@ it('empty normalization is a harmless no-op and settings never implicitly move g
 it('normalizes child scopes before outer envelopes and restores exact coordinates on undo',()=>{
  const {l,w}=setup()
  try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:117,y:0,width:100}),c=l.add(w.id,{x:230,y:0,width:100})
+  const [a,b,c]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:0,y:0,width:100}),l.add(w.id,{x:117,y:0,width:100}),l.add(w.id,{x:230,y:0,width:100})])
   l.group([a.id,b.id]);const before=l.readWorkspace(w.id)
   expect(report(l,w.id).ok).toBe(false)
   l.normalizeSpacing(w.id);expect(report(l,w.id).ok).toBe(true)

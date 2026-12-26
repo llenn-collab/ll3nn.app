@@ -1,3 +1,4 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {test,expect} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {textDocument} from '../src/core/types'
@@ -24,7 +25,7 @@ test('ordinary connections default to a curved path, geometry remains independen
 test('collective transform expands groups once, preserves relative geometry, undo and lock',()=>{
  const l=openLibrary(':memory:')
  try{
-  const w=l.createWorkspace('Canvas','A'),p=l.add(w.id,{x:10,y:20,width:100}),q=l.add(w.id,{x:210,y:120,width:100}),r=l.add(w.id,{x:800,y:400,width:100})
+  const w=l.createWorkspace('Canvas','A'),[p,q,r]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:10,y:20,width:100}),l.add(w.id,{x:210,y:120,width:100}),l.add(w.id,{x:800,y:400,width:100})])
   l.group([p.id,q.id])
   l.transformSelection([p.id,q.id],{x:10,y:20},{x:20,y:10},2)
   expect(l.placement(p.id)).toMatchObject({x:30,y:30,width:200})

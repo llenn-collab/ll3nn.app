@@ -6,6 +6,8 @@ const g={x:20,y:30,width:380}
 test('tables, checklists and code use whole linkable revisions and survive copy and undo',()=>{
  const l=openLibrary(':memory:')
  try{
+  // This test exercises content/revision identity, not layout; all fixtures deliberately overlap.
+  l.setSetting('uiSettings',{fibonacciSpacing:false})
   const w=l.createWorkspace('Canvas','Content'),v=l.createWorkspace('Universe','Destination')
   const content=[
    structuredDocument({kind:'table',rows:[['Name','Value'],['Alpha','1']],header:true,widths:[128,128]}),

@@ -29,7 +29,7 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 | #19 | Contextual text sizing, measured text/media reflow and native acceptance |
 | #21 | Complete section transfer, last-member inheritance prompt, typed external references/registry, per-field conflict resolution and native checks |
 | #22 | Native contextual controls, keyboard/pointer and selection behavior |
-| #25 | Matched native header: previously 44 deviations across 36 captured states; strict check failed |
+| #25 | Scoped header correction: strict native geometry 36/36, zero deviations; fresh physical drag and accessibility acceptance still required |
 | #27 | Full native thread-card catalogue, menu and accessibility parity |
 | #28 | All nested/collective geometry mutation paths, preview/commit parity, measured geometry, performance |
 | #26 | Final package, packaged migration and rollback, native acceptance and explicit release authorization |

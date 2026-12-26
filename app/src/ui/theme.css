@@ -592,3 +592,16 @@ body{font-size:.875rem;line-height:1.25rem}
  .ll3nn-sidebar-titlebar,.titlebar-right{--native-titlebar-control-size:2rem}
  .titlebar .breadcrumb{margin-left:.75rem;margin-right:.5rem;gap:.5rem}
 }
+
+/* Keep status and recovery in fixed-size slots as the sidebar changes. */
+.titlebar-right .backup-cue{display:inline-flex;width:var(--native-titlebar-control-size);height:var(--native-titlebar-control-size);padding:0}
+.titlebar-right .backup-cue span{display:none}
+.titlebar-right .review-button,.titlebar-right .backup-cue:has(+ .backup-cue){order:-1}
+.titlebar-right .save-state{width:var(--native-titlebar-control-size);height:var(--native-titlebar-control-size)}
+@container (max-width:639px){
+ .titlebar .titlebar-right{gap:4px}
+ .titlebar .ll3nn-sidebar-titlebar{width:auto!important;padding-right:0!important;border-right:0}
+ .titlebar .breadcrumb-project{max-width:60%}
+ .ll3nn-sidebar-titlebar>.titlebar-sidebar-toggle~*{display:none}
+ .ll3nn-sidebar-titlebar[data-collapsed=false]~.titlebar-right button[aria-pressed]{display:none}
+}

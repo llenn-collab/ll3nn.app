@@ -66,6 +66,11 @@ print(String(data:try JSONSerialization.data(withJSONObject:matches,options:[]),
   const reports=[],failed=[]
   let winID
   const capture=async(theme,w,h,z,name)=>{
+   // Native focus may settle after the first renderer frame; never compare an inactive window.
+   for(let attempt=0;attempt<8;attempt++){
+    await c.call("Page.bringToFront");await delay(350)
+    if(await c.evaluate("document.hasFocus()"))break
+   }
    const metrics=await c.evaluate(`(()=>{const selectors=['.titlebar','[data-app-sidebar]','[aria-label="Collapse sidebar"]','[aria-label="Expand sidebar"]','[aria-label="Collapse sidebar"] svg','[aria-label="Expand sidebar"] svg','.breadcrumb','.breadcrumb-project','.breadcrumb-project>span:last-child','.breadcrumb-project svg','.breadcrumb-separator','.breadcrumb-workspace','.titlebar-right','[aria-label="Show details"]','[aria-label="Hide details"]','[aria-label="Show details"] svg','[aria-label="Hide details"] svg','[data-thread-details-card]','[data-slot=sidebar]'];const out={};for(const s of selectors)out[s]=Array.from(document.querySelectorAll(s)).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&getComputedStyle(e).visibility!=='hidden').map(e=>{const r=e.getBoundingClientRect(),st=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,appRegion:st.webkitAppRegion,pressed:e.getAttribute('aria-pressed'),fontSize:st.fontSize}});const style=getComputedStyle(document.documentElement);return {viewport:[innerWidth,innerHeight],screen:[screenX,screenY],dpr:devicePixelRatio,rootFont:style.fontSize,theme:document.documentElement.dataset.theme,focused:document.hasFocus(),zoom:style.getPropertyValue('--app-zoom'),bounds:out}})()`)
    assert(metrics.focused);assert.deepEqual(metrics.viewport,[w,h]);assert.equal(metrics.theme,theme);assert.equal(Number(metrics.zoom),z)
    if(!winID){const windows=JSON.parse(execFileSync('/usr/bin/swift',['-module-cache-path',path.join(root,'swift-cache'),swift,String(pid)],{encoding:'utf8',env:{HOME:process.env.HOME,TMPDIR:process.env.TMPDIR,PATH:'/usr/bin:/bin:/usr/sbin:/sbin'}}).trim());const matches=windows.filter(win=>win.bounds.Width===w&&win.bounds.Height===h);assert.equal(matches.length,1);winID=matches[0].id}

@@ -1,5 +1,9 @@
 # ll3nn · Current development handoff
 
+## 2026-12-26 · Wayfinder #22 canvas interaction checkpoint
+
+Fit now cancels delayed measurement corrections when selection or camera intent changes, disables empty-canvas actions, and advances its alternation only after a valid fit. Blocked section/group gestures do not dispatch mutations; Escape releases pointer capture and discards geometry previews before pointer-up. Typecheck and 341/341 tests (82 files) passed in an isolated worktree from `1e81e3c`, including five new renderer regressions. Native interaction acceptance and the remaining structural selection/shortcut contract are still open. No production installation or library access.
+
 ## 2026-12-26 · Consolidated source baseline
 
 See [repository status and remaining acceptance gates](docs/repository-status.md). All twelve PR heads #33–44 are included; combined verification: 336 tests in 82 files, typecheck and disposable phase-0 restore passed. Source v1.3.0 remains a development candidate, not an authorized production release. Historical entries below refer to their original checkpoints.

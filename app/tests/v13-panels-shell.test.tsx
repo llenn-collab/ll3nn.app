@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {test,expect,vi,afterEach} from 'vitest'
 import {render,fireEvent,cleanup,waitFor} from '@testing-library/react'
 import {Shell} from '../src/ui/Shell'
@@ -155,7 +156,7 @@ test('closing the focused pane restores trigger focus and palette Escape restore
 test('Fibonacci settings normalization invokes the active workspace command and supports undo',()=>{
  const {l,w,writes}=setup()
  try{
-  const a=l.add(w.id,{x:0,y:0,width:100}),b=l.add(w.id,{x:117,y:0,width:100})
+  const [a,b]=seedLegacyGeometry(l,()=>[l.add(w.id,{x:0,y:0,width:100}),l.add(w.id,{x:117,y:0,width:100})])
   const r=render(<Shell/>)
   fireEvent.click(r.getByRole('button',{name:'Settings'}))
   fireEvent.click(r.getByRole('button',{name:'Fibonacci spacing'}))

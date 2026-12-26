@@ -1,10 +1,11 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {test,expect} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {textDocument} from '../src/core/types'
 const g={x:0,y:0,width:200}
 test('group moves, lock, tidy, convert, connect, bin, history and fork',()=>{
  const l=openLibrary(':memory:'),a=l.createWorkspace('Universe','A'),b=l.createWorkspace('Canvas','B')
- const p=l.add(a.id,g,textDocument('one')),q=l.add(a.id,{...g,x:300},textDocument('two')),r=l.add(a.id,{...g,x:800},textDocument('other'))
+ const [p,q,r]=seedLegacyGeometry(l,()=>[l.add(a.id,g,textDocument('one')),l.add(a.id,{...g,x:300},textDocument('two')),l.add(a.id,{...g,x:800},textDocument('other'))])
  l.group([p.id,q.id]);l.arrange(p.id,{x:50,y:20});expect(l.placement(q.id).x).toBe(350);l.arrange(p.id,{width:400});expect(l.placement(q.id).width).toBe(400);expect(l.placement(q.id).x).toBe(650);expect(l.placement(q.id).content).toEqual(textDocument('two'))
  l.flags([p.id],{locked:true});expect(()=>l.arrange(p.id,{x:0})).toThrow()
  l.flags([p.id],{locked:false,converted:true});expect(l.placement(p.id).converted).toBe(true)

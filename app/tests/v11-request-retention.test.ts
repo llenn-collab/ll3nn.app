@@ -2,6 +2,8 @@ import {test,expect} from 'vitest'
 import {openLibrary} from '../src/core/library'
 import {AgentService,type AgentRequest} from '../src/core/agents'
 import {textDocument} from '../src/core/types'
+import {evaluateSpatial,defaultSpacingPolicy} from '../src/core/spatialGrammar'
+import {estimatePortableHeight} from '../src/core/portable'
 
 test('rejecting a capture removes its content from the stored request and subsequent review without touching existing material',()=>{
  const l=openLibrary(':memory:')
@@ -67,6 +69,8 @@ test('approval lays out seven captures in source order at the saved view with in
   expect(ps[0].x).toBeGreaterThan(8800)
   expect(ps[4].y).toBeGreaterThan(ps[5].y)
   expect(ps.every(p=>p.x+200<=10000||p.x>=10500||p.y>=5100||p.y+500<=5000)).toBe(true)
+  const view=l.readWorkspace(w.id)
+  expect(evaluateSpatial({placements:view.placements,sections:view.sections,heights:Object.fromEntries(view.placements.map(p=>[p.id,estimatePortableHeight(p)]))},defaultSpacingPolicy).ok).toBe(true)
  }finally{l.close()}
 })
 

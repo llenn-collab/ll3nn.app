@@ -1,9 +1,10 @@
+import {seedLegacyGeometry} from './helpers/legacyGeometry'
 import {test,expect,afterEach} from 'vitest'
 import {openLibrary} from '../src/core/library'
 const zero={x:0,y:0},box={...zero,width:200,height:140}
 function setup(){
  const l=openLibrary(':memory:'),w=l.createWorkspace('Canvas','Source').id
- const [a,b,c,d]=[0,300,600,900].map(x=>l.add(w,{...box,x}).id)
+ const [a,b,c,d]=seedLegacyGeometry(l,()=>[0,300,600,900].map(x=>l.add(w,{...box,x}).id))
  return {l,w,a,b,c,d}
 }
 let f:ReturnType<typeof setup>

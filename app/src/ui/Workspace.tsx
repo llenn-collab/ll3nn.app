@@ -13,7 +13,7 @@ import {toWorld,scrubZoom,zoomAt,fitCamera,recenterCamera,canvasFitViewport} fro
 import type {UISettings} from '../core/preferences'
 import {documentText,textDocument,type ConnectEndpoint,type Document,type Geometry,type Placement,type Reference,type WorkspaceView,type Section,type Workspace as W} from '../core/types'
 import {spacingPolicy} from '../core/preferences'
-import {gapIsValid} from '../core/planner'
+import {gapIsValid,describePlanFailure,planIndependentGeometry} from '../core/planner'
 import {planTextWidth} from '../core/textSizing'
 import {groupControl,nextFitMode,sectionGear,sectionSelectionState,type FitMode} from '../core/canvasControls'
 import type {Command} from '../core/commands'
@@ -210,6 +210,20 @@ export function Workspace(props:Props){
      if(plan.some(p=>outsiders.some(q=>overlaps(p,q)&&!overlaps(column.find(c=>c.id===p.id)!,q))))return {positions:new Map(),cue:{text:'Shared width blocked by neighbouring material',blocked:true}}
      return {positions,heights,cue:{text:'Shared width · '+column.length+' text boxes'}}
     }catch(error){return {positions:new Map(),cue:{text:String(error),blocked:true}}}
+   }
+   const policy=spacingPolicy(props.ui)
+   if(policy.enabled&&g.members.length===1&&!g.box.sectionId&&!pathOf(g.box).length&&(g.kind==='resize'||g.kind==='move'&&!sectionDropTarget(sections,{x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),g.camera))){
+    const box=g.box,t=transform(g,e),width=box.width*t.scale,heights={...g.heights}
+    const desired={x:box.x+t.delta.x,y:box.y+t.delta.y,width,height:g.kind==='resize'?previewHeight(box,width,1,g.heights?.[box.id]):g.heights?.[box.id]??height(box)}
+    const plan=planIndependentGeometry({placements:view.placements,sections:view.sections,heights},{[box.id]:desired},policy)
+    if(!plan.ok)return {positions:new Map(),cue:{text:describePlanFailure(plan),blocked:true}}
+    const positions=new Map<string,PreviewPlacement>()
+    for(const u of plan.units)if(u.id.startsWith('placement:')){
+      const id=u.id.slice('placement:'.length),p=view.placements.find(p=>p.id===id)!
+      if(p.x!==u.x||p.y!==u.y||p.width!==u.width)positions.set(id,{x:u.x,y:u.y,width:u.width,visibleHeight:u.height})
+      heights[id]=u.height
+    }
+    return {positions,heights,cue:{text:'Fibonacci · compliant arrangement'}}
    }
    if(g.kind==='resize'&&g.members.length===1&&spacingPolicy(props.ui).enabled){
     const box=g.box,width=Math.max(80,Math.min(100000,box.width+(e.clientX-g.start.x)/g.camera.scale))

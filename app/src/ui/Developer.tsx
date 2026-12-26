@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {crop,hit,shortcut,type Box,type Part,type Note} from '../developer'
 import {snapshot} from './developerTargets'
 import './developer.css'
+import {PortalContainerContext} from './t3/portal-container'
 import {CatalogueInspector} from './t3/CatalogueInspector'
 
 type Frame={image:HTMLImageElement;parts:Part[];width:number;height:number;state:string}
@@ -80,7 +81,7 @@ function Developer({frame:f,initial,close}:{frame:Frame;initial:Note[];close:()=
   finally{lock(false)}
  }
  return <>
-  <main><div className="dev-frame" style={{cursor:ruler?'ew-resize':'crosshair'}} onPointerDown={e=>{
+  <main>{showCatalogue?<CatalogueInspector/>:<div className="dev-frame" style={{cursor:ruler?'ew-resize':'crosshair'}} onPointerDown={e=>{
    if(!ruler||busy)return
    start.current={x:e.clientX,y:e.clientY}
    e.currentTarget.setPointerCapture(e.pointerId)
@@ -96,12 +97,12 @@ function Developer({frame:f,initial,close}:{frame:Frame;initial:Note[];close:()=
   }}>
    <img draggable={false} src={f.image.src} alt="Frozen interface"/>
    {target&&<i style={{left:target.box.x/f.width*100+'%',top:target.box.y/f.height*100+'%',width:target.box.width/f.width*100+'%',height:target.box.height/f.height*100+'%'}}/>}
-  </div></main>
+  </div>}</main>
   <aside>
    <header><strong>Developer mode</strong><button disabled={busy} onClick={exit}>Exit</button></header>
    <small role="status">{status}</small>
    <button type="button" aria-expanded={showCatalogue} disabled={busy||!!selection} onClick={()=>setShowCatalogue(v=>!v)}>{showCatalogue?"Hide source catalogue":"Inspect T3 source catalogue"}</button>
-   {showCatalogue&&<CatalogueInspector/>}
+   {showCatalogue&&<p>Prototype workspace. Exit the catalogue to continue annotating the frozen interface. No specimen writes to your library.</p>}
    <fieldset disabled={busy}>
    {selection?<><h3>Review export</h3>
     <p>Only the text and images below will be written to the folder you choose. Check for private details.</p>
@@ -188,13 +189,14 @@ async function freeze(){
   host.setAttribute('role','dialog')
   host.setAttribute('aria-label','Developer mode')
   host.oncancel=e=>e.preventDefault()
+  for(const name of ['keydown','keyup','keypress','paste','copy','cut'])host.addEventListener(name,e=>e.stopPropagation())
   document.body.append(host)
   dialog=host
   const root=createRoot(host)
   host.showModal()
-  root.render(<Developer frame={{image,width,height,parts,state}} initial={initial} close={()=>{
+  root.render(<PortalContainerContext.Provider value={host}><Developer frame={{image,width,height,parts,state}} initial={initial} close={()=>{
    root.unmount();host.close();host.remove();dialog=undefined;active=false
-  }}/>)
+  }}/></PortalContainerContext.Provider>)
  }catch{
   dialog?.remove();dialog=undefined;active=false
   alert('Could not freeze the interface or load local drafts.')
@@ -215,7 +217,6 @@ function gate(e:Event){
  if(!dialog||!(e.target instanceof Node)||!dialog.contains(e.target)){
   e.stopImmediatePropagation();e.preventDefault();return
  }
- if(e instanceof KeyboardEvent||e.type==='paste')e.stopImmediatePropagation()
  if(e.type==='drop'||e.type==='dragover')e.preventDefault()
 }
 for(const name of 'keydown keypress keyup paste copy cut pointerdown pointermove pointerup pointercancel mousedown mousemove mouseup click dblclick contextmenu wheel beforeinput input dragstart dragover drop'.split(' ')){

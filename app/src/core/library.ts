@@ -570,14 +570,31 @@ export class Library {
     geometry(r);if(!Number.isFinite(r.height)||r.height<60||r.height>100000||!['neutral','blue','green','amber','red','purple'].includes(r.color))throw new Error('Invalid section')
     r.title=validName(r.title);return r
   }
-  createSection(workspaceId:string,title:string,g:Geometry&{height:number},ids:string[]=[],parentId:string|null=null,connectionChoices:ConnectionMergeDecision[]=[]){
+  createSection(workspaceId:string,title:string,g:Geometry&{height:number},ids:string[]=[],parentId:string|null=null,connectionChoices:ConnectionMergeDecision[]=[],exact=false){
     this.workspace(workspaceId)
     if(!ids.length)throw new Error('Select material to wrap')
-    const members=this.collective(ids)
+    const members=exact?this.selection(ids):this.collective(ids)
     if(members.some(p=>p.workspaceId!==workspaceId))throw new Error('Select material in one workspace')
     this.assertWritable(members);if(parentId)this.checkSectionDestination(parentId,workspaceId)
     const section=this.validateSection({id:randomUUID(),workspaceId,parentId,title,x:g.x,y:g.y,width:g.width,height:g.height,color:'neutral',collapsed:0,locked:0})
-    return this.mutate(workspaceId,()=>{this.insertSection(section);for(const p of members)this.db.prepare('UPDATE placements SET sectionId=? WHERE id=?').run(section.id,p.id);return unpackSection(section)},undefined,undefined,undefined,connectionChoices)
+    return this.mutate(workspaceId,()=>{this.insertSection(section);const plan=planMembershipMove(this.snapshot(workspaceId),members.map(p=>p.id),{kind:'section',id:section.id});for(const p of plan)this.db.prepare('UPDATE placements SET sectionId=?,groupId=?,groupPath=? WHERE id=?').run(p.sectionId,p.groupId,p.groupPath,p.id);return unpackSection(section)},undefined,undefined,undefined,connectionChoices)
+  }
+  groupSections(ids:string[]){
+    const unique=[...new Set(ids)]
+    if(unique.length<2)throw new Error('Select at least two sibling sections')
+    const children=unique.map(id=>this.sectionRow(id)),first=children[0]
+    if(children.some(s=>s.workspaceId!==first.workspaceId||s.parentId!==first.parentId))throw new Error('Select sibling sections in one workspace')
+    for(const child of children){
+      const tree=this.subtree(child)
+      if(this.ancestors(child.id).some(s=>s.locked)||tree.sections.some(s=>s.locked))throw new Error('Unlock protected sections first')
+      this.assertWritable(tree.placements.filter(p=>!p.deleted))
+    }
+    const parent=this.validateSection({id:randomUUID(),workspaceId:first.workspaceId,parentId:first.parentId,title:'Section group',...frame(children),color:'neutral',collapsed:0,locked:0})
+    return this.mutate(first.workspaceId,()=>{
+      this.insertSection(parent)
+      for(const child of children)this.writeSection({...child,parentId:parent.id})
+      return unpackSection(parent)
+    })
   }
   updateSection(id:string,patch:SectionPatch,heights?:Record<string,number>,connectionChoices:ConnectionMergeDecision[]=[]){
     const s=this.sectionRow(id);if(Object.keys(patch).some(k=>!['title','x','y','width','height','color','parentId','collapsed','locked'].includes(k))||['locked','collapsed'].some(k=>k in patch&&typeof patch[k as 'locked'|'collapsed']!=='boolean'))throw new Error('Invalid section patch');const next=this.validateSection({...s,...patch,locked:patch.locked===undefined?s.locked:Number(patch.locked),collapsed:patch.collapsed===undefined?s.collapsed:Number(patch.collapsed)})
@@ -637,13 +654,13 @@ export class Library {
   private changeGroups(rows:Row[],change:(p:Row)=>ReturnType<typeof pathOf>){
     return this.mutate(rows[0].workspaceId,()=>this.applyGroupChange(rows,change))
   }
-  private applyGroupChange(rows:Row[],change:(p:Row)=>ReturnType<typeof pathOf>){
+  private applyGroupChange(rows:Row[],change:(p:Row)=>ReturnType<typeof pathOf>,carry?:Set<string>){
     {
       const workspaceId=rows[0].workspaceId
       const update=this.db.prepare('UPDATE placements SET groupId=?,groupPath=? WHERE id=?')
       // Keep the ancestry of recoverable members consistent with live siblings.
       const roots=new Set(rows.map(p=>p.groupId))
-      for(const p of this.rows(rows[0].workspaceId))if(p.deleted&&p.groupId&&roots.has(p.groupId)){
+      for(const p of this.rows(rows[0].workspaceId))if(p.deleted&&p.groupId&&(carry?pathOf(p).some(g=>carry.has(g.id)):roots.has(p.groupId))){
         const {groupId,groupPath}=membership(change(p))
         update.run(groupId,groupPath,p.id)
       }
@@ -699,14 +716,17 @@ export class Library {
     }))
   }
   // Q21: grouping is one atomic transaction with external-edge consolidation.
-  group(ids:string[],connectionChoices:ConnectionMergeDecision[]=[]){
+  group(ids:string[],connectionChoices:ConnectionMergeDecision[]=[],exact=false){
     if(new Set(ids).size<2)throw new Error('Select at least two elements')
-    const rows=this.collective(ids),workspaceId=rows[0].workspaceId
+    const rows=exact?this.selection(ids):this.collective(ids),workspaceId=rows[0].workspaceId
     this.assertWritable(rows)
     if(new Set(rows.map(p=>p.sectionId??null)).size>1)throw new Error('Move material into the same section before grouping')
-    const groupId=randomUUID()
+    const groupId=randomUUID(),selectedPath=this.selectedPaths(rows)
+    const prefix=(p:Row)=>pathOf(p).slice(0,pathOf(p).length-selectedPath(p).length)
+    if(exact&&new Set(rows.map(p=>JSON.stringify(prefix(p)))).size>1)throw new Error('Select sibling units in the same container')
+    if(exact&&new Set(rows.map(p=>selectedPath(p)[0]?.id??p.id)).size<2)throw new Error('Select at least two independent units')
     return this.mutate(workspaceId,()=>{
-      this.applyGroupChange(rows,p=>[{id:groupId,locked:false},...pathOf(p)])
+      this.applyGroupChange(rows,p=>exact?[...prefix(p),{id:groupId,locked:false},...selectedPath(p)]:[{id:groupId,locked:false},...pathOf(p)],exact?new Set(rows.flatMap(p=>selectedPath(p).map(g=>g.id))):undefined)
       return rows.map(p=>this.placement(p.id))
     },undefined,undefined,undefined,connectionChoices)
   }
@@ -791,10 +811,17 @@ export class Library {
     const transition=membershipTransition(before,after,unchanged)
     const plan=planConnectionConsolidation(before.connections,after.connections.filter(c=>!transition.archives.some(a=>a.id===c.id)),transition.redirects,choices)
     const live=this.connectionGraph(id)
-    for(const c of [...plan.redirects,...plan.archives,...transition.archives]){
+    const clearedPairs=new Set(transition.redirects.filter(c=>{
+      const original=old.get(c.id);return original&&edgeEndpoints(c).some((e,i)=>e.kind!=='placement'&&!sameEndpoint(e,edgeEndpoints(original)[i])&&live.contains(e,edgeEndpoints(original)[i]))
+    }).map(c=>JSON.stringify(edgeEndpoints(c))))
+    const archivedIds=new Set([...transition.archives,...plan.archives].map(c=>c.id))
+    const writes=new Map(plan.redirects.map(c=>[c.id,c]))
+    for(const c of after.connections)if(!archivedIds.has(c.id)&&!writes.has(c.id)&&clearedPairs.has(JSON.stringify(edgeEndpoints(c))))writes.set(c.id,c)
+    for(const [key,c] of writes)if(clearedPairs.has(JSON.stringify(edgeEndpoints(c))))writes.set(key,{...c,explanation:''})
+    for(const c of [...writes.values(),...plan.archives,...transition.archives]){
       for(const e of edgeEndpoints(c))if(live.has(e))this.assertEndpointWritable(id,e)
     }
-    for(const c of plan.redirects)this.writeConnectionEndpoints(c)
+    for(const c of writes.values())this.writeConnectionEndpoints(c)
     for(const c of [...transition.archives,...plan.archives])this.archiveConnection(c)
   }
   connect(fromId:string,toId:string,explanation='',fromKind:ConnectionKind='placement',toKind:ConnectionKind='placement'){

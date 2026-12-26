@@ -1,3 +1,6 @@
+import {Popover,PopoverTrigger,PopoverPopup} from './t3/popover'
+import {SectionActionFields} from './SectionActions'
+import {THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} from './t3/threadDetailsPanelStyles'
 import type {MembershipTarget} from '../core/membership'
 import {createConnectionGraph,projected as projectConnection} from '../core/connectionGraph'
 import type {MovementMode} from '../core/movement'
@@ -16,12 +19,12 @@ import {toWorld,scrubZoom,zoomAt,fitCamera,recenterCamera,canvasFitViewport} fro
 import type {UISettings} from '../core/preferences'
 import {documentText,textDocument,type ConnectEndpoint,type Document,type Geometry,type Placement,type Reference,type WorkspaceView,type Section,type Workspace as W} from '../core/types'
 import {planTextWidth} from '../core/textSizing'
-import {groupControl,nextFitMode,sectionGear,sectionSelectionState,type FitMode} from '../core/canvasControls'
+import {structuralSelection,sectionStructuralSelection,nextFitMode,sectionGear,sectionSelectionState,type FitMode} from '../core/canvasControls'
 import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
 import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,membershipDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
-type Props={onToggleFibonacciMovement?:()=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
+type Props={sectionIds?:string[];onSectionSelect?:(ids:string[])=>void;onToggleFibonacciMovement?:()=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type PreviewPlacement=Partial<Placement>&{visibleHeight?:number}
 type LayoutPointer=Pick<PointerEvent,'clientX'|'clientY'|'metaKey'|'ctrlKey'|'altKey'>
 type Gesture={movementMode?:MovementMode;kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
@@ -45,9 +48,15 @@ export function Workspace(props:Props){
  useEffect(()=>cancelFit,[])
 
  const [active,setActive]=useState<string|null>(null),[preview,setPreview]=useState<Map<string,PreviewPlacement>|null>(null),[size,setSize]=useState({w:1200,h:800}),[editor,setEditor]=useState<Editor|null>(null)
- const [sectionSelection,setSectionSelection]=useState<string|null>(null)
+ const [localSections,setLocalSections]=useState<string[]>([])
+ const sectionIds=props.sectionIds??localSections
+ const setSectionIds=props.onSectionSelect??setLocalSections
+ const sectionSelection=sectionIds.length===1?sectionIds[0]:null
+ const setSectionSelection=(id:string|null)=>setSectionIds(id?[id]:[])
+ const [sectionPopover,setSectionPopover]=useState(false)
+ useEffect(()=>setSectionPopover(false),[sectionSelection])
  const [fitState,setFitState]=useState<{mode:FitMode;selection:string[]}|null>(null)
- const fitSelectionKey=JSON.stringify([view.id,sectionSelection,[...selected].sort()])
+ const fitSelectionKey=JSON.stringify([view.id,[...sectionIds].sort(),[...selected].sort()])
  const fitKeyRef=useRef(fitSelectionKey);fitKeyRef.current=fitSelectionKey
  useEffect(()=>{cancelFit();setFitState(null)},[fitSelectionKey])
  useEffect(()=>{if(selected.length)setSectionSelection(null)},[selected.length])
@@ -55,7 +64,7 @@ export function Workspace(props:Props){
  const latest=useRef(props);latest.current=props
  // Menu close may restore focus to the Add trigger; Escape still cancels placement.
  useEffect(()=>{if(!textMode)return
-  const cancel=(event:globalThis.KeyboardEvent)=>{if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('[role=menu],[role=listbox],[role=dialog],dialog[open]'))return;event.preventDefault();event.stopPropagation();setTextMode(false);canvas.current?.focus({preventScroll:true})}
+  const cancel=(event:globalThis.KeyboardEvent)=>{if(document.querySelector('dialog.developer[open]')||event.key!=='Escape'||event.defaultPrevented||document.querySelector('[role=menu],[role=listbox],[role=dialog],dialog[open]'))return;event.preventDefault();event.stopPropagation();setTextMode(false);canvas.current?.focus({preventScroll:true})}
   window.addEventListener('keydown',cancel,true);return()=>window.removeEventListener('keydown',cancel,true)
  },[textMode])
  useEffect(()=>{if(props.placementRequest){setTextMode(props.placementRequest.mode);setActive(null);canvas.current?.focus();props.onPlacementConsumed?.()}},[props.placementRequest])
@@ -121,7 +130,9 @@ export function Workspace(props:Props){
  const [sectionPreview,setSectionPreview]=useState<Map<string,Partial<Section>>|null>(null)
  const startSection=(e:PointerEvent,s:Section,mode:'move'|'resize')=>{
   if(e.button!==0)return
-  setLayoutCue(null);e.stopPropagation();e.preventDefault();cancelFit();setSectionSelection(s.id);onSelect([]);setActive(null);canvas.current?.focus()
+  setLayoutCue(null);e.stopPropagation();e.preventDefault();cancelFit();onSelect([]);setActive(null);canvas.current?.focus()
+  if(e.shiftKey){setSectionIds(sectionIds.includes(s.id)?sectionIds.filter(id=>id!==s.id):[...sectionIds,s.id]);return}
+  setSectionSelection(s.id)
   try{sectionDrag(view,s.id,{x:0,y:0},camera.scale,mode)}catch(error){setLayoutCue({text:String(error),blocked:true});return}
   setActive(null);onSelect([]);canvas.current?.focus({preventScroll:true})
   sectionGesture.current={id:s.id,start:{x:e.clientX,y:e.clientY},scale:camera.scale,mode,movementMode,view,heights:measuredHeights()}
@@ -357,7 +368,7 @@ export function Workspace(props:Props){
     if(gesture.current||sectionGesture.current){
      gesture.current=null;sectionGesture.current=null;releasePointer();setMarquee(null);setSectionPreview(null);setPreview(null);setGuides([]);setWire(null);setMembership(null);setLayoutCue(null);e.preventDefault();e.stopPropagation();return
     }
-    if(sectionSelection){setLayoutCue(null);setSectionSelection(null);e.preventDefault();e.stopPropagation();return}if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active){
+    if(sectionIds.length){if(sectionPopover){setSectionPopover(false);e.preventDefault();e.stopPropagation();return}setLayoutCue(null);setSectionSelection(null);e.preventDefault();e.stopPropagation();return}if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active){
      const p=view.placements.find(q=>selected.includes(q.id))
      if(inside&&p){
        const path=pathOf(p),parent=path[path.findIndex(g=>g.id===inside)-1]?.id??null
@@ -434,7 +445,7 @@ export function Workspace(props:Props){
  const fit=(selection=false)=>{
   cancelFit();measureMounted(camera.scale)
   const items=view.placements.filter(p=>selection?selected.includes(p.id):!hidden(p))
-  const frames=selection?(selectedFrame?[{...selectedFrame,height:selectedFrame.collapsed?44:selectedFrame.height}]:[]):visibleSections.map(s=>({...s,height:s.collapsed?44:s.height}))
+  const frames=(selection?selectedFrames:visibleSections).map(s=>({...s,height:s.collapsed?44:s.height}))
   if(!items.length&&!frames.length)return false
   const key=fitSelectionKey
   const calculate=()=>fitCamera([...items.map(projected),...frames],toolSize())
@@ -452,14 +463,14 @@ export function Workspace(props:Props){
   return true
  }
  const projected=(p:Placement)=>{const s=hidden(p);return s?{...s,...sectionPreview?.get(s.id),height:Math.min(s.height,44)}:rect(p)}
- const createSection=()=>{const members=view.placements.filter(p=>selected.includes(p.id));if(!members.length)return;const r=bounds(members.map(rect));props.onSection({type:'createSection',workspaceId:view.id,title:'Section',parentId:members.every(p=>p.sectionId===members[0].sectionId)?members[0].sectionId:null,geometry:{x:r.x-24,y:r.y-44,width:Math.max(260,r.width+48),height:Math.max(160,r.height+68)},ids:members.map(p=>p.id)});onSelect([])}
+ const createSection=()=>{const members=view.placements.filter(p=>selected.includes(p.id));if(!members.length)return;const r=bounds(members.map(rect));props.onSection({type:'createSection',workspaceId:view.id,title:'Section',exact:true,parentId:members.every(p=>p.sectionId===members[0].sectionId)?members[0].sectionId:null,geometry:{x:r.x-24,y:r.y-44,width:Math.max(260,r.width+48),height:Math.max(160,r.height+68)},ids:members.map(p=>p.id)});onSelect([])}
  // Q25: Fit alternates between selection and canvas without clearing the selection.
- const fitCandidate=()=>{const selection=[...(selectedFrame?[sectionSelection!]:[]),...selected];return {selection,mode:nextFitMode({selection,previous:fitState})}}
+ const fitCandidate=()=>{const selection=[...sectionIds,...selected];return {selection,mode:nextFitMode({selection,previous:fitState})}}
  const fitSelection=()=>{const {selection,mode}=fitCandidate();if(fit(mode==='selection'&&selection.length>0))setFitState({mode,selection})}
  const fitLabel=()=>fitCandidate().mode==='selection'?'Fit selection':'Fit canvas'
  const canFit=()=>view.placements.some(p=>!hidden(p))||visibleSections.length>0
  const visibleEdge=(a:Point,b:Point)=>Math.max(a.x,b.x)*camera.scale+camera.x>=0&&Math.min(a.x,b.x)*camera.scale+camera.x<=size.w&&Math.max(a.y,b.y)*camera.scale+camera.y>=0&&Math.min(a.y,b.y)*camera.scale+camera.y<=size.h
- const selectedFrame=sections.find(s=>s.id===sectionSelection)
+ const selectedFrames=sections.filter(s=>sectionIds.includes(s.id)),selectedFrame=selectedFrames.length===1?selectedFrames[0]:undefined
  const selectedIds=new Set(selected)
  const selectedLocked=view.placements.filter(p=>selectedIds.has(p.id)).every(protectedItem)
  const currentGroup=(p:Placement)=>{const path=pathOf(p);return path[path.findIndex(g=>g.id===inside)+1]?.id}
@@ -477,10 +488,13 @@ export function Workspace(props:Props){
  })
  const hoverBox=hover&&view.placements.find(p=>p.id===hover)
  const selectedBoxes=view.placements.filter(p=>selectedIds.has(p.id)&&!hidden(p))
- const selectedGroups=[...new Set(selectedBoxes.map(p=>currentGroup(p)).filter((id):id is string=>!!id))]
- const selectedUnits=new Set(selectedBoxes.map(p=>currentGroup(p)?'group:'+currentGroup(p):'placement:'+p.id)).size
- const fullySelectedGroups=selectedGroups.filter(id=>view.placements.filter(p=>currentGroup(p)===id&&!hidden(p)).every(p=>selectedIds.has(p.id)))
- const groupUi=groupControl({selectedUnits,selectedGroups,fullySelectedGroups,protectedSelection:selectedBoxes.some(protectedItem)})
+ const groupUi=sectionIds.length?sectionStructuralSelection(view,sectionIds):structuralSelection(view,selected)
+ const applyGroup=()=>{
+  if(groupUi.disabled)return
+  if(sectionIds.length)props.onSection(groupUi.kind==='group'?{type:'groupSections',ids:sectionIds}:{type:'deleteSection',id:sectionIds[0]})
+  else props.onSection(groupUi.kind==='group'?{type:'group',ids:selected,exact:true}:{type:'ungroup',ids:selected})
+ }
+
 
  const gapMeasurements=(props.ui.showMeasurements||optionHeld)&&!gesture.current&&hoverBox&&!hidden(hoverBox)?selectedBoxes.length&&!selectedIds.has(hoverBox.id)?measureGaps({id:'selection',...bounds(selectedBoxes.map(rect))},[rect(hoverBox)],false):measureGaps(rect(hoverBox),view.placements.filter(p=>p.id!==hoverBox.id&&!hidden(p)).map(rect)): []
  const incoming=membership&&preview?view.placements.filter(p=>preview.has(p.id)).map(p=>({...p,...preview.get(p.id),height:height(p)})):[]
@@ -489,7 +503,7 @@ export function Workspace(props:Props){
   <ContextMenu><ContextMenuTrigger render={<div ref={canvas} className={'canvas-viewport'+(zoomMode?' zoom-mode':'')+(space?' pan-mode':'')+(textMode?' text-mode':'')} tabIndex={0} onKeyDown={keyDown} onPointerDownCapture={e=>{if(textMode&&e.button===0&&!space&&!zoomMode){e.preventDefault();e.stopPropagation();const point=toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera);const mode=textMode;setTextMode(false);if(mode==='text')addAt(point);else props.onCapture({...point,width:260},mode);return}if(zoomMode&&e.button===0){e.stopPropagation();start(e,"zoom");return}if(space&&!(e.target as HTMLElement).closest('[contenteditable=true]')){e.stopPropagation();start(e,'pan')}}} aria-label="Infinite canvas" onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="copy"}} onDrop={e=>{e.preventDefault();props.onDropMaterial(e.dataTransfer,{...toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera),width:260})}} style={{backgroundImage:props.ui.gridVisible?undefined:'none',backgroundSize:Math.max(8,props.ui.gridSpacing*camera.scale)+'px '+Math.max(8,props.ui.gridSpacing*camera.scale)+'px',backgroundPosition:camera.x+'px '+camera.y+'px'}} onPointerDown={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world')){start(e,e.button===1||space?'pan':'marquee')}}} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onDoubleClick={e=>{if(e.target===e.currentTarget||e.target instanceof HTMLElement&&e.target.classList.contains('world'))addAt(toWorld({x:e.clientX,y:e.clientY},canvas.current!.getBoundingClientRect(),camera))}}>
    {!view.placements.length&&<div className="canvas-hint"><Icon name={view.kind==='Universe'?'universe':'canvas'} size={27}/><strong>{view.name}</strong><span>Double-click anywhere to write.</span><span>Drag to select · Hold <kbd>Space</kbd> and drag to pan · Hold <kbd>Z</kbd> and drag to zoom · <kbd>F</kbd> to fit</span></div>}
    <div className="world" style={{transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.scale+')'}}>
-    {visibleSections.map(base=>{const s={...base,...sectionPreview?.get(base.id),...(base.id===membership&&incoming.length?frame(incoming,base):{})},locked=sectionLocked(sections,s.id);return <div key={s.id} className={'canvas-section section-'+s.color+(membership===s.id?' section-target':'')+(sectionSelection===s.id?' section-selected':'')} style={{left:s.x,top:s.y,width:s.width,height:s.collapsed?44:s.height}}> {(['top','right','bottom','left'] as const).map(side=><span key={side} className={'section-boundary '+side} aria-label={s.title+' '+side+' boundary'} onPointerDown={e=>startSection(e,base,'move')} onContextMenu={e=>{e.preventDefault();e.stopPropagation();setSectionSelection(s.id);onSelect([]);props.onSectionActions(s.id)}}/>)}<header className="canvas-section-header"><button aria-label={s.collapsed?'Expand '+s.title:'Collapse '+s.title} onClick={()=>{props.onSection({type:'updateSection',id:s.id,patch:{collapsed:!s.collapsed}});onSelect([]);setActive(null)}}>{s.collapsed?'▸':'▾'}</button><span className="section-title-handle" onPointerDown={e=>startSection(e,base,'move')} title={locked?"Locked section":"Drag to move section"}>{s.title}{locked?' · Locked':''}</span><button className="connect-handle section-connect" aria-label={'Connect section '+s.title} title="Connect this section" onClick={e=>{e.stopPropagation();setArmed({id:s.id,kind:'section'});onSelect([]);canvas.current?.focus()}}><Icon name="link" size={12}/></button></header>{sectionSelectionState({hasSelection:selected.length>0,sectionLocked:locked,collapsed:!!s.collapsed}).resizeVisible&&<button className="section-resize" aria-label={'Resize section '+s.title} title="Resize section" onPointerDown={e=>startSection(e,base,'resize')}/>}</div>})}
+    {visibleSections.map(base=>{const s={...base,...sectionPreview?.get(base.id),...(base.id===membership&&incoming.length?frame(incoming,base):{})},locked=sectionLocked(sections,s.id);return <div key={s.id} className={'canvas-section section-'+s.color+(membership===s.id?' section-target':'')+(sectionIds.includes(s.id)?' section-selected':'')} style={{left:s.x,top:s.y,width:s.width,height:s.collapsed?44:s.height}}> {(['top','right','bottom','left'] as const).map(side=><span key={side} className={'section-boundary '+side} aria-label={s.title+' '+side+' boundary'} onPointerDown={e=>startSection(e,base,'move')} onContextMenu={e=>{e.preventDefault();e.stopPropagation();setSectionSelection(s.id);onSelect([]);props.onSectionActions(s.id)}}/>)}<header className="canvas-section-header"><button aria-label={s.collapsed?'Expand '+s.title:'Collapse '+s.title} onClick={()=>{props.onSection({type:'updateSection',id:s.id,patch:{collapsed:!s.collapsed}});onSelect([]);setActive(null)}}>{s.collapsed?'▸':'▾'}</button><span className="section-title-handle" role="button" tabIndex={0} aria-label={s.title+" section"} aria-pressed={sectionIds.includes(s.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();onSelect([]);setActive(null);setSectionIds(e.shiftKey?(sectionIds.includes(s.id)?sectionIds.filter(id=>id!==s.id):[...sectionIds,s.id]):[s.id])}else if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){e.preventDefault();e.stopPropagation();onSelect([]);setSectionSelection(s.id);props.onSectionActions(s.id)}}} onPointerDown={e=>startSection(e,base,'move')} title={locked?"Locked section":"Drag to move section"}>{s.title}{locked?' · Locked':''}</span><button className="connect-handle section-connect" aria-label={'Connect section '+s.title} title="Connect this section" onClick={e=>{e.stopPropagation();setArmed({id:s.id,kind:'section'});onSelect([]);canvas.current?.focus()}}><Icon name="link" size={12}/></button></header>{sectionSelectionState({hasSelection:selected.length>0,sectionLocked:locked,collapsed:!!s.collapsed}).resizeVisible&&<button className="section-resize" aria-label={'Resize section '+s.title} title="Resize section" onPointerDown={e=>startSection(e,base,'resize')}/>}</div>})}
     <svg className="connections" aria-hidden="true"><defs><marker id="connection-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M 0 0 L 7 3.5 L 0 7 Z" className="connection-arrow"/></marker></defs>{view.connections.map(c=>{const pa=endpointRect({id:c.fromId,kind:c.fromKind??'placement'}),pb=endpointRect({id:c.toId,kind:c.toKind??'placement'});if(!pa||!pb)return null;const start=anchorPoint(pa,rectCenter(pb),c.fromAnchor),end=anchorPoint(pb,rectCenter(pa),c.toAnchor);return visibleEdge(start,end)?<g key={c.id}><path d={connectionPath(start,end,c.route)} markerEnd={c.direction&&c.direction!=='none'?'url(#connection-arrow)':undefined} markerStart={c.direction==='both'?'url(#connection-arrow)':undefined}><title>{c.label||c.explanation||"Connection"}</title></path>{c.label&&<text className="edge-label" x={(start.x+end.x)/2} y={(start.y+end.y)/2-6} textAnchor="middle">{c.label}</text>}</g>:null})}{wire&&<path className="connection-preview" d={connectionPath(wire.from,wire.to)}/>}</svg>
     {groupBounds.map(g=><div key={g.id} className={'group-outline'+(membership===g.id?' section-target':'')} style={{left:g.x-6,top:g.y-6,width:g.width+12,height:g.height+12}}>
      {g.handle&&<button className="resize-handle" aria-label="Resize group" style={{pointerEvents:'auto',opacity:1,cursor:'nwse-resize'}} onPointerDown={e=>{e.stopPropagation();start(e,'resize',g.handle!)}}/>}
@@ -504,7 +518,7 @@ export function Workspace(props:Props){
    {guides.map(g=><div key={g.axis} className={'snap-guide '+g.axis} style={g.axis==='x'?{left:g.at*camera.scale+camera.x}:{top:g.at*camera.scale+camera.y}}/>)}
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}
   </div>}/><ContextMenuPopup aria-label="Canvas actions">
-   <ContextMenuItem disabled={!canFit()} onClick={()=>fitSelection()}>{fitLabel()}</ContextMenuItem>
+   <ContextMenuItem disabled={!canFit()} onClick={()=>fitSelection()}>{fitLabel()}</ContextMenuItem>{(selected.length>0||sectionIds.length>0)&&<ContextMenuItem disabled={groupUi.disabled} onClick={applyGroup}>{groupUi.label}</ContextMenuItem>}
    <ContextMenuItem onClick={()=>zoom(1.2)}>Zoom in</ContextMenuItem><ContextMenuItem onClick={()=>zoom(1/1.2)}>Zoom out</ContextMenuItem>
    <ContextMenuItem onClick={()=>onCamera(zoomAt(camera,toolCenter(),1))}>Reset zoom</ContextMenuItem>
    <ContextMenuItem onClick={()=>onCamera({...toolCenter(),scale:camera.scale})}>Return to origin</ContextMenuItem>
@@ -516,8 +530,12 @@ export function Workspace(props:Props){
     <ThreadDetailsControl data-slot="thread-details-control" aria-label="Fibonacci movement" aria-pressed={movementMode==='fibonacci'} title="Snap drag displacement on each axis to Fibonacci values" onClick={props.onToggleFibonacciMovement}>Fibonacci movement · {movementMode==='fibonacci'?'On':'Off'}</ThreadDetailsControl>
     <ThreadDetailsControl data-slot="thread-details-control" disabled={!canFit()} onClick={()=>fitSelection()} title={fitLabel()} aria-label={fitLabel()}><ScanIcon/> {fitLabel()}</ThreadDetailsControl>
     <Menu><MenuTrigger render={<ThreadDetailsControl data-slot="thread-details-control" aria-label="Add"/>}><PlusIcon/>Add<ChevronDownIcon className="ms-auto size-3"/></MenuTrigger><MenuPopup align="end"><MenuItem onClick={()=>{setTextMode('text');canvas.current?.focus()}}><TypeIcon/>Text</MenuItem><MenuItem onClick={()=>{setTextMode('image');canvas.current?.focus()}}><ImagePlusIcon/>Image</MenuItem><MenuItem onClick={()=>{setTextMode('link');canvas.current?.focus()}}><Link2Icon/>Hyperlink</MenuItem></MenuPopup></Menu>
-    <ThreadDetailsControl data-slot="thread-details-control" disabled={groupUi.disabled} title={groupUi.reason} onClick={()=>groupUi.kind==='ungroup'?props.onSection({type:'ungroup',ids:selected}):props.onSection({type:'group',ids:selected})}><GroupIcon/>{groupUi.label}</ThreadDetailsControl>
-    {selectedFrame?<ThreadDetailsControl data-slot="thread-details-control" title={sectionGear({collapsed:selectedFrame.collapsed,locked:sectionLocked(sections,selectedFrame.id)}).label} aria-label={'Section settings for '+selectedFrame.title} onClick={()=>props.onSectionActions(selectedFrame.id)}><SquareDashedIcon/><span className="truncate">Section · {selectedFrame.title}</span><SettingsIcon className="ms-auto size-3"/></ThreadDetailsControl>:<ThreadDetailsControl data-slot="thread-details-control" title="Create section" disabled={!selected.length||selectedBoxes.some(protectedItem)} onClick={createSection}><SquareDashedIcon/>Section</ThreadDetailsControl>}
+    <ThreadDetailsControl data-slot="thread-details-control" disabled={groupUi.disabled} title={groupUi.reason} onClick={applyGroup}><GroupIcon/>{groupUi.label}</ThreadDetailsControl>
+    {selectedFrame?<div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
+      <ThreadDetailsControl data-slot="thread-details-control" part="primary" title="Selected section" onClick={()=>fitSelection()}><SquareDashedIcon/><span className="truncate">Section · {selectedFrame.title}</span></ThreadDetailsControl>
+      <span aria-hidden className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}/>
+      <Popover open={sectionPopover} onOpenChange={setSectionPopover}><PopoverTrigger render={<ThreadDetailsControl data-slot="section-gear" part="secondary" aria-label={'Section settings for '+selectedFrame.title} title={sectionGear({collapsed:selectedFrame.collapsed,locked:sectionLocked(sections,selectedFrame.id)}).label}/>}><SettingsIcon/></PopoverTrigger><PopoverPopup aria-label="Section settings" width="md" align="end" side="left" className="max-h-[80vh] overflow-auto"><SectionActionFields key={selectedFrame.id} section={selectedFrame} view={view} onClose={()=>setSectionPopover(false)} onCommand={c=>{props.onSection(c);setSectionPopover(false)}}/></PopoverPopup></Popover>
+    </div>:<ThreadDetailsControl data-slot="thread-details-control" title="Create section" disabled={!selected.length||selectedBoxes.some(protectedItem)} onClick={createSection}><SquareDashedIcon/>Section</ThreadDetailsControl>}
    </div></ThreadDetailsSection>
    <ThreadDetailsSection headingId="details-lineage" title="Lineage" showHeading={false}><div className="flex flex-col">
     <ThreadDetailsControl data-slot="thread-details-control" disabled={selectedBoxes.length!==1||!selectedBoxes[0]?.originWorkspaceId} onClick={()=>{const id=selectedBoxes[0]?.originWorkspaceId;if(id)props.onOwnership?.(id,selectedBoxes[0].originId)}}><Link2Icon/><span className="truncate">Ownership{selectedBoxes.length===1?' · '+(workspaces.find(w=>w.id===selectedBoxes[0].originWorkspaceId)?.name??'Original'):''}</span></ThreadDetailsControl>

@@ -12,15 +12,15 @@ describe('typed endpoint transfer regressions (#21)',()=>{
  it('consolidates section external edges and restores them on undo/redo',()=>{
   const {l,w,a,b,c}=setup()
   try{
-   l.connect(a.id,c.id,'external')
+   const external=l.connect(a.id,c.id,'external')
    l.connect(a.id,b.id,'internal')
    const s=l.createSection(w.id,'Section',{x:-24,y:-44,width:261,height:180},[a.id,b.id])
-   expect(l.readWorkspace(w.id).connections.find(e=>e.explanation==='external')).toMatchObject({fromKind:'section',fromId:s.id,toId:c.id})
+   expect(l.readWorkspace(w.id).connections.find(e=>e.id===external.id)).toMatchObject({fromKind:'section',fromId:s.id,toId:c.id,explanation:''})
    expect(l.readWorkspace(w.id).connections.find(e=>e.explanation==='internal')).toMatchObject({fromKind:'placement',fromId:a.id,toId:b.id})
    l.undo(w.id)
-   expect(l.readWorkspace(w.id).connections.find(e=>e.explanation==='external')).toMatchObject({fromKind:'placement',fromId:a.id})
+   expect(l.readWorkspace(w.id).connections.find(e=>e.id===external.id)).toMatchObject({fromKind:'placement',fromId:a.id,explanation:'external'})
    l.redo(w.id)
-   expect(l.readWorkspace(w.id).connections.find(e=>e.explanation==='external')).toMatchObject({fromKind:'section',fromId:s.id})
+   expect(l.readWorkspace(w.id).connections.find(e=>e.id===external.id)).toMatchObject({fromKind:'section',fromId:s.id})
   }finally{l.close()}
  })
  it('fork remaps section and group endpoints with provenance',()=>{

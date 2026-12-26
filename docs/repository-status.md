@@ -22,16 +22,18 @@ All twelve PR heads #33–44 are ancestors of the consolidated candidate. The or
 
 ## Wayfinder acceptance map
 
-PR 1 replaced the global solver and closed #17, #18, #19 and #28. PR 2 implements unified membership, deterministic local connection ownership and material-only transfer for #21. With previously closed #23–25, acceptance of PR 2 yields eight of eleven child issues closed.
+PR 1 replaced the global solver and closed #17, #18, #19 and #28. PR 2 implements unified membership, deterministic local connection ownership and material-only transfer for #21. With previously closed #23–25, acceptance of PR 2 yields eight of eleven child issues closed. PR 3 resolves the contextual-control contract (#22), and advances #27 with an interactive catalogue.
 
 | Issue | Next gate |
 |---|---|
-| #22 | PR 3: consistent contextual actions and selection, grouping sibling sections, section gear, native checks |
-| #27 | PR 3: complete T3 design kit and interactive Developer Mode catalogue; shared project identity |
+| #22 | PR 3: implemented; native Canvas and Universe acceptance passed |
+| #27 | PR 3: interactive catalogue and project identity implemented; exhaustive upstream visual/interaction/AX parity remains open |
 | #26 | PR 4: integrated package, migration/rollback, native checks and explicit production-install authorization |
 | #16 | Parent integration and acceptance map; stays open until all gates met |
 
 Architecture 01's global solver is superseded, not deferred. The previous solver tests are historical; current verification is 295 tests across 78 files, TypeScript, package and both packaged workspace interaction checks. See [movement acceptance](v1.3-fibonacci-movement.md). Architecture 02 is implemented under the revised membership/transfer contract; 03–08 remain workstreams as applicable, not separate closure counts. PR 2 verification: 299/299 tests (78 suites), typecheck, package and both packaged workspace interaction checks. Historical source integration evidence is in [integration status](v1.3-integration-status.md).
+
+PR 3 evidence: [contextual controls and T3 catalogue](v1.3-contextual-design-kit.md); 303/303 tests across 79 suites, typecheck, package, pinned resolver replay, packaged contextual controls and catalogue checks.
 
 ## Branch policy
 

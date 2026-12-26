@@ -1,5 +1,9 @@
 # ll3nn · Current development handoff
 
+## 2026-12-26 · PR 3 — Contextual controls and T3 catalogue
+
+Shared structural predicates, sibling-section grouping, section gear, blank retargeted explanations, corrected project identity and interactive local-only source catalogue. Typecheck, 303/303 tests, package, pinned resolver replay, native Canvas/Universe contextual controls and native catalogue passed. [Evidence and remaining #27 scope](docs/v1.3-contextual-design-kit.md). No production access or installation.
+
 ## 2026-12-26 · PR 2 — Unified membership and material-only transfer
 
 Typed membership planning now covers group, section and root drops, including last-member transfer and deterministic connection consolidation/archive. Pull and Push transfer material only; local connections and destination membership are retained. Normal UI no longer requires merge/inheritance review dialogs. Typecheck, 299/299 tests (78 suites), versioned ARM64 packaging and both packaged Canvas/Universe interaction checks passed. See [revised contract and evidence](docs/v1.3-unified-membership.md). No production library access or installation.

@@ -13,11 +13,12 @@ export {defaultUISettings,type UISettings} from './preferences'
 export type Theme='system'|'light'|'dark'
 export type MembershipCommand =
   | {type:'transformSelection';ids:string[];anchor:{x:number;y:number};delta:{x:number;y:number};scale:number;sectionId?:string|null;exact?:boolean;heights?:Record<string,number>;scaledHeights?:Record<string,number>;bypassSpacing?:boolean;connectionChoices?:ConnectionMergeDecision[];membershipTarget?:import('./membership').MembershipTarget}
-  | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null;connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'createSection';workspaceId:string;title:string;geometry:Geometry&{height:number};ids?:string[];parentId?:string|null;connectionChoices?:ConnectionMergeDecision[];exact?:boolean}
   | {type:'updateSection';id:string;patch:SectionPatch;heights?:Record<string,number>;connectionChoices?:ConnectionMergeDecision[]}
   | {type:'deleteSection';id:string;deleteContents?:boolean;inheritance?:Record<string,import('./types').ConnectEndpoint|null>;connectionChoices?:ConnectionMergeDecision[]}
   | {type:'ungroup';ids:string[];inheritorId?:string;inheritance?:Record<string,import('./types').ConnectEndpoint>;connectionChoices?:ConnectionMergeDecision[]}
-  | {type:'group';ids:string[];connectionChoices?:ConnectionMergeDecision[]}
+  | {type:'group';ids:string[];connectionChoices?:ConnectionMergeDecision[];exact?:boolean}
+  | {type:'groupSections';ids:string[]}
 export type Command =
   | MembershipCommand
   | {type:'previewConnectionConflicts';request:MembershipCommand}
@@ -148,7 +149,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'search'}?SearchResult[]:
   C extends {type:'flags'|'group'|'tidy'|'breakSharing'|'bin'|'ungroup'}?Placement[]:
   C extends {type:'connect'|'editConnection'|'styleConnection'}?Connection:
-  C extends {type:'createSection'|'updateSection'}?Section:
+  C extends {type:'createSection'|'updateSection'|'groupSections'}?Section:
   C extends {type:'removedConnections'}?Connection[]:
   C extends {type:'commit'}?Commit:
   C extends {type:'listCommits'}?Commit[]:
@@ -198,7 +199,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'applyLayout':value=l.applyLayout(command.changes,command.heights);break
     case 'arrangeSelection':value=l.arrangeSelection(command.ids,command.mode,command.dx,command.dy);break
     case 'transformSelection':value=l.transformSelection(command.ids,command.anchor,command.delta,command.scale,command.sectionId,command.exact,command.heights,command.scaledHeights,command.bypassSpacing,command.connectionChoices,command.membershipTarget);break
-    case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId,command.connectionChoices);break
+    case 'createSection':value=l.createSection(command.workspaceId,command.title,command.geometry,command.ids,command.parentId,command.connectionChoices,command.exact);break
     case 'updateSection':value=l.updateSection(command.id,command.patch,command.heights,command.connectionChoices);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true,command.inheritance,command.connectionChoices);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
@@ -231,7 +232,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'reject': value=l.reject(command.id,command.token);break
     case 'search': value=l.search(command.query);break
     case 'flags': value=l.flags(command.ids,command.patch);break
-    case 'group': value=l.group(command.ids,command.connectionChoices);break
+    case 'group': value=l.group(command.ids,command.connectionChoices,command.exact);break
+    case 'groupSections': value=l.groupSections(command.ids);break
     case 'tidy': value=l.tidy(command.ids,command.measured,command.exact);break
     case 'breakSharing': value=l.breakSharing(command.ids);break
     case 'connect': value=l.connect(command.fromId,command.toId,command.explanation,command.fromKind,command.toKind);break

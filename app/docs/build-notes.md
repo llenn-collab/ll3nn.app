@@ -1,5 +1,8 @@
 # ll3nn Mac v1 execution ledger
 
+Task 10 — unified Code editor and Typography settings: 341/341 tests across 92 suites, typecheck and signed native fixture passed. Live role preview, scoped profile controls, searchable language registry, source-preserving switch and native IME; light/dark screenshots inspected. Local lexical highlighting, no execution/new dependency. Geometry transactions pending rhythm increments.
+
+
 Task 9 — role assignment and Special presentation: 338/338 tests across 90 suites; 19 targeted, typecheck and diff check passed. Batch Undo, content-preserving ordinary roles, deliberate Code conversion, inherited rendering and inline formatting gate. Final code/settings UI and rhythm integration pending.
 
 

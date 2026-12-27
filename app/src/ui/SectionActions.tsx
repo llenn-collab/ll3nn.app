@@ -26,5 +26,5 @@ export function SectionActionFields({section,view,deleteIntent,onClose,onCommand
 }
 
 export function SectionActions(props:Parameters<typeof SectionActionFields>[0]){
- return <ActionDialog label="Section actions" title={'Section · '+props.section.title} closeLabel="Close section actions" onClose={props.onClose}><SectionActionFields {...props}/></ActionDialog>
+ return <ActionDialog label="Section actions" title={'Section · '+props.section.title} closeLabel="Close section actions" onClose={props.onClose} footer={!props.deleteIntent&&<Button variant="outline" onClick={()=>props.onCommand({type:'duplicateTargets',targets:[{kind:'section',id:props.section.id}]})}>Duplicate</Button>}><SectionActionFields {...props}/></ActionDialog>
 }

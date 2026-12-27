@@ -1,5 +1,8 @@
 # ll3nn Mac v1 execution ledger
 
+Task 12 — magnetic role snapping verified: 350/350 tests across 94 suites, 31 targeted, typecheck and diff check. World gaps at .5/1/2 zoom, same-context anchors and ordinary alignment fallback. Reflow/reorder integration and native fixture follow.
+
+
 Task 11 — pure role-gap and adjacency planner: 346/346 tests, 93 suites and typecheck. Deterministic old-profile runs, directional/subtype gaps, anchor preservation and blocked components. Runtime snapping/reflow remains subsequent tasks.
 
 

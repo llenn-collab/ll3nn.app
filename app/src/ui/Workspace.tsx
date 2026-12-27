@@ -1,3 +1,5 @@
+import {rhythmBox,type RhythmBox} from '../core/rhythm'
+import type {SpacingProfile} from '../core/typography'
 import {TextRoleControl} from './TextRoleControl'
 import {resolveTypography,resolvePlacementStyle} from '../core/typography'
 import {Popover,PopoverTrigger,PopoverPopup} from './t3/popover'
@@ -25,11 +27,11 @@ import {structuralSelection,sectionStructuralSelection,nextFitMode,sectionGear,s
 import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
-import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,membershipDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
+import {bounds,rectCenter,nearestSpatial,snapRhythmMovement,connectionPath,anchorPoint,sectionProjection,membershipDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
 type Props={projectId?:string|null;sectionIds?:string[];onSectionSelect?:(ids:string[])=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void|boolean;onCreateTable?:()=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type PreviewPlacement=Partial<Placement>&{visibleHeight?:number}
 type LayoutPointer=Pick<PointerEvent,'clientX'|'clientY'|'metaKey'|'ctrlKey'|'altKey'>
-type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
+type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];rhythmMoving?:RhythmBox;rhythmPeers?:RhythmBox[];rhythmProfile?:SpacingProfile;heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
  const typography=resolveTypography(props.ui,props.projectId??null,view.id)
@@ -175,7 +177,9 @@ export function Workspace(props:Props){
    else if(box){setActive(null);onSelect(kind==='connect'?[box.id]:ids)}
    if(members?.some(protectedItem)){setLayoutCue({text:'Unlock protected material before arranging',blocked:true});return}
    const r=members?.length?bounds(members.map(rect)):undefined
-   gesture.current={kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,heights:members?Object.fromEntries(view.placements.filter(p=>!hidden(p)).map(p=>[p.id,height(p)])):undefined,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
+   const roles=kind==='move'&&members?.length===1?view.placements.filter(p=>!hidden(p)).flatMap(p=>{const role=rhythmBox(p,height(p),!!protectedItem(p));return role?[role]:[]}):[]
+   const rhythmMoving=roles.find(p=>p.id===members?.[0]?.id)
+   gesture.current={rhythmMoving,rhythmPeers:roles.filter(p=>p.id!==rhythmMoving?.id),rhythmProfile:typography.spacing,kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,heights:members?Object.fromEntries(view.placements.filter(p=>!hidden(p)).map(p=>[p.id,height(p)])):undefined,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
    if(kind==='move'&&e.currentTarget.tagName==='ARTICLE')capturePointer(e.currentTarget,e.pointerId)
    else capturePointer(canvas.current,e.pointerId)
  }
@@ -185,7 +189,7 @@ export function Workspace(props:Props){
      const min=Math.max(...g.members!.map(p=>80/p.width)),max=Math.min(...g.members!.map(p=>100000/p.width))
      return {delta:{x:0,y:0},scale:Math.min(max,Math.max(min,1+(g.members!.length>1?(raw.x*r.width+raw.y*r.height)/(r.width*r.width+r.height*r.height):raw.x/r.width))),guides:[] as Guide[]}
    }
-   return {...snapMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0),scale:1}
+   return {...snapRhythmMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0,g.rhythmMoving,g.rhythmPeers??[],g.rhythmProfile??typography.spacing),scale:1}
  }
  // Shared-column resize and reorder use the same checked plan for preview and commit.
  const layoutChanges=(next:Map<string,Partial<Geometry>>):LayoutChange[]=>view.placements.flatMap(p=>{

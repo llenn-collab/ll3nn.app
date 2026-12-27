@@ -42,10 +42,10 @@
 **Files:** app/src/ui/spatial.ts, Workspace.tsx, app/src/core/arrangement.ts, app/src/core/typography.ts; tests/post-v13-rhythm-snap.test.ts, update v13-spatial-authority.test.ts and v11-layout.test.ts only superseded assertions.
 **Interfaces:** snapRoleGap(moving:RhythmBox,peers:readonly RhythmBox[],rawDelta:Point,zoom:number,profile:SpacingProfile):{delta:Point;guides:Guide[]}|null; consume gap and findRhythmEdges. Existing transformSelection command remains geometry authority; supply selected role envelopes from Workspace.
 
-- [ ] Test H height40, B candidate y52 within snap threshold → y53 at zoom .5/1/2; B above H gap55; horizontal gap21; far displacement remains free; profile magnetic false preserves existing ordinary edge/center/grid snap; conflicting role gap wins same axis only; same context and locked anchor permitted but moving locked rejected by existing policy.
-- [ ] npm test -- tests/post-v13-rhythm-snap.test.ts tests/v13-spatial-authority.test.ts tests/v11-layout.test.ts; expect red.
-- [ ] Use current screen tolerance converted by zoom, resolve effective project profile via current view membership, preview and commit same delta. Keep current drop/reorder/swap/group behavior; role-driven gap used when eligible arranged text, other items retain existing gap policy. No per-gesture override.
-- [ ] Same tests/typecheck; commit "snap adjacent text roles to project gap profile".
+- [x] Test H height40, B candidate y52 within snap threshold → y53 at zoom .5/1/2; B above H gap55; horizontal gap21; far displacement remains free; profile magnetic false preserves existing ordinary edge/center/grid snap; conflicting role gap wins same axis only; same context and locked anchor permitted but moving locked rejected by existing policy.
+- [x] npm test -- tests/post-v13-rhythm-snap.test.ts tests/v13-spatial-authority.test.ts tests/v11-layout.test.ts; expect red.
+- [x] Use current screen tolerance converted by zoom, resolve effective project profile via current view membership, preview and commit same delta. Keep current drop/reorder/swap/group behavior; role-driven gap used when eligible arranged text, other items retain existing gap policy. No per-gesture override.
+- [x] Same tests/typecheck; commit "snap adjacent text roles to project gap profile".
 
 ### Task 3: Authoritative edit and role-change reflow
 

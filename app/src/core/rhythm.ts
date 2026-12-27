@@ -1,3 +1,6 @@
+import {effectiveRole,proseRoles} from './typography'
+import {pathOf} from './groups'
+import type {Placement} from './types'
 import type {LayoutRect,LayoutChange,Axis} from './arrangement'
 import type {RhythmRank,SpecialKind,SpacingProfile} from './typography'
 export type RhythmBox=LayoutRect&{role:RhythmRank;subtype?:SpecialKind;context:string;locked:boolean;revisionId?:string}
@@ -84,4 +87,14 @@ export function planRhythmReflow(before:readonly RhythmBox[],after:readonly Rhyt
   changes.push({id:b.id,expected:{x:b.x,y:b.y,width:b.width,revisionId:b.revisionId??''},geometry:{x:p.x,y:p.y,width:b.width}})
  }
  return {changes,blocked:[...blocked].sort()}
+}
+
+export function rhythmContext(p:Pick<Placement,'sectionId'|'groupId'|'groupPath'>):string{
+ return JSON.stringify([p.sectionId??null,pathOf(p).at(-1)?.id??null])
+}
+export function rhythmBox(p:Placement,height:number,locked:boolean):RhythmBox|null{
+ const role=effectiveRole(p)
+ if(!role)return null
+ const rank=proseRoles.includes(role as typeof proseRoles[number])?role as RhythmRank:'special'
+ return {...p,height,locked,context:rhythmContext(p),role:rank,...(rank==='special'?{subtype:role as SpecialKind}:{})}
 }

@@ -1,5 +1,7 @@
 # Working documentation change log
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
 Task 14 — transactional rhythm profiles verified: 362/362 tests across 96 suites, typecheck, signed native fixture. Exact 13-unit attraction at .5/1/2 zoom, measured edit shift 199.265625, role gaps21/8, scoped gap34/reset21 and unchanged other project. Estimator regression corrected. No production access/install.
 
 

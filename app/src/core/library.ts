@@ -1,3 +1,6 @@
+import {planDuplicate,type DuplicateTarget,type DuplicateResult} from './duplicate'
+import {rhythmBox,rhythmContext,estimateRoleHeight,planRhythmReflow,roleGapRule} from './rhythm'
+import {validateReflowMeasurement} from './arrangement'
 import {planMembershipMove,type MembershipTarget} from './membership'
 import {createConnectionGraph,edgeEndpoints,endpointKey,incident,remapConnection,ownerFingerprint,withEndpoints,membershipTransition,sameEndpoint,planConnectionConsolidation,graphTopologyChanged,type ConnectionMergeDecision} from './connectionGraph'
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
@@ -8,8 +11,8 @@ import {validatePortable,planPortableWorkspace,estimatePortableHeight,type Porta
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import {readStructured,structuredDocument} from './structured'
-import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,type RoleAssignment,type RoleMeasurement} from './typography'
-import {readUISettings,canvasSizes} from './preferences'
+import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,updateTypography,type TypographyPatch,type RoleAssignment,type RoleMeasurement} from './typography'
+import {readUISettings,updateUISettings,canvasSizes,type UISettings} from './preferences'
 import {planTextWidth,type SizingBox} from './textSizing'
 import { History } from './history'
 import {searchMaterial} from './search'
@@ -242,6 +245,45 @@ export class Library {
     const ui=readUISettings(this.getSetting('uiSettings',null)),nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
     return resolveTypography(ui,nav.membership?.[workspaceId]??null,workspaceId)
   }
+  updateTypographyProfile(patch:TypographyPatch):{ui:UISettings;blocked:string[]}{
+    const old=readUISettings(this.getSetting('uiSettings',null)),typography=updateTypography(old.typography,patch)
+    const nav=this.getSetting<{projects?:{id:string}[];membership?:Record<string,string>}>('navigation',{})
+    if(patch.scope==='project'&&!nav.projects?.some(p=>p.id===patch.id))throw Error('Unknown typography project')
+    if(patch.scope==='workspace')this.workspace(patch.id)
+    return this.applyTypographyPreferences(old,{...old,typography})
+  }
+  setUIPreferences(patch:Partial<UISettings>):UISettings&{layoutWarning?:string}{
+    if(Object.hasOwn(patch,'typography'))throw Error('Use scoped typography updates')
+    const old=readUISettings(this.getSetting('uiSettings',null)),next=updateUISettings(old,patch)
+    if(old.canvasFontSize===next.canvasFontSize&&old.codeFontSize===next.codeFontSize)return this.setSetting('uiSettings',next)
+    const result=this.applyTypographyPreferences(old,next)
+    return {...result.ui,...(result.blocked.length?{layoutWarning:'Spacing blocked by protected or neighbouring material'}:{})}
+  }
+  private applyTypographyPreferences(old:UISettings,next:UISettings):{ui:UISettings;blocked:string[]}{
+    const nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
+    const blocked=new Set<string>()
+    return this.db.transaction(()=>{
+      for(const w of this.listWorkspaces()){
+        const project=nav.membership?.[w.id]??null,prior=resolveTypography(old,project,w.id),after=resolveTypography(next,project,w.id)
+        const gapShape=(p:typeof prior)=>({horizontal:p.spacing.horizontal,vertical:p.spacing.vertical,special:p.spacing.special})
+        const spacingChanged=JSON.stringify(gapShape(prior))!==JSON.stringify(gapShape(after))
+        const placements=this.readWorkspace(w.id).placements
+        const geometryStyle=(p:Placement,profile:typeof prior)=>{const style=resolvePlacementStyle(profile,p,'light');return style?{size:style.size,weight:style.weight,italic:style.italic,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,pastel:profile.pastel&&effectiveRole(p)!=='heading'&&effectiveRole(p)!=='subheading'&&effectiveRole(p)!=='body'}:null}
+        const styleChanges=placements.filter(p=>effectiveRole(p)!==null&&JSON.stringify(geometryStyle(p,prior))!==JSON.stringify(geometryStyle(p,after)))
+        const changed=placements.filter(p=>effectiveRole(p)!==null&&(spacingChanged||styleChanges.some(q=>q.id===p.id))).map(p=>p.id)
+        if(!changed.length)continue
+        const snapshot=this.snapshot(w.id)
+        const plan=this.rhythmPlan(w.id,placements,placements,changed,undefined,prior,after)
+        this.applyRhythmChanges(plan.changes)
+        for(const id of plan.blocked)blocked.add(id)
+        const frameChanges=styleChanges.filter(p=>p.sectionId&&!this.ancestors(p.sectionId).some(s=>s.locked)).map(p=>p.id)
+        for(const p of styleChanges)if(p.sectionId&&this.ancestors(p.sectionId).some(s=>s.locked))blocked.add(p.id)
+        this.reconcileSections(w.id,snapshot,plan.heights,new Set(frameChanges))
+      }
+      this.setSetting('uiSettings',next)
+      return {ui:next,blocked:[...blocked].sort()}
+    })()
+  }
   private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
     // Q36: no fixed universal cap. Intrinsic measurement wins when the renderer
     // supplied one; otherwise the glyph estimate is the intrinsic width.
@@ -307,13 +349,33 @@ export class Library {
       return this.placement(id)
     })
   }
-  setTextRole(ids:string[],assignment:RoleAssignment,measurement?:RoleMeasurement):Placement[]{
+  private rhythmPlan(workspaceId:string,before:Placement[],after:Placement[],changedIds:string[],measurement?:RoleMeasurement,oldProfile=this.typography(workspaceId),newProfile=oldProfile){
+    const locked=(p:Placement)=>!!(p.locked||groupLocked(p)||this.ancestors(p.sectionId).some(s=>s.locked))
+    const oldHeights=Object.fromEntries(before.map(p=>[p.id,measurement?.before[p.id]??estimateRoleHeight(p,oldProfile)]))
+    const oldById=new Map(before.map(p=>[p.id,p])),changed=new Set(changedIds)
+    const afterHeights=Object.fromEntries(after.map(p=>{
+      const prior=oldById.get(p.id)
+      const estimate=estimateRoleHeight(p,newProfile)
+      const adjusted=prior&&oldHeights[p.id]!==undefined?Math.max(1,oldHeights[p.id]+estimate-estimateRoleHeight(prior,oldProfile)):estimate
+      return [p.id,measurement?.after[p.id]??(changed.has(p.id)?adjusted:oldHeights[p.id]??estimate)]
+    }))
+    const boxes=(ps:Placement[],heights:Record<string,number>)=>ps.flatMap(p=>{const b=rhythmBox(p,heights[p.id],locked(p));return b?[b]:[]})
+    const obstacles=after.filter(p=>effectiveRole(p)===null).map(p=>({...p,height:afterHeights[p.id],context:rhythmContext(p)}))
+    const plan=planRhythmReflow(boxes(before,oldHeights),boxes(after,afterHeights),changedIds,oldProfile.spacing,newProfile.spacing,obstacles)
+    return {...plan,heights:afterHeights}
+  }
+  private applyRhythmChanges(changes:LayoutChange[]){
+    const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+    for(const c of changes){const row=this.row(c.id);this.assertWritable([row]);geometry(c.geometry);update.run(c.geometry.x,c.geometry.y,c.id)}
+  }
+  setTextRole(ids:string[],assignment:RoleAssignment,measurement?:RoleMeasurement):(Placement&{layoutWarning?:string})[]{
     const {role,language}=validateRoleAssignment(assignment)
     if(measurement!==undefined)validateRoleMeasurement(measurement)
     const rows=this.selection(ids);this.assertWritable(rows)
     const placements=rows.map(r=>this.unpack(r))
     if(placements.some(p=>effectiveRole(p)===null))throw Error('Select text or code boxes only')
-    const result=this.mutate(rows[0].workspaceId,()=>{
+    const workspaceId=rows[0].workspaceId,before=this.readWorkspace(workspaceId).placements,heights:Record<string,number>={...measurement?.after}
+    const result=this.mutate(workspaceId,()=>{
       for(const p of placements){
         const current=readStructured(p.content)
         const doc=role==='code'?structuredDocument(current?.kind==='code'?{...current,language:language??current.language}:{kind:'code',source:documentText(p.content),language:language??'text',wrap:true,numbers:false,collapsed:false}):current?.kind==='code'?textDocument(current.source):p.content
@@ -326,33 +388,33 @@ export class Library {
         this.db.prepare('UPDATE placements SET textRole=?,textSize=NULL,revisionId=?,sharedRevisionId=? WHERE id=?').run(role==='code'?null:role,revisionId,sharedRevisionId,p.id)
         if(role!=='code')this.recontextualizeText(p.id,measurement?.after)
       }
-      return placements.map(p=>this.placement(p.id))
-    },undefined,undefined,measurement?.after)
+      const plan=this.rhythmPlan(workspaceId,before,this.readWorkspace(workspaceId).placements,ids,measurement)
+      this.applyRhythmChanges(plan.changes);Object.assign(heights,plan.heights)
+      return placements.map(p=>({...this.placement(p.id),...(plan.blocked.length?{layoutWarning:"Spacing blocked by protected or neighbouring material"}:{})}))
+    },undefined,undefined,heights)
     for(const p of placements)this.freshEmptyText.delete(p.id)
     return result
   }
   edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number,measurement?:ReflowMeasurement):Placement&{layoutWarning?:string}{
+    if(measurement!==undefined)validateReflowMeasurement(measurement)
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
     this.assertWritable([row])
     if(expectedRevisionId!==undefined&&row.revisionId!==expectedRevisionId)throw new Error("The saved revision changed; your unsaved text was retained.")
     const width=row.widthMode==='auto'&&!readStructured(doc)?this.contextualTextWidth(row.workspaceId,this.unpack(row),doc,measuredWidth,measurement?.before):row.width
-    const validHeight=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=100000
-    const beforeHeight=measurement?.before?.[id],afterHeight=measurement?.after
+    const before=this.readWorkspace(row.workspaceId).placements,after=before.map(p=>p.id===id?{...p,width,content:doc}:p)
+    const plan=this.rhythmPlan(row.workspaceId,before,after,[id],measurement?{before:measurement.before,after:{[id]:measurement.after}}:undefined)
     const operation=()=>{
       const revisionId=this.revision(row.itemId,doc)
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
       const sharedRevisionId=shared.n>1||row.revisionId!==row.sharedRevisionId?row.sharedRevisionId:revisionId
       this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,geometry({...row,width}).width,id)
-      return this.placement(id)
+      this.applyRhythmChanges(plan.changes)
+      return {...this.placement(id),...(plan.blocked.length?{layoutWarning:'Spacing blocked by protected or neighbouring material'}:{})}
     }
-    const changedGeometry=!!row.sectionId&&(width!==row.width||validHeight(afterHeight)&&afterHeight!==beforeHeight)
-    let result:ReturnType<typeof operation>
-    if(changedGeometry)result=this.mutate(row.workspaceId,operation,undefined,undefined,measurement?{...measurement.before,[id]:measurement.after}:undefined)
-    else{
-      result=this.db.transaction(operation)()
-      this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined)
-    }
+    const changedGeometry=plan.changes.length>0||width!==row.width||!!row.sectionId&&!!measurement&&measurement.before[id]!==measurement.after
+    const result=changedGeometry?this.mutate(row.workspaceId,operation,undefined,undefined,plan.heights):this.db.transaction(operation)()
+    if(!changedGeometry)this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined)
     this.freshEmptyText.delete(id)
     return result
   }
@@ -449,25 +511,24 @@ export class Library {
       return rows.map(p=>this.placement(p.id))
     },undefined,undefined,finalHeights,connectionChoices)
   }
-  duplicateSelection(ids:string[],exact=false){
-    const rows=exact?this.selection(ids):this.collective(ids),workspaceId=rows[0].workspaceId
+  duplicateSelection(ids:string[],exact=false){return this.duplicateTargets(ids.map(id=>({kind:'placement',id})),exact).placements}
+  duplicateTargets(targets:DuplicateTarget[],exact=false,heights:Record<string,number>={}):DuplicateResult{
+    if(!Array.isArray(targets)||!targets.length||targets.some(t=>!t||!['placement','section'].includes(t.kind)||typeof t.id!=='string'||t.kind!==targets[0].kind))throw Error('Select one kind of duplicate target')
+    const workspaces=targets.map(t=>t.kind==='placement'?this.row(t.id).workspaceId:this.sectionRow(t.id).workspaceId),workspaceId=workspaces[0]
+    if(workspaces.some(id=>id!==workspaceId))throw Error('Select material in one workspace')
+    const view=this.readWorkspace(workspaceId),profile=this.typography(workspaceId)
+    const plan=planDuplicate(view,targets,exact,{...Object.fromEntries(view.placements.map(p=>[p.id,estimateRoleHeight(p,profile)])),...heights},randomUUID)
     return this.mutate(workspaceId,()=>{
-      const copies=new Map<string,string>(),groups=new Map<string,string>()
-      const selectedPath=exact?this.selectedPaths(rows):pathOf
-      const x=Math.min(...rows.map(p=>p.x)),y=Math.min(...rows.map(p=>p.y)),right=Math.max(...rows.map(p=>p.x+p.width)),bottom=Math.max(...rows.map(p=>p.y+estimatePortableHeight(this.unpack(p))))
-      const view=this.readWorkspace(workspaceId),occupied=[...view.placements.map(p=>({...p,height:estimatePortableHeight(p)})),...(view.sections??[])]
-      const origin=nearestFreeOrigin({x:right+13,y},{width:right-x,height:bottom-y},occupied,13)
-      const dx=origin.x-x,dy=origin.y-y
-      for(const p of rows){
+      for(const s of plan.sections)this.insertSection(this.validateSection({...s,locked:0,collapsed:Number(s.collapsed)}))
+      for(const p of plan.placements){
         const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
-        const revisionId=this.revision(itemId,this.revisionContent(p.revisionId))
-        const path=selectedPath(p)
-        const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:path.length?p.locked:0,...remap(membership(path),groups,randomUUID),sectionId:null,x:p.x+dx,y:p.y+dy}
-        geometry(row);this.insertRow(row);copies.set(p.id,row.id)
+        const revisionId=this.revision(itemId,p.content)
+        const row={...this.toRow(p),itemId,revisionId,sharedRevisionId:revisionId,deletedAt:null}
+        geometry(row);this.insertRow(row)
       }
-      for(const c of this.readWorkspace(workspaceId).connections){const mapped=remapConnection(c,{placement:copies,group:groups});if(mapped)this.insertConnection({...mapped,id:randomUUID(),originId:null})}
-      return [...copies.values()].map(id=>this.placement(id))
-    })
+      for(const c of plan.connections)this.insertConnection(c)
+      return {placements:plan.placements.map(p=>this.placement(p.id)),sectionIds:plan.rootSectionIds}
+    },undefined,undefined,{...heights,...plan.copyHeights})
   }
   private storeOriginal(bytes:Buffer,_mime:string){
     const mime=imageMime(bytes),hash=createHash('sha256').update(bytes).digest('hex')
@@ -544,7 +605,7 @@ export class Library {
     let changed=true;while(changed){changed=false;for(const row of rows)if(row.parentId&&ids.has(row.parentId)&&!ids.has(row.id)){ids.add(row.id);changed=true}}
     return {ids,sections:rows.filter(r=>ids.has(r.id)),placements:this.rows(s.workspaceId).filter(p=>p.sectionId&&ids.has(p.sectionId))}
   }
-  private reconcileSections(id:string,before:Snapshot,heights?:Record<string,number>){
+  private reconcileSections(id:string,before:Snapshot,heights?:Record<string,number>,changedMaterial=new Set<string>()){
     if(!before.sections?.length)return
     const sections=this.sectionRows(id),rows=this.rows(id),live=new Map(rows.filter(p=>!p.deleted).map(p=>[p.id,p]))
     const affected=new Map<string,boolean>(),moved=new Set<string>()
@@ -560,7 +621,7 @@ export class Library {
         mark(next?.sectionId,false)
         moved.add(p.id)
       }
-      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||p.revisionId!==next.revisionId&&!!heights?.[p.id])&&
+      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||changedMaterial.has(p.id)||(p.revisionId!==next.revisionId||p.textRole!==next.textRole)&&!!heights?.[p.id])&&
         !sections.some(s=>s.id===p.sectionId&&before.sections?.some(b=>b.id===s.id&&(b.x!==s.x||b.y!==s.y)))){
         mark(p.sectionId,false)
         moved.add(p.id)
@@ -574,6 +635,9 @@ export class Library {
         if(next)moved.add(next.id)
       }
     }
+    const oldPlacements=new Set(before.placements.map(p=>p.id)),oldSections=new Set(before.sections.map(s=>s.id))
+    for(const p of live.values())if(!oldPlacements.has(p.id)&&p.sectionId&&oldSections.has(p.sectionId)){mark(p.sectionId,false);moved.add(p.id)}
+    for(const s of sections)if(!oldSections.has(s.id)&&s.parentId&&oldSections.has(s.parentId)){mark(s.parentId,false);moved.add(s.id)}
     const removed=new Set<string>()
     for(const key of [...affected.keys()].sort((a,b)=>this.ancestors(b).length-this.ancestors(a).length)){
       const s=sections.find(t=>t.id===key)!
@@ -772,7 +836,8 @@ export class Library {
       const height=(r:Row)=>{const h=measured?.[r.id];return typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(this.unpack(r))}
       units.push({id:key,x,y,width:Math.max(...members.map(r=>r.x+r.width))-x,height:Math.max(...members.map(r=>r.y+height(r)))-y,locked:members.some(r=>r.locked||groupLocked(r))})
     }
-    const planned=tidyUnits(units,13)
+    const roles=units.flatMap(u=>{const members=buckets.get(u.id)!;if(members.length!==1)return [];const role=rhythmBox(this.unpack(members[0]),u.height,!!u.locked);return role?[{...role,id:u.id}]:[]})
+    const planned=tidyUnits(units,roleGapRule(this.typography(id).spacing,roles))
     const deltas=new Map(planned.map(p=>{const old=units.find(u=>u.id===p.id)!;return [p.id,{x:p.x-old.x,y:p.y-old.y}]}))
     return this.mutate(id,()=>{
       const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')

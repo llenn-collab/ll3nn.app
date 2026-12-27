@@ -16,7 +16,7 @@ export function MaterialActions({view,selected,onClose,onCommand}:{view:Workspac
  const cmd=(c:Command)=>onCommand(c)
  const structural=structuralSelection(view,selected),graph=createConnectionGraph(view)
  const buttons:{label:string;command:Command;disabled?:boolean}[]=[
-  {label:'Duplicate selected',command:{type:'duplicateSelection',exact:true,ids:selected}},
+  {label:'Duplicate selected',command:{type:'duplicateTargets',exact:true,targets:selected.map(id=>({kind:'placement',id}))}},
   {label:structural.label,command:structural.kind==='group'?{type:'group',ids:selected,exact:true}:{type:'ungroup',ids:selected},disabled:structural.disabled},
   {label:chosen.every(p=>p.locked||groupLocked(p))?'Unlock':'Lock',command:{type:'flags',ids:selected,patch:{locked:!chosen.every(p=>p.locked||groupLocked(p))}}},
   {label:chosen.every(p=>p.converted)?'Remove conversion marker':'Convert to element',command:{type:'flags',ids:selected,patch:{converted:!chosen.every(p=>p.converted)}}},

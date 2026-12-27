@@ -1,13 +1,52 @@
 # ll3nn · Current development handoff
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
+Task 14 — transactional rhythm profiles verified: 362/362 tests across 96 suites, typecheck, signed native fixture. Exact 13-unit attraction at .5/1/2 zoom, measured edit shift 199.265625, role gaps21/8, scoped gap34/reset21 and unchanged other project. Estimator regression corrected. No production access/install.
+
+
+Task 13 — local role reflow verified: 357/357 tests across 95 suites, 44 targeted, typecheck and diff check. Atomic text/role/geometry Undo, nested frame reconciliation, protected run warning and role-aware arrangement. Native profile/measurement verification next.
+
+
+Task 12 — magnetic role snapping verified: 350/350 tests across 94 suites, 31 targeted, typecheck and diff check. World gaps at .5/1/2 zoom, same-context anchors and ordinary alignment fallback. Reflow/reorder integration and native fixture follow.
+
+
+Task 11 — pure role-gap and adjacency planner: 346/346 tests, 93 suites and typecheck. Deterministic old-profile runs, directional/subtype gaps, anchor preservation and blocked components. Runtime snapping/reflow remains subsequent tasks.
+
+
+Task 10 — unified Code editor and Typography settings: 341/341 tests across 92 suites, typecheck and signed native fixture passed. Live role preview, scoped profile controls, searchable language registry, source-preserving switch and native IME; light/dark screenshots inspected. Local lexical highlighting, no execution/new dependency. Geometry transactions pending rhythm increments.
+
+
+Task 9 — role assignment and Special presentation: 338/338 tests across 90 suites; 19 targeted, typecheck and diff check passed. Batch Undo, content-preserving ordinary roles, deliberate Code conversion, inherited rendering and inline formatting gate. Final code/settings UI and rhythm integration pending.
+
+
+Task 8 — typography profile resolution: 331/331 tests across 88 suites; typecheck, scoped override validation and diff check passed. Golden-ratio size defaults, directional spacing matrices and project/workspace isolation; UI integration pending.
+
+
+Task 7 — additive typography storage verified: 327/327 tests, typecheck, exact schema9 backup and schema10 migration, prior revision/commit preservation, portable and recovery roundtrips. No production migration.
+
+
+Task 6 — Table picker and contextual settings complete: 322/322 tests, typecheck, packaged native fixture and screenshot review passed; centered 8×8 picker, revision-checked dimensions, confirmation, protected-selection gate, Trash/Undo. No production install.
+
+
+Post-v1.3 Tables Task 2 verified: cell-only grid with selected/edit modes, caret, native row insertion/newline, bounded confirmed paste, content-driven widths/heights and read-only locked state. Full 320/320 (85 suites), TypeScript, signed packaged native fixture; real long row 176.39 vs 32.5px, 360px column, no clipping. Legacy route unchanged.
+
+Post-v1.3 Tables Task 1 verified: explicit simple format and pure bounded cell operations; legacy metadata and native portable history intact. TypeScript, 19 targeted, full 316/316 (84 suites). New renderer is Task 2; no install.
+
+Post-v1.3 Chrome Task 3 verified: General preferences replace Local library; startup/workspace/project/name/capture/camera/panel and existing supported preview/browser defaults. Real command-backed renderer fixture, 12 targeted tests, full 312/312 (83 suites), typecheck. No new navigator or sidebar/status change.
+
+Post-v1.3 Chrome Task 2 verified on isolated branch: Section Title/Color swatch/Parent/Save/Delete only; 40 CSS px header and exact project monogram color. RED 3, GREEN full 306/306 (81 suites), typecheck, signed package, 16/16 real native synthetic header cases. Existing navigation unchanged.
+
+Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut and setting removed; Option-only measurements with integer labels and release/blur cleanup. RED 2 intended failures; GREEN 6 targeted tests; TypeScript and full 302/302 (80 suites) passed. No production install or library access.
+
 Cleanup verification (2026-12-27): TypeScript typecheck passed; full disposable-fixture suite passed 299/299 tests across 79 files (exit 0). Removed 18 stale Markdown files and three rejected HTML specimens; retired four net obsolete test cases while preserving the general mutation regression and live legacy compatibility. No production source, schema, package, installed app or library changes.
 
 ## Current work — 2026-12-27
 
-Owner scoped the post-v1.3 patch to finalized non-navigation upgrades. Navigation/sidebar redesign and related lifecycle/heading navigation are deferred; the three rejected prototype galleries are removed. Existing sidebar behavior remains. No production implementation yet.
+Owner scoped the post-v1.3 patch to finalized non-navigation upgrades. Navigation/sidebar redesign and related lifecycle/heading navigation are deferred; the three rejected prototype galleries are removed. Existing sidebar behavior remains. Implementation is in progress on isolated stacked task branches; installed release unchanged.
 
 - [Owner decision ledger](docs/post-v1.3-feedback-interview.md) — historical interview plus final scope override.
-- [Patch architecture](docs/post-v1.3-patch-architecture.md) and [implementation plan index](docs/superpowers/plans/2026-12-27-post-v13-index.md) — proposed delivery contract and five plans. Await owner review and execution-method approval.
+- [Patch architecture](docs/post-v1.3-patch-architecture.md) and [implementation plan index](docs/superpowers/plans/2026-12-27-post-v13-index.md) — owner-approved delivery contract and five plans. Native sequential execution and stacked PR publication authorized; merges require separate authorization.
 - [Current state](docs/current-state.md), [repository map](docs/repository-status.md), [durable knowledge](KNOWLEDGE.md).
 - [Product brief](bundle/product.md), [feature map](bundle/feature-map.md), [canonical glossary](GLOSSARY.md).
 - [T3 reference](upgrade-handoff/T3%20Code/T3-Code-Design-Kit/AGENTS.md); exhaustive parity follow-up [#52](https://github.com/llenn-collab/ll3nn.app/issues/52).
@@ -19,3 +58,9 @@ v1.3.0 accepted and installed on 2026-12-26, schema 9; Wayfinder #16 11/11 accep
 ## Execution and safety
 
 Work only in this repository and follow [AGENTS.md](AGENTS.md). No data/ or private/ access in development; use isolated disposable fixtures, never the installed application/library. No external coding agents without owner permission. No automatic install, version bump, sync, publication or private archives. Preserve unrelated .enola/ and graft/ files. Old completed plans and superseded checkpoints are recoverable from Git history; the current plans are the only active delivery queue. Keep actual test evidence and owner acceptance separate; update [build notes](app/docs/build-notes.md), current state and [changes](changes.md) each turn.
+
+- Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.
+
+- Task 16: typed duplicateTargets transaction and legacy wrapper verified: 41 targeted tests before adding injected rollback/reopen test; final full 369 tests / 98 files; typecheck and diff check passed. New rows, revisions and edges commit once; undo/redo, protected ancestors, enclosing frame expansion, portable round-trip and failure after inserts verified. Older exact-detach and copied-lock expectations superseded by approved enclosing-context/unlocked-copy contract.
+
+- Task 17: unified Details, shortcut, palette, element/canvas context and section context dialog duplication. Select new roots, keep workspace and clear edit mode; undo prunes stale selected IDs. RED missing Details Duplicate, 25 targeted including context/palette tests, final full 371 tests / 99 files and typecheck; fresh signed fixture passed nested locked-root copy, three placements/two sections/two internal edges, originals unchanged, independent identities, unlocked copies, new root selection and native Undo/Redo. Screenshot exposed stale lock warning after successful copy, fixed and native reverified. Report /private/tmp/ll3nn-duplicate-DvGDG1/report.json. Section context dialog footer provides Duplicate separately from the gear fields.

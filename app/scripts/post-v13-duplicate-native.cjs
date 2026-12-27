@@ -1,0 +1,53 @@
+// Real native synthetic canvas fixture. No personal library or system clipboard.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const {spawn,execFileSync}=require('node:child_process'),{once}=require('node:events')
+const {connect,delay}=require('./cdp.cjs')
+const root=process.env.LL3NN_TEST_ROOT,library=process.env.LL3NN_TEST_LIBRARY
+assert(root&&fs.readFileSync(path.join(root,'.ll3nn-test-root'),'utf8').trim()==='ll3nn-disposable-v1')
+assert.equal(library,path.join(root,'library.sqlite'));assert(!fs.existsSync(library))
+const bundle=fs.realpathSync(process.argv[2]);assert(bundle.startsWith(fs.realpathSync('out')+path.sep)&&bundle.endsWith('.app'))
+const out=fs.mkdtempSync('/private/tmp/ll3nn-duplicate-');fs.chmodSync(out,0o700)
+const ids=JSON.parse(execFileSync(process.execPath,['--import','tsx','-e',`
+ const {openLibrary}=require('./src/core/library.ts'),{textDocument}=require('./src/core/types.ts')
+ const l=openLibrary(process.env.LL3NN_TEST_LIBRARY),w=l.createWorkspace('Canvas','Duplicate fixture')
+ const a=l.add(w.id,{x:80,y:120,width:110},textDocument('Alpha')),b=l.add(w.id,{x:210,y:120,width:110},textDocument('Beta')),d=l.add(w.id,{x:360,y:120,width:110},textDocument('Gamma')),z=l.add(w.id,{x:100,y:600,width:110},textDocument('Outside'))
+ l.setTextRole([a.id],{role:'heading'})
+ const root=l.createSection(w.id,'Research',{x:25,y:30,width:480,height:280},[a.id,b.id,d.id])
+ l.group([a.id,b.id]);const child=l.createSection(w.id,'Nested',{x:55,y:80,width:290,height:190},[a.id,b.id],root.id)
+ l.connect(a.id,b.id,'internal');l.connect(child.id,d.id,'typed','section');l.connect(root.id,z.id,'external','section')
+ l.flags([a.id,b.id],{locked:true});l.updateSection(child.id,{locked:true});l.updateSection(root.id,{locked:true})
+ l.setSetting('activeWorkspace',w.id);l.setSetting('theme','dark');l.setSetting('uiSettings',{canvasPanel:'details',appZoom:100});l.close()
+ console.log(JSON.stringify({w:w.id,root:root.id,child:child.id,a:a.id,b:b.id,d:d.id,z:z.id}))
+`],{encoding:'utf8'}).trim())
+const log=path.join(root,'electron.log'),fd=fs.openSync(log,'w')
+delete process.env.ELECTRON_RUN_AS_NODE
+const app=spawn(path.join(bundle,'Contents/MacOS/ll3nn'),['--remote-debugging-port=0','--use-mock-keychain'],{stdio:['ignore',fd,fd]})
+async function run(){
+ const c=await connect(log)
+ const cmd=x=>c.evaluate('window.ll3nn.execute('+JSON.stringify(x)+')'),read=()=>cmd({type:'read',id:ids.w})
+ const button=label=>c.evaluate('Array.from(document.querySelectorAll("[data-slot=canvas-tools] button")).find(e=>e.textContent.trim()==='+JSON.stringify(label)+')?.click()')
+ const selected=()=>c.evaluate('Array.from(document.querySelectorAll(".section-title-handle[aria-pressed=true]")).map(e=>e.getAttribute("aria-label"))')
+ try{
+  await c.wait('!!document.querySelector("[aria-label=\\"Research section\\"]")')
+  const before=await read()
+  await c.click('[aria-label="Research section"]')
+  await c.wait('!!document.querySelector(".section-title-handle[aria-label=\\"Research section\\"][aria-pressed=true]")')
+  assert.equal(await c.evaluate('Array.from(document.querySelectorAll("[data-slot=canvas-tools] button")).find(e=>e.textContent.trim()==="Duplicate").disabled'),false)
+  await button('Duplicate');await delay(250)
+  const after=await read(),copies=after.placements.filter(p=>!before.placements.some(q=>q.id===p.id)),sections=after.sections.filter(s=>!before.sections.some(q=>q.id===s.id)),edges=after.connections.filter(e=>!before.connections.some(q=>q.id===e.id))
+  assert.equal(copies.length,3);assert.equal(sections.length,2);assert(copies.every(p=>!p.locked&&!p.originId&&!before.placements.some(q=>q.itemId===p.itemId||q.revisionId===p.revisionId)))
+  assert(sections.every(s=>!s.locked));assert.equal(sections.find(s=>s.title==='Nested').parentId,sections.find(s=>s.title==='Research').id)
+  assert.deepEqual(edges.map(e=>e.explanation).sort(),['internal','typed'])
+  assert.deepEqual(after.placements.filter(p=>before.placements.some(q=>q.id===p.id)),before.placements)
+  assert.deepEqual(await selected(),['Research section'])
+  assert.equal(await c.evaluate('Array.from(document.querySelectorAll(".canvas-mode")).some(e=>e.textContent.includes("Unlock protected section"))'),false)
+  await button('Fit selection');await delay(250)
+  await c.screenshot(path.join(out,'duplicate-selected.png'))
+  await c.key('z','KeyZ',4);await delay(150);assert.deepEqual(await read(),before)
+  await c.key('z','KeyZ',12);await delay(150);assert.deepEqual(await read(),after)
+  assert.equal(c.errors.length,0,JSON.stringify(c.errors))
+  const report={placements:copies.length,sections:sections.length,edges:edges.map(e=>e.explanation),unlocked:true,originalsUnchanged:true,undoRedo:true,selectedRoot:true}
+  fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));console.log('DUPLICATE_NATIVE_VERIFIED '+out+' '+JSON.stringify(report))
+ }finally{c.close()}
+}
+run().catch(e=>{console.error(e);console.error('Evidence '+out);console.error(fs.readFileSync(log,'utf8').split('\n').slice(-12).join('\n'));process.exitCode=1}).finally(async()=>{if(app.exitCode===null&&app.signalCode===null){const exited=once(app,'exit');app.kill();await exited}fs.closeSync(fd)})

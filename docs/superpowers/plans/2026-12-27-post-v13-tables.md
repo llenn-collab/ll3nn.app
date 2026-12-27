@@ -52,7 +52,7 @@
 **Files:** new app/src/ui/TableSettings.tsx; modify Workspace.tsx, Shell.tsx, StructuredElement.tsx; tests app/tests/post-v13-table-controls.test.tsx, v13-contextual-controls-regression.test.tsx.
 **Interfaces:** TableSettings({placement:Placement,onSave:(table:Table)=>void,onDelete:()=>void,onClose:()=>void}); save calls existing edit with expectedRevisionId; delete calls existing trash path; preserve Shell.TableSize 8×8 centered modal. One selected simple table gear; primary create when none selected, focus selected when one selected (proposed, review).
 
-- [ ] Test Thread Details row opens existing center dialog with 64 grid choices; choose 2×3, selection active; gear has Rows, Columns, Save, destructive Delete only; populated shrink confirmation cancel unchanged; empty shrink direct; Save one undo, Delete uses Trash/Undo, locked table no mutations, multiple selected no ambiguous gear. Existing legacy table stays original.
-- [ ] npm test -- tests/post-v13-table-controls.test.tsx tests/post-v13-simple-grid.test.tsx tests/phase4-trash.test.ts; expect red.
-- [ ] Reuse Section split-control and popover primitives, existing center modal, edit and trash commands; no title or canvas chrome; preserve editor focus and expected revision check.
-- [ ] Same tests/typecheck, fixture real keyboard/paste and centered placement visual review; commit "add contextual simple table settings".
+- [x] Test Thread Details row opens existing center dialog with 64 grid choices; choose 2×3, selection active; gear has Rows, Columns, Save, destructive Delete only; populated shrink confirmation cancel unchanged; empty shrink direct; Save one undo, Delete uses Trash/Undo, locked table no mutations, multiple selected no ambiguous gear. Existing legacy table stays original.
+- [x] npm test -- tests/post-v13-table-controls.test.tsx tests/post-v13-simple-grid.test.tsx tests/phase4-trash.test.ts; expect red.
+- [x] Reuse Section split-control and popover primitives, existing center modal, edit and trash commands; no title or canvas chrome; preserve editor focus and expected revision check.
+- [x] Same tests/typecheck, fixture real keyboard/paste and centered placement visual review; commit "add contextual simple table settings".

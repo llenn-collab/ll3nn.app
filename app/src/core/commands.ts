@@ -1,3 +1,5 @@
+import type {DuplicateTarget,DuplicateResult} from './duplicate'
+import type {RoleAssignment,RoleMeasurement,TypographyPatch} from './typography'
 import {ConnectionConflictError,type ConnectionMergeDecision} from './connectionGraph'
 import {validateRendererCommand} from './commandBoundary'
 import type {LayoutChange,ReflowMeasurement} from './arrangement'
@@ -48,6 +50,7 @@ export type Command =
   | {type:'add';workspaceId:string;geometry:Geometry;content:Document}
   | {type:'discardEmptyText';id:string;expectedRevisionId:string}
   | {type:'addAutoText';workspaceId:string;point:{x:number;y:number};content:Document}
+  | {type:'setTextRole';ids:string[];assignment:RoleAssignment;measurement?:RoleMeasurement}
   | {type:'setTextStyle';id:string;patch:{widthMode?:'auto'|'manual';textSize?:number|null;width?:number}}
   | {type:'fitText';id:string;width?:number}
   | {type:'edit';id:string;content:Document;groupTyping?:boolean;expectedRevisionId?:string;measuredWidth?:number;measurement?:ReflowMeasurement}
@@ -60,6 +63,7 @@ export type Command =
 
 
   | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
+  | {type:'duplicateTargets';targets:DuplicateTarget[];exact?:boolean;heights?:Record<string,number>}
   | {type:'duplicateSelection';ids:string[];exact?:boolean}
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
@@ -102,6 +106,7 @@ export type Command =
   | {type:'crop';id:string;crop:Crop|null}
   | {type:'storage'}
   | {type:'getPreferences'}
+  | {type:'setTypography';patch:TypographyPatch}
   | {type:'uiSettings'}
   | {type:'setUISettings';patch:Partial<UISettings>}
   | {type:'theme';value:Theme}
@@ -135,7 +140,8 @@ export type CommandResult<C extends Command> =
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'|'snoozeWorkspace'}?Navigation:
-  C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'}?Placement[]:
+  C extends {type:'duplicateTargets'}?DuplicateResult:
+  C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'|'setTextRole'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
   C extends {type:'trashWorkspace'|'restoreWorkspace'}?Workspace:
@@ -157,7 +163,9 @@ export type CommandResult<C extends Command> =
   C extends {type:'storage'}?ReturnType<Library['storage']>:
   C extends {type:'undo'|'redo'|'trash'|'restoreBin'|'clearBin'|'removeConnection'|'deleteSection'}?boolean:
   C extends {type:'getPreferences'}?Preferences:
-  C extends {type:'uiSettings'|'setUISettings'}?UISettings:
+  C extends {type:'setTypography'}?ReturnType<Library['updateTypographyProfile']>:
+  C extends {type:'setUISettings'}?ReturnType<Library['setUIPreferences']>:
+  C extends {type:'uiSettings'}?UISettings:
   C extends {type:'theme'}?Theme:
   C extends {type:'activeWorkspace'}?string:never
 export function execute<C extends Command>(l:Library,command:C):CommandResult<C>{
@@ -191,6 +199,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'add': value=l.add(command.workspaceId,command.geometry,command.content);break
     case 'discardEmptyText':value=l.discardEmptyText(command.id,command.expectedRevisionId);break
     case 'addAutoText':value=l.addAutoText(command.workspaceId,command.point,command.content);break
+    case 'setTextRole':value=l.setTextRole(command.ids,command.assignment,command.measurement);break
     case 'setTextStyle':value=l.setTextStyle(command.id,command.patch);break
     case 'fitText':value=l.fitText(command.id,command.width);break
     case 'edit': value=l.edit(command.id,command.content,command.groupTyping===true,command.expectedRevisionId,command.measuredWidth,command.measurement);break
@@ -203,6 +212,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'updateSection':value=l.updateSection(command.id,command.patch,command.heights,command.connectionChoices);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true,command.inheritance,command.connectionChoices);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
+    case 'duplicateTargets':value=l.duplicateTargets(command.targets,command.exact,command.heights);break
     case 'duplicateSelection':value=l.duplicateSelection(command.ids,command.exact);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
     case 'setCamera':{
@@ -259,10 +269,8 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'crop': value=l.crop(command.id,command.crop);break
     case 'storage': value=l.storage();break
     case 'uiSettings':value=readUISettings(l.getSetting<Partial<UISettings>|null>('uiSettings',null));break
-    case 'setUISettings': {
-      const old=readUISettings(l.getSetting<Partial<UISettings>|null>('uiSettings',null))
-      value=l.setSetting('uiSettings',updateUISettings(old,command.patch));break
-    }
+    case 'setTypography':value=l.updateTypographyProfile(command.patch);break
+    case 'setUISettings':value=l.setUIPreferences(command.patch);break
     case 'getPreferences': value={theme:l.getSetting<Theme>('theme','system'),activeWorkspace:l.getSetting<string|null>('activeWorkspace',null)};break
     case 'theme': if(!['system','light','dark'].includes(command.value))throw new Error('Invalid theme');value=l.setSetting('theme',command.value);break
     case 'activeWorkspace': {l.workspace(command.id);const n=navigation(l),now=Date.now(),previous=l.getSetting<string|null>('activeWorkspace',null),visitedAt={...n.visitedAt,...(previous?{[previous]:now}:{}),[command.id]:now},snoozedUntil={...n.snoozedUntil};delete snoozedUntil[command.id];l.setSetting('navigation',{...n,recent:[command.id,...n.recent.filter(id=>id!==command.id)].slice(0,50),visitedAt,...(n.snoozedUntil?{snoozedUntil}:{})});value=l.setSetting('activeWorkspace',command.id);break}

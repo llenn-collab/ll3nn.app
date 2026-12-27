@@ -70,3 +70,5 @@ Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut 
 - 2026-12-22 — Recorded Q225 construction authority, corrected configured remote, inventoried canonical paths, and added isolated Phase 0 verification harness; installed v0.3.0 unchanged.
 
 - Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.
+
+- Task 16: typed duplicateTargets transaction and legacy wrapper verified: 41 targeted tests before adding injected rollback/reopen test; final full 369 tests / 98 files; typecheck and diff check passed. New rows, revisions and edges commit once; undo/redo, protected ancestors, enclosing frame expansion, portable round-trip and failure after inserts verified. Older exact-detach and copied-lock expectations superseded by approved enclosing-context/unlocked-copy contract.

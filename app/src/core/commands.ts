@@ -1,3 +1,4 @@
+import type {DuplicateTarget,DuplicateResult} from './duplicate'
 import type {RoleAssignment,RoleMeasurement,TypographyPatch} from './typography'
 import {ConnectionConflictError,type ConnectionMergeDecision} from './connectionGraph'
 import {validateRendererCommand} from './commandBoundary'
@@ -62,6 +63,7 @@ export type Command =
 
 
   | {type:'styleConnection';id:string;patch:Partial<ConnectionStyle>}
+  | {type:'duplicateTargets';targets:DuplicateTarget[];exact?:boolean;heights?:Record<string,number>}
   | {type:'duplicateSelection';ids:string[];exact?:boolean}
   | {type:'cameraState'}
   | {type:'setCamera';id:string;camera:{x:number;y:number;scale:number};session:string}
@@ -138,6 +140,7 @@ export type CommandResult<C extends Command> =
   C extends {type:'librarySession'}?string:
   C extends {type:'cameraState'|'setCamera'}?CameraState:
   C extends {type:'navigation'|'pinWorkspace'|'createProject'|'renameProject'|'moveWorkspaceProject'|'settleWorkspace'|'snoozeWorkspace'}?Navigation:
+  C extends {type:'duplicateTargets'}?DuplicateResult:
   C extends {type:'applyLayout'|'captureBatch'|'arrangeSelection'|'transformSelection'|'duplicateSelection'|'setTextRole'}?Placement[]:
   C extends {type:'list'|'listTrashedWorkspaces'}?Workspace[]:
   C extends {type:'workspaceTrashImpact'}?ReturnType<Library['workspaceTrashImpact']>:
@@ -209,6 +212,7 @@ export function execute<C extends Command>(l:Library,command:C):CommandResult<C>
     case 'updateSection':value=l.updateSection(command.id,command.patch,command.heights,command.connectionChoices);break
     case 'deleteSection':value=l.deleteSection(command.id,command.deleteContents===true,command.inheritance,command.connectionChoices);break
     case 'styleConnection':value=l.styleConnection(command.id,command.patch);break
+    case 'duplicateTargets':value=l.duplicateTargets(command.targets,command.exact,command.heights);break
     case 'duplicateSelection':value=l.duplicateSelection(command.ids,command.exact);break
     case 'cameraState':value=l.getSetting<CameraState>('cameras',{});break
     case 'setCamera':{

@@ -1,3 +1,4 @@
+import {planDuplicate,type DuplicateTarget,type DuplicateResult} from './duplicate'
 import {rhythmBox,rhythmContext,estimateRoleHeight,planRhythmReflow,roleGapRule} from './rhythm'
 import {validateReflowMeasurement} from './arrangement'
 import {planMembershipMove,type MembershipTarget} from './membership'
@@ -510,25 +511,24 @@ export class Library {
       return rows.map(p=>this.placement(p.id))
     },undefined,undefined,finalHeights,connectionChoices)
   }
-  duplicateSelection(ids:string[],exact=false){
-    const rows=exact?this.selection(ids):this.collective(ids),workspaceId=rows[0].workspaceId
+  duplicateSelection(ids:string[],exact=false){return this.duplicateTargets(ids.map(id=>({kind:'placement',id})),exact).placements}
+  duplicateTargets(targets:DuplicateTarget[],exact=false,heights:Record<string,number>={}):DuplicateResult{
+    if(!Array.isArray(targets)||!targets.length||targets.some(t=>!t||!['placement','section'].includes(t.kind)||typeof t.id!=='string'||t.kind!==targets[0].kind))throw Error('Select one kind of duplicate target')
+    const workspaces=targets.map(t=>t.kind==='placement'?this.row(t.id).workspaceId:this.sectionRow(t.id).workspaceId),workspaceId=workspaces[0]
+    if(workspaces.some(id=>id!==workspaceId))throw Error('Select material in one workspace')
+    const view=this.readWorkspace(workspaceId),profile=this.typography(workspaceId)
+    const plan=planDuplicate(view,targets,exact,{...Object.fromEntries(view.placements.map(p=>[p.id,estimateRoleHeight(p,profile)])),...heights},randomUUID)
     return this.mutate(workspaceId,()=>{
-      const copies=new Map<string,string>(),groups=new Map<string,string>()
-      const selectedPath=exact?this.selectedPaths(rows):pathOf
-      const x=Math.min(...rows.map(p=>p.x)),y=Math.min(...rows.map(p=>p.y)),right=Math.max(...rows.map(p=>p.x+p.width)),bottom=Math.max(...rows.map(p=>p.y+estimatePortableHeight(this.unpack(p))))
-      const view=this.readWorkspace(workspaceId),occupied=[...view.placements.map(p=>({...p,height:estimatePortableHeight(p)})),...(view.sections??[])]
-      const origin=nearestFreeOrigin({x:right+13,y},{width:right-x,height:bottom-y},occupied,13)
-      const dx=origin.x-x,dy=origin.y-y
-      for(const p of rows){
+      for(const s of plan.sections)this.insertSection(this.validateSection({...s,locked:0,collapsed:Number(s.collapsed)}))
+      for(const p of plan.placements){
         const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
-        const revisionId=this.revision(itemId,this.revisionContent(p.revisionId))
-        const path=selectedPath(p)
-        const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:path.length?p.locked:0,...remap(membership(path),groups,randomUUID),sectionId:null,x:p.x+dx,y:p.y+dy}
-        geometry(row);this.insertRow(row);copies.set(p.id,row.id)
+        const revisionId=this.revision(itemId,p.content)
+        const row={...this.toRow(p),itemId,revisionId,sharedRevisionId:revisionId,deletedAt:null}
+        geometry(row);this.insertRow(row)
       }
-      for(const c of this.readWorkspace(workspaceId).connections){const mapped=remapConnection(c,{placement:copies,group:groups});if(mapped)this.insertConnection({...mapped,id:randomUUID(),originId:null})}
-      return [...copies.values()].map(id=>this.placement(id))
-    })
+      for(const c of plan.connections)this.insertConnection(c)
+      return {placements:plan.placements.map(p=>this.placement(p.id)),sectionIds:plan.rootSectionIds}
+    },undefined,undefined,{...heights,...plan.copyHeights})
   }
   private storeOriginal(bytes:Buffer,_mime:string){
     const mime=imageMime(bytes),hash=createHash('sha256').update(bytes).digest('hex')
@@ -635,6 +635,9 @@ export class Library {
         if(next)moved.add(next.id)
       }
     }
+    const oldPlacements=new Set(before.placements.map(p=>p.id)),oldSections=new Set(before.sections.map(s=>s.id))
+    for(const p of live.values())if(!oldPlacements.has(p.id)&&p.sectionId&&oldSections.has(p.sectionId)){mark(p.sectionId,false);moved.add(p.id)}
+    for(const s of sections)if(!oldSections.has(s.id)&&s.parentId&&oldSections.has(s.parentId)){mark(s.parentId,false);moved.add(s.id)}
     const removed=new Set<string>()
     for(const key of [...affected.keys()].sort((a,b)=>this.ancestors(b).length-this.ancestors(a).length)){
       const s=sections.find(t=>t.id===key)!

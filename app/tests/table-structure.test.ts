@@ -46,5 +46,5 @@ test('undo, redo, reopen and native portable import',()=>{
 test('picker creates the requested ordinary rectangle',()=>{
  const table=readStructured(initialStructured('table',[3,1])) as Table
  expect(table.rows).toEqual([[''],[''],['']])
- expect(table.auto).toEqual([true])
+ expect(table.auto).toEqual([true]);expect(table.format).toBe('simple')
 })

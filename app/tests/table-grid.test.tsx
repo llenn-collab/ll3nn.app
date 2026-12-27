@@ -3,10 +3,10 @@ import React,{useState} from 'react'
 import {render,fireEvent,cleanup,screen,waitFor} from '@testing-library/react'
 import {afterEach,test,expect,vi} from 'vitest'
 import {StructuredElement} from '../src/ui/StructuredElement'
-import {initialStructured} from '../src/core/structured'
+import {structuredDocument} from '../src/core/structured'
 
 function Editor(){
- const [content,setContent]=useState(initialStructured('table'))
+ const [content,setContent]=useState(structuredDocument({kind:'table',header:false,rows:[['',''],['','']],widths:[128,128],auto:[true,true]}))
  return <StructuredElement content={content} onEdit={setContent}/>
 }
 afterEach(()=>{cleanup();vi.restoreAllMocks()})

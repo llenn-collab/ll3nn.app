@@ -1,3 +1,4 @@
+import {normalizeStoredRole} from './typography'
 import {pathOf} from './groups'
 import {createHash,randomUUID} from 'node:crypto'
 import {textDocument,documentText,defaultConnectionStyle,type WorkspaceView,type Document,type JsonNode,type Placement,type Connection,type Geometry,type Section,type WorkspaceKind} from './types'
@@ -72,6 +73,7 @@ export function validatePortable(input:unknown):PortableDocument{
     if(!id(group.id)||parents.has(group.id)&&parents.get(group.id)!==key)fail(pp,'invalid group ancestry')
     parents.set(group.id,key);parent=group.id
    }
+   try{normalizeStoredRole(r.textRole)}catch{fail(pp,'invalid text role')}
    if(r.textSize!=null&&![12,14,16,18,20,24,28,32].includes(r.textSize))fail(pp,'invalid text size')
    if(r.widthMode!==undefined&&!['auto','manual'].includes(r.widthMode))fail(pp,'invalid width mode')
    if(r.mediaHash!=null&&(!assets.has(r.mediaHash)||r.kind!=='image'))fail(pp,'missing or invalid asset')

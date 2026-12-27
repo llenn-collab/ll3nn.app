@@ -1,16 +1,11 @@
 import {SimpleTableGrid,type CellPosition} from './SimpleTableGrid'
 import {isSimpleTable} from '../core/simpleTable'
 import {TableGrid} from './TableGrid'
-import {useState,type ReactNode} from 'react'
-import {parseCSV,writeCSV,structuredDocument,readStructured,formatTableCell,sortTable,resizeTable,detectCodeLanguage,type Structured,type Table,type Code} from '../core/structured'
+import {useState} from 'react'
+import {CodeEditor} from './CodeEditor'
+import {parseCSV,writeCSV,structuredDocument,readStructured,formatTableCell,sortTable,resizeTable,type Structured,type Table} from '../core/structured'
 import type {Document} from '../core/types'
 type Props={content:Document;onEdit?:(doc:Document)=>void;initialCell?:CellPosition}
-const languages=['auto','text','javascript','typescript','python','json','html','css','sql','bash','markdown','rust','go','java','cpp','swift']
-function highlighted(source:string,language:string):ReactNode{
- if(language==='text')return source
- const tokens=source.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|#[^\n]*|\b(?:const|let|var|function|return|if|else|for|while|class|import|export|from|def|async|await|true|false|null|None|True|False|SELECT|FROM|WHERE|JOIN|CREATE|INSERT|UPDATE)\b|\b\d+(?:\.\d+)?\b)/g)
- return tokens.map((t,i)=>i%2?<span key={i} className={t.startsWith('//')||t.startsWith('#')?'syntax-comment':/^["']/.test(t)?'syntax-string':/^\d/.test(t)?'syntax-number':'syntax-keyword'}>{t}</span>:t)
-}
 export function StructuredElement({content,onEdit,initialCell}:Props){
  const value=readStructured(content)
  if(!value)return null
@@ -25,7 +20,6 @@ function StructuredSurface({value,onChange,initialCell}:{value:Structured;onChan
   try{update(resizeTable(t,r,c));setCell(null)}catch(e){setError(String(e))}
  }
  const sort=(v:Table,c:number)=>{const direction=sortDirections[c]??'asc';update(sortTable(v,c,direction));setSortDirections(old=>({...old,[c]:direction==='asc'?'desc':'asc'}));setCell(null)}
- const codeOptions=(v:Code)=> <><select aria-label="Code language" value={v.language} onChange={e=>update({...v,language:e.target.value})}>{[...new Set([...languages,v.language])].map(l=><option key={l} value={l}>{l==='auto'?'Auto · '+detectCodeLanguage(v.source):l}</option>)}</select><button onClick={()=>update({...v,wrap:!v.wrap})} aria-pressed={v.wrap}>Wrap</button><button onClick={()=>update({...v,numbers:!v.numbers})} aria-pressed={v.numbers}>Numbers</button><button onClick={()=>update({...v,collapsed:!v.collapsed})}>{v.collapsed?'Expand':'Collapse'}</button></>
  return <div className={'structured-element structured-'+value.kind} onDoubleClick={e=>{if(edit)e.stopPropagation()}} onPointerDown={e=>{if(edit)e.stopPropagation()}}>
  {value.kind==='table'&&isSimpleTable(value)&&<SimpleTableGrid table={value} editable={edit} onChange={next=>onChange?.(next)} onError={setError} initialCell={initialCell}/>}
  {value.kind==='table'&&!isSimpleTable(value)&&<>
@@ -40,7 +34,7 @@ function StructuredSurface({value,onChange,initialCell}:{value:Structured;onChan
   {value.items.map((item,i)=>value.hideCompleted&&item.checked?null:<div className="checklist-row" key={i} style={{paddingLeft:item.indent*16}}><input type="checkbox" aria-label={'Check item '+(i+1)} checked={item.checked} disabled={!edit} onChange={e=>update({...value,items:value.items.map((v,j)=>j===i?{...v,checked:e.target.checked}:v)})}/>{edit?<input aria-label={'Checklist item '+(i+1)} value={item.text} onChange={e=>update({...value,items:value.items.map((v,j)=>j===i?{...v,text:e.target.value}:v)})} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();update({...value,items:[...value.items.slice(0,i+1),{text:'',checked:false,indent:item.indent},...value.items.slice(i+1)]});const root=e.currentTarget.closest('.structured-checklist');requestAnimationFrame(()=>root?.querySelector<HTMLInputElement>('[aria-label="Checklist item '+(i+2)+'"]')?.focus())}}}/>:<span className={item.checked?'completed':''}>{item.text}</span>}{edit&&<div className="checklist-actions"><button aria-label={'Indent item '+(i+1)} disabled={item.indent===8} onClick={()=>update({...value,items:value.items.map((v,j)=>j===i?{...v,indent:v.indent+1}:v)})}>→</button><button aria-label={'Outdent item '+(i+1)} disabled={!item.indent} onClick={()=>update({...value,items:value.items.map((v,j)=>j===i?{...v,indent:v.indent-1}:v)})}>←</button><button aria-label={'Move item '+(i+1)+' up'} disabled={!i} onClick={()=>{const items=[...value.items];[items[i-1],items[i]]=[items[i],items[i-1]];update({...value,items})}}>↑</button><button aria-label={'Remove item '+(i+1)} disabled={value.items.length===1} onClick={()=>update({...value,items:value.items.filter((_,j)=>i!==j)})}>×</button></div>}</div>)}
   {edit&&<button onClick={()=>update({...value,items:[...value.items,{text:'',checked:false,indent:0}]})}>Add checklist item</button>}
  </>}
- {value.kind==='code'&&<div className="code-frame"><header className="structured-toolbar">{edit?codeOptions(value):<span>{value.language==='auto'?detectCodeLanguage(value.source):value.language}</span>}<button onClick={()=>void copy(value.source)}>{copied?'Copied':'Copy code'}</button></header>{!value.collapsed&&(edit?<textarea aria-label="Code source" className="code-editor" spellCheck={false} wrap={value.wrap?'soft':'off'} value={value.source} rows={Math.min(20,Math.max(3,value.source.split('\n').length+1))} onChange={e=>update({...value,source:e.target.value})}/>:<pre className={value.wrap?'code-wrap':''}><code>{value.numbers?value.source.split('\n').map((line,i)=><span className="code-line" key={i}><span className="line-number" aria-hidden="true">{i+1}</span>{highlighted(line,value.language==='auto'?detectCodeLanguage(value.source):value.language)}{'\n'}</span>):highlighted(value.source,value.language==='auto'?detectCodeLanguage(value.source):value.language)}</code></pre>)}</div>}
+ {value.kind==='code'&&<CodeEditor value={value} onChange={update} readOnly={!edit}/> }
  {error&&<p role="alert">{error}</p>}
  </div>
 }

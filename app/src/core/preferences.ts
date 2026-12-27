@@ -1,3 +1,5 @@
+import {normalizeTypography,type TypographyPreferences} from './typography'
+import {normalizeGeneral,type GeneralPreferences} from './generalPreferences'
 import {defaultShortcuts,updateShortcuts,type Shortcuts} from './shortcuts'
 // Independent sizes follow Q126–147; old library settings are normalized without rewriting content.
 export const interfaceSizes=[14,15,16,17,18] as const
@@ -16,7 +18,7 @@ export function activateCanvasPanel(saved:CanvasPanel,target:Exclude<CanvasPanel
 export const clickPanelOrigin=(detail:number):PanelOrigin=>detail>0?'pointer':'keyboard'
 const validCanvasPanel=(value:unknown):value is CanvasPanel=>value==='sidebar'||value==='details'||value==='neither'
 export type UISettings={
- canvasPanel:CanvasPanel;
+ general:GeneralPreferences;typography:TypographyPreferences;canvasPanel:CanvasPanel;
  sizingBaseline?:number;detailsOpen:boolean;detailsWidth:number;shortcuts:Shortcuts;sidebarWidth:number;collapsed:boolean;folded:{Universe:boolean;Canvas:boolean};grid:number;fontSize:number;
  canvasFontSize:number;codeFontSize:number;appZoom:number;gridVisible:boolean;gridSpacing:number;
  justify:boolean;reducedMotion:boolean;autoTextWidth:boolean;developerEnabled:boolean;appearanceContrast:number;glassOpacity:number;
@@ -24,7 +26,7 @@ export type UISettings={
  snapMode:SnapMode;gridSnap:boolean;syncReminders:boolean;
 }
 export const defaultUISettings:UISettings={
- sizingBaseline:2,canvasPanel:'sidebar',detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
+ general:normalizeGeneral(null),typography:normalizeTypography(null),sizingBaseline:2,canvasPanel:'sidebar',detailsOpen:false,detailsWidth:280,shortcuts:{...defaultShortcuts},sidebarWidth:256,collapsed:false,folded:{Universe:false,Canvas:false},grid:.65,fontSize:16,
  canvasFontSize:14,codeFontSize:13,appZoom:100,gridVisible:true,gridSpacing:24,justify:true,reducedMotion:false,autoTextWidth:true,developerEnabled:false,appearanceContrast:100,glassOpacity:80,
  columnWidthInheritance:true,rowHeightAdaptation:true,manualWidthPrecedence:true,readabilityOptimization:true,
  snapMode:'subtle',gridSnap:false,syncReminders:false
@@ -37,7 +39,7 @@ export function updateUISettings(old:UISettings,p:Partial<UISettings>):UISetting
  const canvasPanel=validCanvasPanel(p.canvasPanel)?p.canvasPanel:old.canvasPanel
  const detailsOpen=canvasPanel==='details'
  return {
-  sizingBaseline:2,canvasPanel,detailsOpen,detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
+  general:p.general===undefined?old.general:normalizeGeneral({...old.general,...p.general}),typography:p.typography===undefined?old.typography:normalizeTypography(p.typography),sizingBaseline:2,canvasPanel,detailsOpen,detailsWidth:clamp(p.detailsWidth,old.detailsWidth,240,480),shortcuts:p.shortcuts===undefined?old.shortcuts:updateShortcuts(old.shortcuts,p.shortcuts),
   sidebarWidth:clamp(p.sidebarWidth,old.sidebarWidth,208,420),
   collapsed:canvasPanel!=='sidebar',folded:{Universe:bool(p.folded?.Universe,old.folded.Universe),Canvas:bool(p.folded?.Canvas,old.folded.Canvas)},
   grid:clamp(p.grid,old.grid,0,1),fontSize:choice(p.fontSize,old.fontSize,interfaceSizes),

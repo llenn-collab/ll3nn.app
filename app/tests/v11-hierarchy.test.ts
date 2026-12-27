@@ -28,10 +28,10 @@ test('independent locks survive group lock, duplication and fork with only inter
  l.flags([a,b,c],{locked:false})
  expect(l.placement(a).locked).toBe(true)
  const copies=l.duplicateSelection([b])
- expect(copies).toHaveLength(3);expect(copies.filter(p=>p.locked)).toHaveLength(1)
+ expect(copies).toHaveLength(3);expect(copies.filter(p=>p.locked)).toHaveLength(0)
  expect(l.readWorkspace(w).connections).toHaveLength(3)
  const fork=l.readWorkspace(l.forkWorkspace(w,'Fork').id)
- expect(fork.placements.filter(p=>p.locked)).toHaveLength(2)
+ expect(fork.placements.filter(p=>p.locked)).toHaveLength(1)
  expect(fork.placements.every(p=>!p.groupId||p.groupId!==l.placement(a).groupId)).toBe(true)
 })
 test('wrap only, grow, contract, remove last on exit, undo and trash',()=>{
@@ -58,7 +58,7 @@ test('explicit member edits wrap independently, group transforms scale contents 
  l.transformSelection([a],zero,zero,2)
  expect(l.placement(b)).toMatchObject({x:600,width:400,contentScale:2})
  l.undo(w);expect(l.placement(b).x).toBe(300)
- expect(l.duplicateSelection([b],true).map(p=>p.groupId)).toEqual([null])
+ expect(l.duplicateSelection([b],true).map(p=>p.groupId)).toEqual([l.placement(b).groupId])
 })
 test('Pull and reviewed Push transfer individual material and leave source hierarchy local',()=>{
  const {l,w,a,b,c,d}=f=setup()
@@ -117,13 +117,13 @@ test('nested Section growth uses measured content, collapsed targets reject drop
  expect(l.readWorkspace(w).sections).toEqual([])
  l.undo(w);expect(l.readWorkspace(w).sections).toHaveLength(2)
 })
-test('locked copies undo and redo without weakening source locks',()=>{
+test('unlocked copies undo and redo without weakening source locks',()=>{
  const {l,w,a,b}=f=setup()
  l.group([a,b]);l.flags([a],{locked:true});l.flags([a,b],{locked:true})
  const [copy]=l.duplicateSelection([a])
  l.undo(w);expect(l.readWorkspace(w).placements).toHaveLength(4)
  expect(()=>l.trash([a])).toThrow(/lock/i)
- l.redo(w);expect(l.placement(copy.id).locked).toBe(true)
+ l.redo(w);expect(l.placement(copy.id).locked).toBe(false)
 })
 test('inner lock protects descendants only and survives an outer lock cycle',()=>{
  const {l,a,b,c}=f=setup()

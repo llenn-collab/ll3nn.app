@@ -1,7 +1,7 @@
 import type {Document} from './types'
 export type CellStyle={bold?:boolean;italic?:boolean;align?:'left'|'center'|'right'}
 export type Span={r:number;c:number;h:number;w:number}
-export type Table={columnHeader?:boolean;auto?:boolean[];merges?:Span[];kind:'table';rows:string[][];header:boolean;widths:number[];styles?:(CellStyle|null)[][];heights?:number[]}
+export type Table={format?:'simple';columnHeader?:boolean;auto?:boolean[];merges?:Span[];kind:'table';rows:string[][];header:boolean;widths:number[];styles?:(CellStyle|null)[][];heights?:number[]}
 export type Checklist={kind:'checklist';items:{text:string;checked:boolean;indent:number}[];hideCompleted:boolean}
 export type Code={kind:'code';source:string;language:string;wrap:boolean;numbers:boolean;collapsed:boolean}
 export type Structured=Table|Checklist|Code
@@ -16,6 +16,8 @@ export function validateStructured(v:unknown):Structured{
   case 'table':{
    const rows=v.rows,widths=v.widths
    if(!Array.isArray(rows)||!rows.length||rows.length>2000||!Array.isArray(rows[0])||!rows[0].length||rows[0].length>100||!rows.every(r=>Array.isArray(r)&&r.length===rows[0].length&&r.every(str))||!Array.isArray(widths)||widths.length!==rows[0].length||!widths.every(n=>integer(n,48,1000))||!bool(v.header))return invalid()
+   if(v.format!==undefined&&v.format!=='simple')return invalid()
+   if(v.format==='simple'&&(v.header!==false||v.columnHeader===true||v.merges!==undefined||v.styles!==undefined||v.heights!==undefined||!Array.isArray(v.auto)||!v.auto.every(a=>a===true)))return invalid()
    if(v.columnHeader!==undefined&&!bool(v.columnHeader))return invalid()
    if(v.auto!==undefined&&(!Array.isArray(v.auto)||v.auto.length!==widths.length||!v.auto.every(bool)))return invalid()
    if(v.merges!==undefined){
@@ -96,7 +98,7 @@ export function detectCodeLanguage(source:string){
 export function initialStructured(kind:Structured['kind'],[rows,columns]:[number,number]=[2,2]):Document{
  if(kind==='table'){
   if(!integer(rows,1,2000)||!integer(columns,1,100))return invalid()
-  return structuredDocument({kind,header:false,rows:Array.from({length:rows},()=>Array(columns).fill('')),
+  return structuredDocument({kind,format:'simple',header:false,rows:Array.from({length:rows},()=>Array(columns).fill('')),
    widths:Array(columns).fill(128),auto:Array(columns).fill(true)})
  }
  return structuredDocument(kind==='checklist'?{kind,items:[{text:'',checked:false,indent:0}],hideCompleted:false}:{kind,source:'',language:'auto',wrap:true,numbers:false,collapsed:false})

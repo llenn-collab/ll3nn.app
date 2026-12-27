@@ -1,5 +1,7 @@
 # ll3nn · Durable knowledge
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
 **Current scope:** Navigation/sidebar redesign deferred; see [patch architecture](docs/post-v1.3-patch-architecture.md) and [plan index](docs/superpowers/plans/2026-12-27-post-v13-index.md). The interview ledger is the single historical record of rounds; the installed baseline remains v1.3.0/schema 9.
 
 ## 2026-12-26 · v1.3.0 accepted and installed

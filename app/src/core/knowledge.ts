@@ -83,7 +83,7 @@ export function encryptKnowledge(bundle:KnowledgeBundle,key:string,previous?:Map
 export function decryptKnowledge(encrypted:Map<string,Buffer>,key:string):KnowledgeBundle{
  const {enc,addr}=keys(key),root=encrypted.get('manifest.enc');if(!root||root.length>CHUNK*4+32)throw new Error('Missing or oversized encrypted manifest')
  const m=JSON.parse(unseal(root,enc,'manifest-v1').toString('utf8')) as Manifest
- if(m.format!=='ll3nn-knowledge'||m.version!==1||m.schema!==SCHEMA_VERSION||!Array.isArray(m.inventory)||!Number.isSafeInteger(m.serial)||m.inventory.length>100000)throw new Error('Unsupported knowledge manifest')
+ if(m.format!=='ll3nn-knowledge'||m.version!==1||![9,SCHEMA_VERSION].includes(m.schema)||!Array.isArray(m.inventory)||!Number.isSafeInteger(m.serial)||m.inventory.length>100000)throw new Error('Unsupported knowledge manifest')
  const files=new Map<string,Buffer>(),used=new Set(['manifest.enc']);let total=0
  for(const e of m.inventory){
   if(!safePath(e.path)||files.has(e.path)||!Number.isSafeInteger(e.bytes)||e.bytes<0||!Array.isArray(e.chunks)||!/^\w{64}$/.test(e.hash))throw new Error('Invalid knowledge inventory')
@@ -102,7 +102,7 @@ export function decryptKnowledge(encrypted:Map<string,Buffer>,key:string):Knowle
  return {schema:m.schema,serial:m.serial,createdAt:m.createdAt,counts:m.counts,files}
 }
 export function restoreKnowledge(bundle:KnowledgeBundle,destination:string){
- assertTestPath(destination);if(existsSync(destination))throw new Error('Restore destination already exists');if(bundle.schema!==SCHEMA_VERSION)throw new Error('Unsupported recovery schema')
+ assertTestPath(destination);if(existsSync(destination))throw new Error('Restore destination already exists');if(![9,SCHEMA_VERSION].includes(bundle.schema))throw new Error('Unsupported recovery schema')
  const temp=destination+'.partial-'+randomUUID();assertTestPath(temp);mkdirSync(dirname(temp),{recursive:true})
  const l=openLibrary(temp)
  try{
@@ -113,7 +113,8 @@ export function restoreKnowledge(bundle:KnowledgeBundle,destination:string){
     const data=JSON.parse(bundle.files.get(dirs[table]+'/'+table+'.json')?.toString()??'null')
     if(!Array.isArray(data)||data.length!==bundle.counts[table])throw new Error('Record inventory mismatch: '+table)
     const cols=(l.db.pragma('table_info('+table+')') as {name:string}[]).map(c=>c.name),stmt=l.db.prepare('INSERT INTO '+table+'('+cols.join(',')+') VALUES('+cols.map(()=>'?').join(',')+')')
-    for(const row of data){if(!row||typeof row!=='object'||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||!['string','number'].includes(typeof row[k])&&row[k]!==null))throw new Error('Invalid record: '+table);if(table==='metadata'&&!portableMeta(String(row.key)))throw new Error('Nonportable metadata');stmt.run(...cols.map(k=>row[k]))}
+    const sourceCols=bundle.schema===9&&table==='placements'?cols.filter(k=>k!=='textRole'):cols
+    for(const row of data){if(!row||typeof row!=='object'||Object.keys(row).length!==sourceCols.length||sourceCols.some(k=>!Object.hasOwn(row,k)||!['string','number'].includes(typeof row[k])&&row[k]!==null))throw new Error('Invalid record: '+table);if(table==='metadata'&&!portableMeta(String(row.key)))throw new Error('Nonportable metadata');stmt.run(...cols.map(k=>sourceCols.includes(k)?row[k]:null))}
    }
    const assets=JSON.parse(bundle.files.get('assets/index.json')?.toString()??'null');if(!Array.isArray(assets)||assets.length!==bundle.counts.originals)throw new Error('Original inventory mismatch')
    for(const a of assets){if(!/^[a-f0-9]{64}$/.test(a.hash)||a.path!=='assets/'+a.hash+'.bin'||typeof a.mime!=='string')throw new Error('Invalid original record');const b=bundle.files.get(a.path);if(!b||hash(b)!==a.hash)throw new Error('Original checksum mismatch');l.db.prepare('INSERT INTO originals VALUES(?,?,?)').run(a.hash,a.mime,b)}

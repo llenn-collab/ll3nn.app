@@ -10,11 +10,12 @@ export function gridShape(n:number){
  const rows=Math.ceil((Math.sqrt(1+4*n)-1)/2)
  return {columns:rows+1,rows}
 }
-export function compactGrid<T extends LayoutRect>(nodes:T[],origin:{x:number;y:number},gap=13):T[]{
+export function compactGrid<T extends LayoutRect>(nodes:T[],origin:{x:number;y:number},gap:GapRule<T>=13):T[]{
  if(!nodes.length)return []
- const {columns}=gridShape(nodes.length),widths=Array.from({length:columns},(_,c)=>Math.max(0,...nodes.filter((_,i)=>i%columns===c).map(n=>n.width)))
- const xs=widths.map((_,i)=>origin.x+widths.slice(0,i).reduce((a,b)=>a+b+gap,0)),ys=xs.map(()=>origin.y)
- return nodes.map((n,i)=>{const c=i%columns,result={...n,x:xs[c],y:ys[c]};ys[c]+=n.height+gap;return result})
+ const {columns}=gridShape(nodes.length),bands=Array.from({length:columns},(_,c)=>nodes.filter((_,i)=>i%columns===c)),widths=bands.map(b=>Math.max(0,...b.map(n=>n.width)))
+ const xs=[origin.x];for(let i=1;i<columns;i++)xs.push(xs[i-1]+widths[i-1]+bandGap(gap,'x',bands[i-1],bands[i]))
+ const ys=xs.map(()=>origin.y)
+ return nodes.map((n,i)=>{const c=i%columns,result={...n,x:xs[c],y:ys[c]};ys[c]+=n.height+(nodes[i+columns]?pairGap(gap,'y',n,nodes[i+columns]):0);return result})
 }
 const other=(axis:Axis):Axis=>axis==='x'?'y':'x'
 const length=(axis:Axis):'width'|'height'=>axis==='x'?'width':'height'
@@ -26,11 +27,14 @@ function checkLocks<T extends LayoutRect>(before:T[],after:T[]){
  for(const n of before)if(n.locked&&!same(n,after.find(a=>a.id===n.id)!))throw new Error('Locked material blocks arrangement')
  return after
 }
-const line=<T extends LayoutRect>(items:T[],axis:Axis,gap:number):T[]=>{
+export type GapRule<T extends LayoutRect=LayoutRect>=number|((axis:Axis,before:T,after:T)=>number)
+const pairGap=<T extends LayoutRect>(rule:GapRule<T>,axis:Axis,a:T,b:T)=>typeof rule==='number'?rule:rule(axis,a,b)
+const bandGap=<T extends LayoutRect>(rule:GapRule<T>,axis:Axis,a:T[],b:T[])=>typeof rule==='number'?rule:Math.max(0,...a.flatMap(p=>b.map(q=>pairGap(rule,axis,p,q))))
+const line=<T extends LayoutRect>(items:T[],axis:Axis,gap:GapRule<T>):T[]=>{
  if(!items.length)return []
  const sorted=[...items].sort(compare(axis)),cross=other(axis)
  let next=sorted[0][axis];const align=Math.min(...sorted.map(p=>p[cross]))
- return sorted.map(n=>{const p={...n,[axis]:next,[cross]:align};next+=n[length(axis)]+gap;return p})
+ return sorted.map((n,i)=>{const p={...n,[axis]:next,[cross]:align};next+=n[length(axis)]+(sorted[i+1]?pairGap(gap,axis,n,sorted[i+1]):0);return p})
 }
 const banded=<T extends LayoutRect>(items:T[],axis:Axis,tolerance:number):T[][]=>{
  const cross=other(axis),out:T[][]=[]
@@ -40,13 +44,13 @@ const banded=<T extends LayoutRect>(items:T[],axis:Axis,tolerance:number):T[][]=
  }
  return out
 }
-export function tidyUnits<T extends LayoutRect>(items:T[],gap=13):T[]{
+export function tidyUnits<T extends LayoutRect>(items:T[],gap:GapRule<T>=13):T[]{
  if(items.length<2)return items.map(n=>({...n}))
  // A compact grid is recognized by aligned column tops and exact vertical gaps.
  const columns=banded(items,'y',.001)
- const aligned=columns.length>=2&&columns.some(c=>c.length>=2)&&columns.every(c=>close(c[0].y,Math.min(...items.map(n=>n.y)))&&[...c].sort(compare('y')).slice(1).every((n,i,a)=>{const prev=[...c].sort(compare('y'))[i];return close(n.y-prev.y-prev.height,gap)}))
+ const aligned=columns.length>=2&&columns.some(c=>c.length>=2)&&columns.every(c=>close(c[0].y,Math.min(...items.map(n=>n.y)))&&[...c].sort(compare('y')).slice(1).every((n,i,a)=>{const prev=[...c].sort(compare('y'))[i];return close(n.y-prev.y-prev.height,pairGap(gap,'y',prev,n))}))
  const colWidths=columns.map(c=>Math.max(...c.map(n=>n.width)))
- if(aligned&&columns.slice(1).every((c,i)=>close(c[0].x-columns[i][0].x-colWidths[i],gap)))return items.map(n=>({...n}))
+ if(aligned&&columns.slice(1).every((c,i)=>close(c[0].x-columns[i][0].x-colWidths[i],bandGap(gap,'x',columns[i],c))))return items.map(n=>({...n}))
  const minX=Math.min(...items.map(n=>n.x)),minY=Math.min(...items.map(n=>n.y))
  const tolerance=Math.max(8,Math.min(34,Math.min(...items.map(n=>Math.min(n.width,n.height)))*.25))
  const rows=banded(items,'x',tolerance),cols=banded(items,'y',tolerance)
@@ -55,15 +59,15 @@ export function tidyUnits<T extends LayoutRect>(items:T[],gap=13):T[]{
  else if(cols.length===1)planned=line(items,'y',gap)
  else if(rows.length<=3&&rows.every(r=>r.length>=2)){
   let y=minY
-  planned=rows.flatMap(r=>{const row=line(r,'x',gap).map(n=>({...n,y}));y+=Math.max(...r.map(n=>n.height))+gap;return row})
+  planned=rows.flatMap((r,i)=>{const row=line(r,'x',gap).map(n=>({...n,y}));y+=Math.max(...r.map(n=>n.height))+(rows[i+1]?bandGap(gap,'y',r,rows[i+1]):0);return row})
  }else if(cols.length<=3&&cols.every(c=>c.length>=2)){
   let x=minX
-  planned=cols.flatMap(c=>{const column=line(c,'y',gap).map(n=>({...n,x}));x+=Math.max(...c.map(n=>n.width))+gap;return column})
+  planned=cols.flatMap((c,i)=>{const column=line(c,'y',gap).map(n=>({...n,x}));x+=Math.max(...c.map(n=>n.width))+(cols[i+1]?bandGap(gap,'x',c,cols[i+1]):0);return column})
  }else planned=compactGrid([...items].sort(compare('y')),{x:minX,y:minY},gap)
  // Deterministic order independent of selection order. A plan cannot move locked units.
  return checkLocks(items,planned)
 }
-export function planReorder<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:'swap'|'before'|'after',axis:Axis,gap=13):T[]{
+export function planReorder<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:'swap'|'before'|'after',axis:Axis,gap:GapRule<T>=13):T[]{
  const sorted=[...items].sort(compare(axis)),from=sorted.findIndex(p=>p.id===movingId),to=sorted.findIndex(p=>p.id===targetId)
  if(from<0||to<0||from===to)throw new Error('Invalid reorder targets')
  const ordered=[...sorted]
@@ -78,7 +82,7 @@ export function planReorder<T extends LayoutRect>(items:T[],movingId:string,targ
   ordered.splice(index,0,moving)
  }
  let pos=sorted[0][axis]
- const result=ordered.map(p=>{const r={...p,[axis]:pos};pos+=p[length(axis)]+gap;return r})
+ const result=ordered.map((p,i)=>{const r={...p,[axis]:pos};pos+=p[length(axis)]+(ordered[i+1]?pairGap(gap,axis,p,ordered[i+1]):0);return r})
  return checkLocks(items,result)
 }
 
@@ -146,7 +150,7 @@ export function dropTarget<T extends LayoutRect>(items:T[],movingId:string,point
  }
  return null
 }
-export function planDrop<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:DropMode,gap=13):T[]{
+export function planDrop<T extends LayoutRect>(items:T[],movingId:string,targetId:string,mode:DropMode,gap:GapRule<T>=13):T[]{
  const axis=arrangementAxis(items)
  if(axis!=='grid')return planReorder(items,movingId,targetId,mode,axis,gap)
  const sorted=[...items].sort(compare('y')),from=sorted.findIndex(n=>n.id===movingId),to=sorted.findIndex(n=>n.id===targetId)
@@ -166,6 +170,13 @@ export type LayoutChange={id:string;expected:{x:number;y:number;width:number;rev
 
 // Measured pre-edit heights and the post-edit height are world units, not screen pixels.
 export type ReflowMeasurement={before:Record<string,number>;after:number}
+export function validateReflowMeasurement(value:unknown):ReflowMeasurement{
+ const valid=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=100000
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>k!=='before'&&k!=='after'))throw Error('Invalid reflow measurement')
+ const {before,after}=value as ReflowMeasurement
+ if(!before||typeof before!=='object'||Array.isArray(before)||!Object.values(before).every(valid)||!valid(after))throw Error('Invalid reflow measurement')
+ return {before,after}
+}
 // Collective scale changes only the selected members.
 type ScaleMember=LayoutRect&{groupId:string|null;groupPath?:string|null;sectionId?:string|null}
 export function planCollectiveScale<T extends ScaleMember>(items:T[],ids:string[],anchor:{x:number;y:number},delta:{x:number;y:number},factor:number,afterHeights?:Record<string,number>):T[]{

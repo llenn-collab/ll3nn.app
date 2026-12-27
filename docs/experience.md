@@ -1,5 +1,9 @@
 # Private Intelligence System experience
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
+> Round 10: owner rejects artificial-looking navigation prototypes and defers navigation/sidebar redesign; keep existing navigation experience. Focus patch on finalized non-navigation upgrades. [Architecture](post-v1.3-patch-architecture.md).
+
 > Historical interview sketch (through round fifteen). Superseded for implementation by [the current product brief](../bundle/product.md) and [current release status](current-state.md). Do not treat the earlier first-trial proposal as a current requirement.
 
 The purpose is to improve how the owner thinks, develops ideas and acts, from a quick errand to a years-long investigation. A central test is whether the owner can discover a useful indirect connection without repeating the work of linking everything by hand.

@@ -153,18 +153,3 @@ test('closing the focused pane restores trigger focus and palette Escape restore
   expect(execute(l,{type:'uiSettings'}).canvasPanel).toBe('details')
  }finally{cleanup();l.close()}
 })
-test('Fibonacci shortcut and Thread Details toggle are scoped to the current workspace',()=>{
- const {l,w}=setup()
- try{
-  const r=render(<Shell/>)
-  fireEvent.keyDown(window,{key:'i',metaKey:true,shiftKey:true})
-  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces).toEqual({[w.id]:true})
-  fireEvent.keyDown(window,{key:'i',metaKey:true,shiftKey:true,repeat:true})
-  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces).toEqual({[w.id]:true})
-  fireEvent.click(r.getByText('Universe two'))
-  const other=l.listWorkspaces().find(x=>x.id!==w.id)!
-  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces[other.id]).toBeUndefined()
-  fireEvent.keyDown(window,{key:'i',metaKey:true,shiftKey:true})
-  expect(execute(l,{type:'uiSettings'}).fibonacciMovementWorkspaces).toEqual({[w.id]:true,[other.id]:true})
- }finally{cleanup();l.close()}
-})

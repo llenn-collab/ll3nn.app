@@ -1,5 +1,6 @@
+import {aligned,gap,type RhythmBox} from '../core/rhythm'
+import type {SpacingProfile} from '../core/typography'
 import {groupLocked,pathOf} from '../core/groups'
-import {resolveMovement,type MovementMode} from '../core/movement'
 import type {Anchor,ConnectionStyle,Section} from '../core/types'
 import type {SnapMode} from '../core/preferences'
 import {toWorld,type Point,type Camera} from './camera'
@@ -22,8 +23,7 @@ export function nearestSpatial(items:(Rect&{id:string})[],origin:Point,direction
  }return best
 }
 export type Guide={axis:'x'|'y';at:number}
-export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number,movementMode:MovementMode='free'):{delta:Point;guides:Guide[]}{
- if(movementMode==='fibonacci')return {delta:resolveMovement(raw,movementMode),guides:[]}
+export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,mode:SnapMode,gridSpacing:number):{delta:Point;guides:Guide[]}{
  const delta={...raw},guides:Guide[]=[]
  if(gridSpacing>0){delta.x=Math.round((moving.x+raw.x)/gridSpacing)*gridSpacing-moving.x;delta.y=Math.round((moving.y+raw.y)/gridSpacing)*gridSpacing-moving.y}
  if(mode==='off'||gridSpacing>0)return {delta,guides}
@@ -44,6 +44,37 @@ export function snapMovement(moving:Rect,targets:Rect[],raw:Point,scale:number,m
   if(best<=threshold){delta[axis]+=offset;guides.push({axis,at})}
  }
  return {delta,guides}
+}
+// Role gaps override ordinary snapping only on the attracted axis.
+export function snapRoleGap(moving:RhythmBox,peers:readonly RhythmBox[],raw:Point,zoom:number,profile:SpacingProfile,tolerance=9):{delta:Point;guides:Guide[]}|null{
+ if(!profile.magnetic||moving.locked||!Number.isFinite(zoom)||zoom<=0)return null
+ const threshold=tolerance/Math.max(.05,zoom),delta={...raw},guides:Guide[]=[]
+ const rect={...moving,x:moving.x+raw.x,y:moving.y+raw.y}
+ for(const axis of ['x','y'] as const){
+  const dim=axis==='x'?'width':'height'
+  const eligible=peers.filter(p=>p.id!==moving.id&&p.context===moving.context&&aligned(rect,p,axis))
+  const options=eligible.flatMap(p=>{
+   const before=p[axis]+p[dim]<=rect[axis]+threshold,after=p[axis]>=rect[axis]+rect[dim]-threshold
+   return [
+    ...(before?[{p,at:p[axis]+p[dim]+gap(profile,axis,p,moving),side:1}]:[]),
+    ...(after?[{p,at:p[axis]-rect[dim]-gap(profile,axis,moving,p),side:-1}]:[])
+   ]
+  }).filter(o=>Math.abs(o.at-rect[axis])<=threshold&&!eligible.some(q=>q.id!==o.p.id&&(
+    o.side===1?q[axis]>=o.p[axis]+o.p[dim]&&q[axis]<o.at+rect[dim]:
+    q[axis]+q[dim]<=o.p[axis]&&q[axis]+q[dim]>o.at
+  ))).sort((a,b)=>Math.abs(a.at-rect[axis])-Math.abs(b.at-rect[axis])||a.p.id.localeCompare(b.p.id)||a.side-b.side)
+  const best=options[0]
+  if(best){delta[axis]=best.at-moving[axis];guides.push({axis,at:best.side===1?best.at:best.at+rect[dim]})}
+ }
+ return guides.length?{delta,guides}:null
+}
+export function snapRhythmMovement(moving:Rect,targets:Rect[],raw:Point,zoom:number,mode:SnapMode,gridSpacing:number,role:RhythmBox|undefined,peers:readonly RhythmBox[],profile:SpacingProfile){
+ const ordinary=snapMovement(moving,targets,raw,zoom,mode,gridSpacing)
+ if(!role)return ordinary
+ const magnetic=snapRoleGap(role,peers,raw,zoom,profile,mode==='subtle'?4:mode==='strong'?14:9)
+ if(!magnetic)return ordinary
+ for(const g of magnetic.guides)ordinary.delta[g.axis]=magnetic.delta[g.axis]
+ return {delta:ordinary.delta,guides:[...ordinary.guides.filter(g=>!magnetic.guides.some(m=>m.axis===g.axis)),...magnetic.guides]}
 }
 export function connectionPath(a:Point,b:Point,route:ConnectionStyle['route']='curved'){
  if(route==='straight')return `M ${a.x} ${a.y} L ${b.x} ${b.y}`
@@ -82,7 +113,7 @@ export function sectionLocked(sections:Section[],id:string|null|undefined):boole
  while(id){if(seen.has(id))return true;seen.add(id);const s=byId.get(id);if(!s)return true;if(s.locked)return true;id=s.parentId}
  return false
 }
-export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize',movementMode:MovementMode='free'){
+export function sectionDrag(view:import('../core/types').WorkspaceView,id:string,screenDelta:Point,scale:number,mode:'move'|'resize'){
  const all=view.sections??[],root=all.find(s=>s.id===id)
  if(!root||!Number.isFinite(scale)||scale<=0||![screenDelta.x,screenDelta.y].every(Number.isFinite))throw new Error('Invalid section gesture')
  const descendants=new Set([id])
@@ -90,8 +121,7 @@ export function sectionDrag(view:import('../core/types').WorkspaceView,id:string
  const items=view.placements.filter(p=>p.sectionId&&descendants.has(p.sectionId))
  const groups=new Set(items.map(p=>p.groupId).filter(Boolean))
  if(sectionLocked(all,id)||all.some(s=>descendants.has(s.id)&&s.locked)||view.placements.some(p=>(items.includes(p)||p.groupId&&groups.has(p.groupId))&&(p.locked||groupLocked(p)||sectionLocked(all,p.sectionId))))throw new Error('Unlock protected section material before arranging')
- let dx=screenDelta.x/scale,dy=screenDelta.y/scale
- if(mode==='move'){const planned=resolveMovement({x:dx,y:dy},movementMode);dx=planned.x;dy=planned.y}
+ const dx=screenDelta.x/scale,dy=screenDelta.y/scale
  const patch:import('../core/types').SectionPatch=mode==='move'?{x:root.x+dx,y:root.y+dy}:{width:Math.max(80,Math.min(100000,root.width+dx)),height:Math.max(60,Math.min(100000,root.height+dy))}
  const sections=new Map<string,Partial<Section>>(),placements=new Map<string,Partial<import('../core/types').Geometry>>()
  if(mode==='move'){

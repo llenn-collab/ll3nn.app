@@ -14,7 +14,7 @@ The original T3 kit is at the repository's ignored upgrade-handoff/T3 Code/T3-Co
 
 CUA Driver 0.73.7 on macOS: evidence under ignored app/out/v040-evidence/cua and phase1. Baseline and candidate captured via actual native windows, not fabricated screenshots. Reference 03-settings/rendered-dark.png compared at native scale; supplied specimen is General page, candidate Typography page (different contents, not pixel-parity). Corrected content-side header/navigation and switch thumb color after first comparison. Subsequent captures and remaining differences belong in execution ledger.
 
-Release evidence: app/out/v040-evidence/release includes actual typography, settings, review, structured content, import, fullscreen and Details screenshots. See [candidate handback](release-v0.4.0.md).
+Release evidence: app/out/v040-evidence/release includes actual typography, settings, review, structured content, import, fullscreen and Details screenshots. See candidate handback (historical; `git show adeee43:app/docs/release-v0.4.0.md`).
 
 
 ## v0.5.2 component migration

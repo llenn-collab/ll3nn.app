@@ -6,9 +6,13 @@ access_tier: private
 
 # ll3nn — Product decisions in progress
 
-## Owner amendment · 2026-12-26
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](../docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
 
-The [revised movement contract](../docs/v1.3-fibonacci-movement.md) supersedes earlier requirements for global Fibonacci gap compliance, normalization, solver-driven reflow and spacing settings. Fibonacci is an optional per-workspace drag mode; free placement remains the default. Adaptive text sizing remains accepted, including manual width recovery. Earlier interview text is historical where it conflicts with this amendment.
+## Current patch · owner scope, 2026-12-27
+
+The [decision ledger](../docs/post-v1.3-feedback-interview.md) and [patch architecture](../docs/post-v1.3-patch-architecture.md) supersede conflicting older requirements. Owner approved implementation of the finalized non-navigation upgrades in the [implementation plans](../docs/superpowers/plans/2026-12-27-post-v13-index.md).
+
+Retire Fibonacci movement entirely; Option-only rounded distance labels, simplified Section settings, 40px header and consistent project monograms. Duplicate selected structures recursively once with independent editable identities, internal edges and atomic undo. General settings use existing routes. New tables are plain cells with centered picker, contextual gear and safe resize/edit/paste; legacy conversion deferred. Whole-box roles use configurable golden-ratio sizing and monochrome opacity, Special subtype-specific pastel/marker styling and integrated code editing, project-specific golden-ratio magnetic gaps and local reflow. Navigation/sidebar/lifecycle and heading navigation are deferred; existing behavior remains. No production change yet.
 
 ## Owner amendment · PR 2
 
@@ -52,7 +56,7 @@ Stop refining a working action once correctness, persistence and applicable undo
 
 ### First hands-on workflow · Q105
 
-Create a Universe, capture material, pull a selection into a Canvas, arrange and edit it locally, push changes for review, accept and reopen both workspaces with relationships intact. This validates one complete journey. On 2026-12-21 the owner ended advance questioning and delegated remaining gaps to engineering judgment. Use the [execution plan](execution-plan.md) for build order and refine through use.
+Create a Universe, capture material, pull a selection into a Canvas, arrange and edit it locally, push changes for review, accept and reopen both workspaces with relationships intact. This validates one complete journey. On 2026-12-21 the owner ended advance questioning and delegated remaining gaps to engineering judgment. Use the execution plan (historical; `git show adeee43:bundle/execution-plan.md`) for build order and refine through use.
 
 ### Scale and text editing · Q112–113
 

@@ -1,24 +1,51 @@
 # ll3nn Mac v1 execution ledger
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](../../docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
+Task 14 — transactional rhythm profiles verified: 362/362 tests across 96 suites, typecheck, signed native fixture. Exact 13-unit attraction at .5/1/2 zoom, measured edit shift 199.265625, role gaps21/8, scoped gap34/reset21 and unchanged other project. Estimator regression corrected. No production access/install.
+
+
+Task 13 — local role reflow verified: 357/357 tests across 95 suites, 44 targeted, typecheck and diff check. Atomic text/role/geometry Undo, nested frame reconciliation, protected run warning and role-aware arrangement. Native profile/measurement verification next.
+
+
+Task 12 — magnetic role snapping verified: 350/350 tests across 94 suites, 31 targeted, typecheck and diff check. World gaps at .5/1/2 zoom, same-context anchors and ordinary alignment fallback. Reflow/reorder integration and native fixture follow.
+
+
+Task 11 — pure role-gap and adjacency planner: 346/346 tests, 93 suites and typecheck. Deterministic old-profile runs, directional/subtype gaps, anchor preservation and blocked components. Runtime snapping/reflow remains subsequent tasks.
+
+
+Task 10 — unified Code editor and Typography settings: 341/341 tests across 92 suites, typecheck and signed native fixture passed. Live role preview, scoped profile controls, searchable language registry, source-preserving switch and native IME; light/dark screenshots inspected. Local lexical highlighting, no execution/new dependency. Geometry transactions pending rhythm increments.
+
+
+Task 9 — role assignment and Special presentation: 338/338 tests across 90 suites; 19 targeted, typecheck and diff check passed. Batch Undo, content-preserving ordinary roles, deliberate Code conversion, inherited rendering and inline formatting gate. Final code/settings UI and rhythm integration pending.
+
+
+Task 8 — typography profile resolution: 331/331 tests across 88 suites; typecheck, scoped override validation and diff check passed. Golden-ratio size defaults, directional spacing matrices and project/workspace isolation; UI integration pending.
+
+
+Task 7 — additive typography storage verified: 327/327 tests, typecheck, exact schema9 backup and schema10 migration, prior revision/commit preservation, portable and recovery roundtrips. No production migration.
+
+
+Task 6 — Table picker and contextual settings complete: 322/322 tests, typecheck, packaged native fixture and screenshot review passed; centered 8×8 picker, revision-checked dimensions, confirmation, protected-selection gate, Trash/Undo. No production install.
+
+
+Post-v1.3 Tables Task 2 verified: cell-only grid with selected/edit modes, caret, native row insertion/newline, bounded confirmed paste, content-driven widths/heights and read-only locked state. Full 320/320 (85 suites), TypeScript, signed packaged native fixture; real long row 176.39 vs 32.5px, 360px column, no clipping. Legacy route unchanged.
+
+Post-v1.3 Tables Task 1 verified: explicit simple format and pure bounded cell operations; legacy metadata and native portable history intact. TypeScript, 19 targeted, full 316/316 (84 suites). New renderer is Task 2; no install.
+
+Post-v1.3 Chrome Task 3 verified: General preferences replace Local library; startup/workspace/project/name/capture/camera/panel and existing supported preview/browser defaults. Real command-backed renderer fixture, 12 targeted tests, full 312/312 (83 suites), typecheck. No new navigator or sidebar/status change.
+
+Post-v1.3 Chrome Task 2 verified on isolated branch: Section Title/Color swatch/Parent/Save/Delete only; 40 CSS px header and exact project monogram color. RED 3, GREEN full 306/306 (81 suites), typecheck, signed package, 16/16 real native synthetic header cases. Existing navigation unchanged.
+
+Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut and setting removed; Option-only measurements with integer labels and release/blur cleanup. RED 2 intended failures; GREEN 6 targeted tests; TypeScript and full 302/302 (80 suites) passed. No production install or library access.
+
+Cleanup verification (2026-12-27): TypeScript typecheck passed; full disposable-fixture suite passed 299/299 tests across 79 files (exit 0). Removed 18 stale Markdown files and three rejected HTML specimens; retired four net obsolete test cases while preserving the general mutation regression and live legacy compatibility. No production source, schema, package, installed app or library changes.
+
+**Current scope:** Navigation/sidebar redesign deferred; see [patch architecture](../../docs/post-v1.3-patch-architecture.md) and [plan index](../../docs/superpowers/plans/2026-12-27-post-v13-index.md). The interview ledger is the single historical record of rounds; the installed baseline remains v1.3.0/schema 9.
+
 ## 2026-12-26 · v1.3.0 accepted and installed
 
 Owner approved interactive design-reference scope (#27), release acceptance (#26), and local installation. Wayfinder #16 accepted 11/11; exhaustive T3 parity is separately tracked in #52. Installed signed v1.3.0 from the verified PR #50–51 candidate at the stable canonical path. Schema 8→9 migration, integrity and foreign-key checks, two pre-upgrade backups, running process, strict signature and single Spotlight-visible v1.3.0 application verified. v1.2.0 retained as a hidden rollback bundle. [Release evidence](../../docs/v1.3-release-gate.md). Earlier checkpoints are historical.
-
-## 2026-12-26 · PR 4 — Integrated release candidate
-
-All 17 fresh technical gates passed, including 303 tests across 79 suites, migration/restore/rollback, signed versioned ARM64 package, native interaction checks, and 36 matched native header states. [Release matrix](../../docs/v1.3-release-gate.md). #27 scope acceptance and explicit #26 owner sign-off remain. No production access or installation.
-
-## 2026-12-26 · PR 3 — Contextual controls and T3 catalogue
-
-Shared structural predicates, sibling-section grouping, section gear, blank retargeted explanations, corrected project identity and interactive local-only source catalogue. Typecheck, 303/303 tests, package, pinned resolver replay, native Canvas/Universe contextual controls and native catalogue passed. [Evidence and remaining #27 scope](../../docs/v1.3-contextual-design-kit.md). No production access or installation.
-
-## 2026-12-26 · PR 2 — Unified membership and material-only transfer
-
-Typed membership planning now covers group, section and root drops, including last-member transfer and deterministic connection consolidation/archive. Pull and Push transfer material only; local connections and destination membership are retained. Normal UI no longer requires merge/inheritance review dialogs. Typecheck, 299/299 tests (78 suites), versioned ARM64 packaging and both packaged Canvas/Universe interaction checks passed. See [revised contract and evidence](../../docs/v1.3-unified-membership.md). No production library access or installation.
-
-## 2026-12-26 · PR 1 — Fibonacci movement
-
-The owner superseded global Fibonacci spacing with opt-in workspace movement; accepted the existing adaptive text sizing. The global solver, normalization, spacing presets and gap enforcement are removed. Thread Details and the configurable Command-Shift-I shortcut toggle movement; the default is off. Existing coordinates and text sizing are retained. See [revised contract and acceptance evidence](../../docs/v1.3-fibonacci-movement.md). Typecheck, 295/295 tests (78 suites), macOS arm64 packaging and both packaged Canvas and Universe interaction checks passed. No production installation or library access.
 
 ## 2026-12-26 · Wayfinder #21 field conflict resolution
 
@@ -142,7 +169,7 @@ Owner requested a clean halt; do not continue feature work until instructed. Bra
 - Last interrupted task: scale benchmark could not reach the CUA daemon because isolated HOME changed its socket path. Patched scripts/release-scale-cua.py to accept an explicit LL3NN_CUA_SOCKET while the app keeps its isolated HOME. Ran baseline and candidate sequentially using copied bundles and identical deterministic schema-3 fixtures (same source hash). Open/zoom/fit/search passed at 2500 and 10000; origin lookup inconsistently failed. Wall times and main process RSS in scale-baseline.log and scale-candidate.log; not renderer frame timings. No claim of full scale certification.
 - CUA prior release step reports include structured elements, Details, Requests and Push, settings, import and fullscreen. New fixture keyboard-create, keyboard-connect, keyboard-group-search, keyboard-undo, keyboard-redo, reopen-connected-details and quit JSON/screenshot evidence. Verified two authored notes, one edge, group ID, undo removal and redo restoration, abandoned empty box removed, reopened persisted graph and Details count. Search field input was observed; not an exhaustive search journey.
 - scripts/release-rollback.cjs passed signature-checked replacement, injected replacement failure/rollback, schema-3 to schema-7 migration and rollback against unchanged separate schema-3 recovery copy; installed app untouched. See rollback.log.
-- [Candidate handback](release-v0.4.0.md) lists results, limitations and local package path. [Contracts](../contracts/README.md) contain interchange and CLI/MCP usage. Remaining feature and verification gaps are explicit; no claim of publish-ready release. No personal data opened or synced. Main unchanged.
+- Candidate handback (historical; `git show adeee43:app/docs/release-v0.4.0.md`) lists results, limitations and local package path. [Contracts](../contracts/README.md) contain interchange and CLI/MCP usage. Remaining feature and verification gaps are explicit; no claim of publish-ready release. No personal data opened or synced. Main unchanged.
 
 ## Version-labelled macOS builds (23 Dec 2026)
 Owner requested visibly distinct version names. The running candidate was quit normally; its generated bundle is now `app/out/ll3nn-darwin-arm64/ll3nn v0.4.0.app` with CFBundleDisplayName ll3nn v0.4.0. The unversioned generated duplicate was retired after the staged labelled copy was signed and verified. The previous installed `ll3nn.app` (0.3.0) is unchanged. CFBundleName, identifier, executable and library identity are unchanged. npm run package now invokes the version-labelling postpackage hook, and the installer resolves the versioned output while retaining its canonical installed path. No production launch, migration or data access. The change is naming only, not a new release certification.
@@ -211,11 +238,11 @@ The fixture launcher ran phase0-verify with schema 7, subprocess isolation and e
 
 ## 2026-12-25 · v1.1 Requests development checkpoint
 
-Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See [Requests decision matrix and evidence](../../docs/v1.1-requests-checkpoint.md). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.
+Wayfinder #11 partial implementation on upgrade/v1.1 from 8c70d58. `npm run typecheck` and `npm test` passed (122 tests, 46 files). See Requests decision matrix and evidence (historical; `git show adeee43:docs/v1.1-requests-checkpoint.md`). No packaging, installation, publishing, migration or working-library access. Native and remaining Wayfinder gates remain open.
 
 ## 2026-12-25 · visible bounds checkpoint
 
-See [native geometry evidence](../../docs/v1.1-visible-bounds.md): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.
+See native geometry evidence (historical; `git show adeee43:docs/v1.1-visible-bounds.md`): confirmed Section pointer bug, confirmed excess Fit margin, measured fractional border boxes, two-pass Fit, explicit pending-save arrangement guard. 123 tests in 47 files; signature and canvas smoke passed. Disposable package only.
 ## 25 December 2026 · v1.1 interview opened
 
 Recorded the [upgrade board and Requests review](../../docs/v1.1-interview.md). Documentation only. No build, migration or fixture run.
@@ -278,16 +305,14 @@ Introduced the synthetic fixture manifest, Developer Mode read-only inspector an
 
 ### v1.3 integrated candidate (#16)
 
-Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. [Integration status and blockers](../../docs/v1.3-integration-status.md).
+Typecheck and 298/298 tests (77 suites) passed on the combined issue branches. No release or production changes. Integration status and blockers (historical; `git show adeee43:docs/v1.3-integration-status.md`).
 
 ### v1.3.0 release-gate candidate (#26)
 
 Schema 9 migration mirror and packaged rollback fixture verified, 299 tests in 78 suites, typecheck, exact-row restore, versioned arm64 package and strict signature passed. Integrated native comparison: 36/36 captures, zero hard geometry failures, 44 unresolved deviations, strict exit 1. See [release gate](../../docs/v1.3-release-gate.md). No installation.
 
+- Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.
 
-## 26 Dec — architecture 01 root spatial authority checkpoint
-Shared root collective/group/section translation, checked layout, nudge, Pull and single-item capture now use the existing solver via a common planning seam. 316 tests in 79 files and typecheck pass on the integration candidate. See [scope, evidence and remaining gates](../../docs/v1.3-spatial-authority.md). #28, #16 and #26 remain open; no native acceptance or release claimed.
+- Task 16: typed duplicateTargets transaction and legacy wrapper verified: 41 targeted tests before adding injected rollback/reopen test; final full 369 tests / 98 files; typecheck and diff check passed. New rows, revisions and edges commit once; undo/redo, protected ancestors, enclosing frame expansion, portable round-trip and failure after inserts verified. Older exact-detach and copied-lock expectations superseded by approved enclosing-context/unlocked-copy contract.
 
-
-### Candidate 02 — connection lifecycle (2026-12-26)
-Shared typed graph, live/historical nested-group transfer, conflict preview, explicit inheritance/archive and stale-review rejection implemented. Integration verification: 334/334 tests, 80 files; typecheck and phase-0 exact-row restore passed. See [../../docs/v1.3-connection-lifecycle.md](../../docs/v1.3-connection-lifecycle.md) for remaining acceptance; keep #21 open. Consolidate through #42 then #43, no individual constituent merges.
+- Task 17: unified Details, shortcut, palette, element/canvas context and section context dialog duplication. Select new roots, keep workspace and clear edit mode; undo prunes stale selected IDs. RED missing Details Duplicate, 25 targeted including context/palette tests, final full 371 tests / 99 files and typecheck; fresh signed fixture passed nested locked-root copy, three placements/two sections/two internal edges, originals unchanged, independent identities, unlocked copies, new root selection and native Undo/Redo. Screenshot exposed stale lock warning after successful copy, fixed and native reverified. Report /private/tmp/ll3nn-duplicate-DvGDG1/report.json. Section context dialog footer provides Duplicate separately from the gear fields.

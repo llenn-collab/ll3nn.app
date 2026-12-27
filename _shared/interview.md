@@ -1,6 +1,6 @@
 # Conduct the design interview
 
-**Inactive since 2026-12-21.** Resume only on explicit request. Use the [execution plan](../bundle/execution-plan.md) and engineering judgment for open details. The earlier process below is historical.
+**Inactive since 2026-12-21.** Resume only on explicit request. Use the execution plan (historical; `git show adeee43:bundle/execution-plan.md`) and engineering judgment for open details. The earlier process below is historical.
 
 Each agreement covers only the stated behavior. A recommendation remains open until accepted. Keep examples as tests of understanding. Record later corrections where the decision lives.
 

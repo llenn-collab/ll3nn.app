@@ -4,8 +4,32 @@ A private, hand-built map of the owner’s thinking across domains, used to deve
 
 ## Language
 
-**Fibonacci movement**
-An opt-in, workspace-local movement mode. Each axis of a drag is quantized independently to a signed Fibonacci displacement from its gesture origin; zero is valid. Neighbouring material is not repositioned.
+**Role-driven spacing**:
+The preferred separation between neighboring **text roles**, determined by their order, axis and the active spacing profile.
+
+**Spacing profile**:
+A configurable set of role-pair distances and magnetic spacing behavior for a project.
+
+**Text role**:
+The visual and spatial rank assigned to an entire text box: Heading, Subheading, Body copy or Special. Its inherited style and spacing express hierarchy without implying structural ownership.
+
+**Special**:
+A **text role** for distinct treatments of code, quotations, important conclusions, questions, insights, exceptions and principles. Each subtype can have a visual marker distinct from its authored content.
+
+**Duplicate**:
+An independent copy of selected material or a spatial structure, preserving its internal relationships without inheriting relationships to outside material. A duplicate is not another **appearance** of the original.
+
+**Unclassified workspace** (deferred lifecycle model):
+A workspace for which the owner has made no deliberate Working or Settled lifecycle decision.
+
+**Working workspace** (deferred lifecycle model):
+A workspace the owner has marked as actively developing; merely opening it does not make it Working.
+
+**Settled workspace** (deferred lifecycle model):
+A workspace the owner has intentionally marked as settled rather than actively developing. It remains available for later use.
+
+**Table**:
+A rectangular arrangement of editable cells with an owner-chosen number of rows and columns.
 
 **Spatial envelope**
 The visible outer boundary of an element, group or section used to determine its separation from neighboring units.

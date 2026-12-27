@@ -6,7 +6,7 @@ access_tier: private
 
 # Architecture comparison · Q107
 
-The [execution plan](execution-plan.md) uses Electron, React, TypeScript and SQLite to get a working build quickly. These are engineering defaults under the owner’s 2026-12-21 direction. No benchmarks have run.
+The execution plan (historical; `git show adeee43:bundle/execution-plan.md`) uses Electron, React, TypeScript and SQLite to get a working build quickly. These are engineering defaults under the owner’s 2026-12-21 direction. No benchmarks have run.
 
 ## Workload
 

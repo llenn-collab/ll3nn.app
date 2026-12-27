@@ -1,4 +1,7 @@
+import type {ReactNode} from 'react'
 import {Select,SelectTrigger,SelectValue,SelectPopup,SelectItem} from './select'
-export function SettingSelect({label,value,options,onChange}:{label:string;value:string;options:readonly {value:string;label:string}[];onChange:(v:string)=>void}){
- return <Select items={options} value={value} onValueChange={v=>{if(v!==null)onChange(v)}}><SelectTrigger aria-label={label}><SelectValue/></SelectTrigger><SelectPopup>{options.map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectPopup></Select>
+type Option={value:string;label:string}
+export function SettingSelect({label,value,options,onChange,renderOption}:{label:string;value:string;options:readonly Option[];onChange:(v:string)=>void;renderOption?:(option:Option)=>ReactNode}){
+ const current=options.find(o=>o.value===value)
+ return <Select items={options} value={value} onValueChange={v=>{if(v!==null)onChange(v)}}><SelectTrigger aria-label={label}><SelectValue>{renderOption&&current?renderOption(current):undefined}</SelectValue></SelectTrigger><SelectPopup>{options.map(o=><SelectItem key={o.value} value={o.value}>{renderOption?renderOption(o):o.label}</SelectItem>)}</SelectPopup></Select>
 }

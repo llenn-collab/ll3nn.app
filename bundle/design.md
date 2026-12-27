@@ -6,7 +6,13 @@ access_tier: private
 
 # ll3nn — Working experience map
 
-**Owner direction · 2026-12-21.** Follow the supplied T3 Code design system for the left sidebar, context chips, Settings and related controls. The movable canvas occupies the rest of the window. Text can start anywhere on it. FigJam and Figma inform spatial gestures. Review remains required across uses (Q56). See the [surface mapping](execution-plan.md) for implementation defaults.
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](../docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
+**Round 10:** Navigation/sidebar redesign deferred; all prior prototype directions are historical, not visual targets. Retain existing shell navigation, apply approved compact chrome and T3-based typography/Special/table/section controls. See [architecture](../docs/post-v1.3-patch-architecture.md).
+
+**Historical owner direction · 2026-12-26 (sidebar exploration deferred by Round 10).** The [post-v1.3 interview](../docs/post-v1.3-feedback-interview.md) opens a full sidebar UX/functionality redesign; T3 is an existing reference, not a restriction on sidebar exploration. Prioritize intuition and purpose; compare ten increasingly divergent HTML prototypes before selecting a production direction. Header is 40 CSS px, with consistent project color. Section settings retain Title, Color (swatch + label), Parent section, Save and destructive Delete.
+
+**Owner direction · 2026-12-21.** Follow the supplied T3 Code design system for the left sidebar, context chips, Settings and related controls. The movable canvas occupies the rest of the window. Text can start anywhere on it. FigJam and Figma inform spatial gestures. Review remains required across uses (Q56). See the surface mapping (historical; `git show adeee43:bundle/execution-plan.md`) for implementation defaults.
 
 Pan far from the origin and zoom in. Double-click blank space to type there. Insert a workspace chip, preview it, then dismiss. Open Settings and change appearance. Return to the same selection and zoom. Collapsing the sidebar gives the canvas more room without changing any saved positions.
 

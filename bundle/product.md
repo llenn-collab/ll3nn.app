@@ -6,9 +6,11 @@ access_tier: private
 
 # ll3nn — Product decisions in progress
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](../docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
 ## Current patch · owner scope, 2026-12-27
 
-The [decision ledger](../docs/post-v1.3-feedback-interview.md) and [patch architecture](../docs/post-v1.3-patch-architecture.md) supersede conflicting older requirements. Implement only finalized non-navigation upgrades after owner review of the [implementation plans](../docs/superpowers/plans/2026-12-27-post-v13-index.md).
+The [decision ledger](../docs/post-v1.3-feedback-interview.md) and [patch architecture](../docs/post-v1.3-patch-architecture.md) supersede conflicting older requirements. Owner approved implementation of the finalized non-navigation upgrades in the [implementation plans](../docs/superpowers/plans/2026-12-27-post-v13-index.md).
 
 Retire Fibonacci movement entirely; Option-only rounded distance labels, simplified Section settings, 40px header and consistent project monograms. Duplicate selected structures recursively once with independent editable identities, internal edges and atomic undo. General settings use existing routes. New tables are plain cells with centered picker, contextual gear and safe resize/edit/paste; legacy conversion deferred. Whole-box roles use configurable golden-ratio sizing and monochrome opacity, Special subtype-specific pastel/marker styling and integrated code editing, project-specific golden-ratio magnetic gaps and local reflow. Navigation/sidebar/lifecycle and heading navigation are deferred; existing behavior remains. No production change yet.
 

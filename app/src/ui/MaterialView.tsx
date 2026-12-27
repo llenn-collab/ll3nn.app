@@ -1,8 +1,11 @@
+import {SpecialAppearance,usePlacementTypography} from './SpecialAppearance'
+import type {EffectiveTypography} from '../core/typography'
 import {useEffect,useState} from 'react'
 import type {Placement,Reference,Workspace} from '../core/types'
 import {DocumentView} from './DocumentView'
-type Props={placement:Placement;workspaces:Workspace[];onPreview:(r:Reference)=>void;readonly?:boolean;externalLinks?:'preview'|'browser';onRefresh?:()=>void;mediaLoader?:(hash:string)=>Promise<string|null>}
-export function MaterialView({placement:p,workspaces,onPreview,readonly,onRefresh,mediaLoader,externalLinks='browser'}:Props){
+type Props={typography?:EffectiveTypography;placement:Placement;workspaces:Workspace[];onPreview:(r:Reference)=>void;readonly?:boolean;externalLinks?:'preview'|'browser';onRefresh?:()=>void;mediaLoader?:(hash:string)=>Promise<string|null>}
+export function MaterialView({placement:p,workspaces,onPreview,readonly,onRefresh,mediaLoader,typography:profile,externalLinks='browser'}:Props){
+ const typography=usePlacementTypography(p,profile)
  const [data,setData]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [aspect,setAspect]=useState(1),[retryKey,setRetryKey]=useState(0)
  const isVideo=p.kind==='link'&&!!p.url&&/(^https?:\/\/(www\.|m\.)?youtube\.com\/|^https?:\/\/youtu\.be\/)/i.test(p.url)
@@ -21,7 +24,7 @@ export function MaterialView({placement:p,workspaces,onPreview,readonly,onRefres
    else setData(await window.ll3nn.previewMedia(p.url,isVideo,true))
   }catch(e){setError(String(e))}finally{setBusy(false)}
  }
- if(p.kind==='text')return <DocumentView content={p.content} workspaces={workspaces} onPreview={onPreview}/>
+ if(p.kind==='text')return <SpecialAppearance placement={p} typography={typography}><DocumentView content={p.content} workspaces={workspaces} onPreview={onPreview}/></SpecialAppearance>
  const crop=p.crop,previewPreferred=externalLinks==='preview'&&!readonly&&!p.mediaHash&&(p.kind==='image'||isVideo)
  return <div className="material-view" onDoubleClick={e=>e.stopPropagation()}>
  {data?<div className="image-crop" style={crop?{aspectRatio:aspect*crop.w/crop.h}:undefined}><img src={data} alt={p.kind==='image'?'Stored or referenced image':'YouTube thumbnail'} draggable={false} onLoad={e=>setAspect(e.currentTarget.naturalWidth/e.currentTarget.naturalHeight)} onError={()=>setError('Image could not be decoded')} style={crop?{width:100/crop.w+'%',maxWidth:'none',transform:'translate('+(-crop.x*100)+'%, '+(-crop.y*100)+'%)'}:undefined}/></div>:p.kind==='image'?<div className="media-placeholder">{busy?'Retrieving image…':p.mediaHash?'Stored image unavailable':'Web image reference'}</div>:null}

@@ -1,5 +1,10 @@
 # ll3nn · Current development handoff
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](docs/post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
+Task 14 — transactional rhythm profiles verified: 362/362 tests across 96 suites, typecheck, signed native fixture. Exact 13-unit attraction at .5/1/2 zoom, measured edit shift 199.265625, role gaps21/8, scoped gap34/reset21 and unchanged other project. Estimator regression corrected. No production access/install.
+
+
 Task 13 — local role reflow verified: 357/357 tests across 95 suites, 44 targeted, typecheck and diff check. Atomic text/role/geometry Undo, nested frame reconciliation, protected run warning and role-aware arrangement. Native profile/measurement verification next.
 
 
@@ -53,3 +58,9 @@ v1.3.0 accepted and installed on 2026-12-26, schema 9; Wayfinder #16 11/11 accep
 ## Execution and safety
 
 Work only in this repository and follow [AGENTS.md](AGENTS.md). No data/ or private/ access in development; use isolated disposable fixtures, never the installed application/library. No external coding agents without owner permission. No automatic install, version bump, sync, publication or private archives. Preserve unrelated .enola/ and graft/ files. Old completed plans and superseded checkpoints are recoverable from Git history; the current plans are the only active delivery queue. Keep actual test evidence and owner acceptance separate; update [build notes](app/docs/build-notes.md), current state and [changes](changes.md) each turn.
+
+- Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.
+
+- Task 16: typed duplicateTargets transaction and legacy wrapper verified: 41 targeted tests before adding injected rollback/reopen test; final full 369 tests / 98 files; typecheck and diff check passed. New rows, revisions and edges commit once; undo/redo, protected ancestors, enclosing frame expansion, portable round-trip and failure after inserts verified. Older exact-detach and copied-lock expectations superseded by approved enclosing-context/unlocked-copy contract.
+
+- Task 17: unified Details, shortcut, palette, element/canvas context and section context dialog duplication. Select new roots, keep workspace and clear edit mode; undo prunes stale selected IDs. RED missing Details Duplicate, 25 targeted including context/palette tests, final full 371 tests / 99 files and typecheck; fresh signed fixture passed nested locked-root copy, three placements/two sections/two internal edges, originals unchanged, independent identities, unlocked copies, new root selection and native Undo/Redo. Screenshot exposed stale lock warning after successful copy, fixed and native reverified. Report /private/tmp/ll3nn-duplicate-DvGDG1/report.json. Section context dialog footer provides Duplicate separately from the gear fields.

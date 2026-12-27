@@ -111,10 +111,10 @@ export function estimateRoleHeight(p:Placement,profile:EffectiveTypography):numb
  const lineHeight=style.size*style.lineHeight
  const doc=readStructured(p.content)
  if(doc?.kind==='code'){
-  const lines=doc.source.split('\\n').reduce((n,line)=>n+(doc.wrap?Math.max(1,Math.ceil(line.length*style.size*.6/available)):1),0)
+  const lines=doc.source.split('\n').reduce((n,line)=>n+(doc.wrap?Math.max(1,Math.ceil(line.length*style.size*.6/available)):1),0)
   return Math.min(100000,Math.max(48,padding+inset+42+(doc.collapsed?0:Math.min(20,Math.max(3,lines+1))*lineHeight+16)))
  }
- const lines=documentText(p.content).split('\\n').reduce((n,line)=>n+Math.max(1,Math.ceil(Array.from(line).reduce((sum,ch)=>sum+Math.max(1,style.size*(/[^\\u0000-\\u00ff]/.test(ch)?1:/[MW@#]/.test(ch)?.88:/[il., ]/.test(ch)?.30:.56)+style.letterSpacing),0)/available)),0)
+ const lines=documentText(p.content).split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(Array.from(line).reduce((sum,ch)=>sum+Math.max(1,style.size*(/[^\u0000-\u00ff]/.test(ch)?1:/[MW@#]/.test(ch)?.88:/[il., ]/.test(ch)?.30:.56)+style.letterSpacing),0)/available)),0)
  return Math.max(p.widthMode==='auto'?36:48,padding+inset+lines*lineHeight)
 }
 export function roleGapRule<T extends LayoutRect>(profile:SpacingProfile,roles:readonly RhythmBox[],fallback=13){

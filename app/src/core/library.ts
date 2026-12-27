@@ -1,3 +1,4 @@
+import {planDuplicate,type DuplicateTarget,type DuplicateResult} from './duplicate'
 import {rhythmBox,rhythmContext,estimateRoleHeight,planRhythmReflow,roleGapRule} from './rhythm'
 import {validateReflowMeasurement} from './arrangement'
 import {planMembershipMove,type MembershipTarget} from './membership'
@@ -10,8 +11,8 @@ import {validatePortable,planPortableWorkspace,estimatePortableHeight,type Porta
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import {readStructured,structuredDocument} from './structured'
-import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,type RoleAssignment,type RoleMeasurement} from './typography'
-import {readUISettings,canvasSizes} from './preferences'
+import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,updateTypography,type TypographyPatch,type RoleAssignment,type RoleMeasurement} from './typography'
+import {readUISettings,updateUISettings,canvasSizes,type UISettings} from './preferences'
 import {planTextWidth,type SizingBox} from './textSizing'
 import { History } from './history'
 import {searchMaterial} from './search'
@@ -244,6 +245,45 @@ export class Library {
     const ui=readUISettings(this.getSetting('uiSettings',null)),nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
     return resolveTypography(ui,nav.membership?.[workspaceId]??null,workspaceId)
   }
+  updateTypographyProfile(patch:TypographyPatch):{ui:UISettings;blocked:string[]}{
+    const old=readUISettings(this.getSetting('uiSettings',null)),typography=updateTypography(old.typography,patch)
+    const nav=this.getSetting<{projects?:{id:string}[];membership?:Record<string,string>}>('navigation',{})
+    if(patch.scope==='project'&&!nav.projects?.some(p=>p.id===patch.id))throw Error('Unknown typography project')
+    if(patch.scope==='workspace')this.workspace(patch.id)
+    return this.applyTypographyPreferences(old,{...old,typography})
+  }
+  setUIPreferences(patch:Partial<UISettings>):UISettings&{layoutWarning?:string}{
+    if(Object.hasOwn(patch,'typography'))throw Error('Use scoped typography updates')
+    const old=readUISettings(this.getSetting('uiSettings',null)),next=updateUISettings(old,patch)
+    if(old.canvasFontSize===next.canvasFontSize&&old.codeFontSize===next.codeFontSize)return this.setSetting('uiSettings',next)
+    const result=this.applyTypographyPreferences(old,next)
+    return {...result.ui,...(result.blocked.length?{layoutWarning:'Spacing blocked by protected or neighbouring material'}:{})}
+  }
+  private applyTypographyPreferences(old:UISettings,next:UISettings):{ui:UISettings;blocked:string[]}{
+    const nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
+    const blocked=new Set<string>()
+    return this.db.transaction(()=>{
+      for(const w of this.listWorkspaces()){
+        const project=nav.membership?.[w.id]??null,prior=resolveTypography(old,project,w.id),after=resolveTypography(next,project,w.id)
+        const gapShape=(p:typeof prior)=>({horizontal:p.spacing.horizontal,vertical:p.spacing.vertical,special:p.spacing.special})
+        const spacingChanged=JSON.stringify(gapShape(prior))!==JSON.stringify(gapShape(after))
+        const placements=this.readWorkspace(w.id).placements
+        const geometryStyle=(p:Placement,profile:typeof prior)=>{const style=resolvePlacementStyle(profile,p,'light');return style?{size:style.size,weight:style.weight,italic:style.italic,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,pastel:profile.pastel&&effectiveRole(p)!=='heading'&&effectiveRole(p)!=='subheading'&&effectiveRole(p)!=='body'}:null}
+        const styleChanges=placements.filter(p=>effectiveRole(p)!==null&&JSON.stringify(geometryStyle(p,prior))!==JSON.stringify(geometryStyle(p,after)))
+        const changed=placements.filter(p=>effectiveRole(p)!==null&&(spacingChanged||styleChanges.some(q=>q.id===p.id))).map(p=>p.id)
+        if(!changed.length)continue
+        const snapshot=this.snapshot(w.id)
+        const plan=this.rhythmPlan(w.id,placements,placements,changed,undefined,prior,after)
+        this.applyRhythmChanges(plan.changes)
+        for(const id of plan.blocked)blocked.add(id)
+        const frameChanges=styleChanges.filter(p=>p.sectionId&&!this.ancestors(p.sectionId).some(s=>s.locked)).map(p=>p.id)
+        for(const p of styleChanges)if(p.sectionId&&this.ancestors(p.sectionId).some(s=>s.locked))blocked.add(p.id)
+        this.reconcileSections(w.id,snapshot,plan.heights,new Set(frameChanges))
+      }
+      this.setSetting('uiSettings',next)
+      return {ui:next,blocked:[...blocked].sort()}
+    })()
+  }
   private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
     // Q36: no fixed universal cap. Intrinsic measurement wins when the renderer
     // supplied one; otherwise the glyph estimate is the intrinsic width.
@@ -471,25 +511,24 @@ export class Library {
       return rows.map(p=>this.placement(p.id))
     },undefined,undefined,finalHeights,connectionChoices)
   }
-  duplicateSelection(ids:string[],exact=false){
-    const rows=exact?this.selection(ids):this.collective(ids),workspaceId=rows[0].workspaceId
+  duplicateSelection(ids:string[],exact=false){return this.duplicateTargets(ids.map(id=>({kind:'placement',id})),exact).placements}
+  duplicateTargets(targets:DuplicateTarget[],exact=false,heights:Record<string,number>={}):DuplicateResult{
+    if(!Array.isArray(targets)||!targets.length||targets.some(t=>!t||!['placement','section'].includes(t.kind)||typeof t.id!=='string'||t.kind!==targets[0].kind))throw Error('Select one kind of duplicate target')
+    const workspaces=targets.map(t=>t.kind==='placement'?this.row(t.id).workspaceId:this.sectionRow(t.id).workspaceId),workspaceId=workspaces[0]
+    if(workspaces.some(id=>id!==workspaceId))throw Error('Select material in one workspace')
+    const view=this.readWorkspace(workspaceId),profile=this.typography(workspaceId)
+    const plan=planDuplicate(view,targets,exact,{...Object.fromEntries(view.placements.map(p=>[p.id,estimateRoleHeight(p,profile)])),...heights},randomUUID)
     return this.mutate(workspaceId,()=>{
-      const copies=new Map<string,string>(),groups=new Map<string,string>()
-      const selectedPath=exact?this.selectedPaths(rows):pathOf
-      const x=Math.min(...rows.map(p=>p.x)),y=Math.min(...rows.map(p=>p.y)),right=Math.max(...rows.map(p=>p.x+p.width)),bottom=Math.max(...rows.map(p=>p.y+estimatePortableHeight(this.unpack(p))))
-      const view=this.readWorkspace(workspaceId),occupied=[...view.placements.map(p=>({...p,height:estimatePortableHeight(p)})),...(view.sections??[])]
-      const origin=nearestFreeOrigin({x:right+13,y},{width:right-x,height:bottom-y},occupied,13)
-      const dx=origin.x-x,dy=origin.y-y
-      for(const p of rows){
+      for(const s of plan.sections)this.insertSection(this.validateSection({...s,locked:0,collapsed:Number(s.collapsed)}))
+      for(const p of plan.placements){
         const itemId=randomUUID();this.db.prepare('INSERT INTO items VALUES(?)').run(itemId)
-        const revisionId=this.revision(itemId,this.revisionContent(p.revisionId))
-        const path=selectedPath(p)
-        const row:Row={...p,id:randomUUID(),itemId,revisionId,sharedRevisionId:revisionId,originId:null,originWorkspaceId:null,locked:path.length?p.locked:0,...remap(membership(path),groups,randomUUID),sectionId:null,x:p.x+dx,y:p.y+dy}
-        geometry(row);this.insertRow(row);copies.set(p.id,row.id)
+        const revisionId=this.revision(itemId,p.content)
+        const row={...this.toRow(p),itemId,revisionId,sharedRevisionId:revisionId,deletedAt:null}
+        geometry(row);this.insertRow(row)
       }
-      for(const c of this.readWorkspace(workspaceId).connections){const mapped=remapConnection(c,{placement:copies,group:groups});if(mapped)this.insertConnection({...mapped,id:randomUUID(),originId:null})}
-      return [...copies.values()].map(id=>this.placement(id))
-    })
+      for(const c of plan.connections)this.insertConnection(c)
+      return {placements:plan.placements.map(p=>this.placement(p.id)),sectionIds:plan.rootSectionIds}
+    },undefined,undefined,{...heights,...plan.copyHeights})
   }
   private storeOriginal(bytes:Buffer,_mime:string){
     const mime=imageMime(bytes),hash=createHash('sha256').update(bytes).digest('hex')
@@ -566,7 +605,7 @@ export class Library {
     let changed=true;while(changed){changed=false;for(const row of rows)if(row.parentId&&ids.has(row.parentId)&&!ids.has(row.id)){ids.add(row.id);changed=true}}
     return {ids,sections:rows.filter(r=>ids.has(r.id)),placements:this.rows(s.workspaceId).filter(p=>p.sectionId&&ids.has(p.sectionId))}
   }
-  private reconcileSections(id:string,before:Snapshot,heights?:Record<string,number>){
+  private reconcileSections(id:string,before:Snapshot,heights?:Record<string,number>,changedMaterial=new Set<string>()){
     if(!before.sections?.length)return
     const sections=this.sectionRows(id),rows=this.rows(id),live=new Map(rows.filter(p=>!p.deleted).map(p=>[p.id,p]))
     const affected=new Map<string,boolean>(),moved=new Set<string>()
@@ -582,7 +621,7 @@ export class Library {
         mark(next?.sectionId,false)
         moved.add(p.id)
       }
-      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||(p.revisionId!==next.revisionId||p.textRole!==next.textRole)&&!!heights?.[p.id])&&
+      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||changedMaterial.has(p.id)||(p.revisionId!==next.revisionId||p.textRole!==next.textRole)&&!!heights?.[p.id])&&
         !sections.some(s=>s.id===p.sectionId&&before.sections?.some(b=>b.id===s.id&&(b.x!==s.x||b.y!==s.y)))){
         mark(p.sectionId,false)
         moved.add(p.id)
@@ -596,6 +635,9 @@ export class Library {
         if(next)moved.add(next.id)
       }
     }
+    const oldPlacements=new Set(before.placements.map(p=>p.id)),oldSections=new Set(before.sections.map(s=>s.id))
+    for(const p of live.values())if(!oldPlacements.has(p.id)&&p.sectionId&&oldSections.has(p.sectionId)){mark(p.sectionId,false);moved.add(p.id)}
+    for(const s of sections)if(!oldSections.has(s.id)&&s.parentId&&oldSections.has(s.parentId)){mark(s.parentId,false);moved.add(s.id)}
     const removed=new Set<string>()
     for(const key of [...affected.keys()].sort((a,b)=>this.ancestors(b).length-this.ancestors(a).length)){
       const s=sections.find(t=>t.id===key)!

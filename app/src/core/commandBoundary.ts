@@ -1,5 +1,5 @@
 import {validateReflowMeasurement} from './arrangement'
-import {validateRoleAssignment,validateRoleMeasurement} from './typography'
+import {validateRoleAssignment,validateRoleMeasurement,updateTypography,defaultTypography,type TypographyPatch} from './typography'
 import type {Command} from './commands'
 type Rule=(value:unknown)=>boolean
 const string:Rule=v=>typeof v==='string'
@@ -36,7 +36,7 @@ const validators={
  connect:fields({fromId:string,toId:string},{explanation:string,fromKind:oneOf('placement','group','section'),toKind:oneOf('placement','group','section')}),ungroup:fields({ids:strings},{inheritorId:string,inheritance:object,connectionChoices:array}),removeConnection:id,removedConnections:id,trash:ids,restoreBin:ids,bin:id,clearBin:id,listCommits:id,
  commit:fields({id:string,label:string}),readCommit:id,pullFromCommit:fields({commitId:string,placementId:string,destination:string,geometry:object},{wholeGroup:boolean}),fork:fields({id:string,name:string},{commitId:string}),updatePush:fields({ids:strings,versions:object}),withdraw:fields({id:string,version:number}),
  addReference:fields({workspaceId:string,geometry:object,url:string,kind:oneOf('image','link')}),importImage:fields({workspaceId:string,geometry:object,bytes,mime:string}),repairOriginal:fields({id:string,bytes,mime:string,session:string}),
- editConnection:fields({id:string,explanation:string}),media:fields({hash:string}),crop:fields({id:string,crop:nullable(object)}),storage:empty,getPreferences:empty,uiSettings:empty,setUISettings:fields({patch:object}),theme:fields({value:oneOf('system','light','dark')}),activeWorkspace:id
+ editConnection:fields({id:string,explanation:string}),media:fields({hash:string}),crop:fields({id:string,crop:nullable(object)}),storage:empty,getPreferences:empty,uiSettings:empty,setTypography:fields({patch:validated(v=>updateTypography(defaultTypography,v as TypographyPatch))}),setUISettings:fields({patch:v=>object(v)&&!Object.hasOwn(v as object,'typography')}),theme:fields({value:oneOf('system','light','dark')}),activeWorkspace:id
 } satisfies Record<Command['type'],Fields>
 export function validateRendererCommand(value:unknown):Command{
  const invalid=()=>{throw Error('Invalid renderer command')}

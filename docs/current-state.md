@@ -1,5 +1,8 @@
 # Current implementation and verification status
 
+Task 14 — transactional rhythm profiles verified: 362/362 tests across 96 suites, typecheck, signed native fixture. Exact 13-unit attraction at .5/1/2 zoom, measured edit shift 199.265625, role gaps21/8, scoped gap34/reset21 and unchanged other project. Estimator regression corrected. No production access/install.
+
+
 Task 13 — local role reflow verified: 357/357 tests across 95 suites, 44 targeted, typecheck and diff check. Atomic text/role/geometry Undo, nested frame reconciliation, protected run warning and role-aware arrangement. Native profile/measurement verification next.
 
 

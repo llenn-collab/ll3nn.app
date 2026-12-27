@@ -10,8 +10,8 @@ import {validatePortable,planPortableWorkspace,estimatePortableHeight,type Porta
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import {readStructured,structuredDocument} from './structured'
-import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,type RoleAssignment,type RoleMeasurement} from './typography'
-import {readUISettings,canvasSizes} from './preferences'
+import {normalizeStoredRole,effectiveRole,resolvePlacementStyle,resolveTypography,validateRoleAssignment,validateRoleMeasurement,updateTypography,type TypographyPatch,type RoleAssignment,type RoleMeasurement} from './typography'
+import {readUISettings,updateUISettings,canvasSizes,type UISettings} from './preferences'
 import {planTextWidth,type SizingBox} from './textSizing'
 import { History } from './history'
 import {searchMaterial} from './search'
@@ -243,6 +243,45 @@ export class Library {
   private typography(workspaceId:string){
     const ui=readUISettings(this.getSetting('uiSettings',null)),nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
     return resolveTypography(ui,nav.membership?.[workspaceId]??null,workspaceId)
+  }
+  updateTypographyProfile(patch:TypographyPatch):{ui:UISettings;blocked:string[]}{
+    const old=readUISettings(this.getSetting('uiSettings',null)),typography=updateTypography(old.typography,patch)
+    const nav=this.getSetting<{projects?:{id:string}[];membership?:Record<string,string>}>('navigation',{})
+    if(patch.scope==='project'&&!nav.projects?.some(p=>p.id===patch.id))throw Error('Unknown typography project')
+    if(patch.scope==='workspace')this.workspace(patch.id)
+    return this.applyTypographyPreferences(old,{...old,typography})
+  }
+  setUIPreferences(patch:Partial<UISettings>):UISettings&{layoutWarning?:string}{
+    if(Object.hasOwn(patch,'typography'))throw Error('Use scoped typography updates')
+    const old=readUISettings(this.getSetting('uiSettings',null)),next=updateUISettings(old,patch)
+    if(old.canvasFontSize===next.canvasFontSize&&old.codeFontSize===next.codeFontSize)return this.setSetting('uiSettings',next)
+    const result=this.applyTypographyPreferences(old,next)
+    return {...result.ui,...(result.blocked.length?{layoutWarning:'Spacing blocked by protected or neighbouring material'}:{})}
+  }
+  private applyTypographyPreferences(old:UISettings,next:UISettings):{ui:UISettings;blocked:string[]}{
+    const nav=this.getSetting<{membership?:Record<string,string>}>('navigation',{})
+    const blocked=new Set<string>()
+    return this.db.transaction(()=>{
+      for(const w of this.listWorkspaces()){
+        const project=nav.membership?.[w.id]??null,prior=resolveTypography(old,project,w.id),after=resolveTypography(next,project,w.id)
+        const gapShape=(p:typeof prior)=>({horizontal:p.spacing.horizontal,vertical:p.spacing.vertical,special:p.spacing.special})
+        const spacingChanged=JSON.stringify(gapShape(prior))!==JSON.stringify(gapShape(after))
+        const placements=this.readWorkspace(w.id).placements
+        const geometryStyle=(p:Placement,profile:typeof prior)=>{const style=resolvePlacementStyle(profile,p,'light');return style?{size:style.size,weight:style.weight,italic:style.italic,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,pastel:profile.pastel&&effectiveRole(p)!=='heading'&&effectiveRole(p)!=='subheading'&&effectiveRole(p)!=='body'}:null}
+        const styleChanges=placements.filter(p=>effectiveRole(p)!==null&&JSON.stringify(geometryStyle(p,prior))!==JSON.stringify(geometryStyle(p,after)))
+        const changed=placements.filter(p=>effectiveRole(p)!==null&&(spacingChanged||styleChanges.some(q=>q.id===p.id))).map(p=>p.id)
+        if(!changed.length)continue
+        const snapshot=this.snapshot(w.id)
+        const plan=this.rhythmPlan(w.id,placements,placements,changed,undefined,prior,after)
+        this.applyRhythmChanges(plan.changes)
+        for(const id of plan.blocked)blocked.add(id)
+        const frameChanges=styleChanges.filter(p=>p.sectionId&&!this.ancestors(p.sectionId).some(s=>s.locked)).map(p=>p.id)
+        for(const p of styleChanges)if(p.sectionId&&this.ancestors(p.sectionId).some(s=>s.locked))blocked.add(p.id)
+        this.reconcileSections(w.id,snapshot,plan.heights,new Set(frameChanges))
+      }
+      this.setSetting('uiSettings',next)
+      return {ui:next,blocked:[...blocked].sort()}
+    })()
   }
   private contentWidth(doc:Document,textSize:number|null= null,measured?:number){
     // Q36: no fixed universal cap. Intrinsic measurement wins when the renderer
@@ -566,7 +605,7 @@ export class Library {
     let changed=true;while(changed){changed=false;for(const row of rows)if(row.parentId&&ids.has(row.parentId)&&!ids.has(row.id)){ids.add(row.id);changed=true}}
     return {ids,sections:rows.filter(r=>ids.has(r.id)),placements:this.rows(s.workspaceId).filter(p=>p.sectionId&&ids.has(p.sectionId))}
   }
-  private reconcileSections(id:string,before:Snapshot,heights?:Record<string,number>){
+  private reconcileSections(id:string,before:Snapshot,heights?:Record<string,number>,changedMaterial=new Set<string>()){
     if(!before.sections?.length)return
     const sections=this.sectionRows(id),rows=this.rows(id),live=new Map(rows.filter(p=>!p.deleted).map(p=>[p.id,p]))
     const affected=new Map<string,boolean>(),moved=new Set<string>()
@@ -582,7 +621,7 @@ export class Library {
         mark(next?.sectionId,false)
         moved.add(p.id)
       }
-      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||(p.revisionId!==next.revisionId||p.textRole!==next.textRole)&&!!heights?.[p.id])&&
+      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||changedMaterial.has(p.id)||(p.revisionId!==next.revisionId||p.textRole!==next.textRole)&&!!heights?.[p.id])&&
         !sections.some(s=>s.id===p.sectionId&&before.sections?.some(b=>b.id===s.id&&(b.x!==s.x||b.y!==s.y)))){
         mark(p.sectionId,false)
         moved.add(p.id)

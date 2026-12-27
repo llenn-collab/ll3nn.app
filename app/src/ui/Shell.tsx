@@ -182,7 +182,7 @@ export function Shell(){
  }
  const savePending=()=>{
   setSaving(true)
-  try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:readStructured(e.content)?.kind!=='table',expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth,measurement:e.measurement});edits.current.delete(id);if(e.measurement)refresh(p.workspaceId);else patchPlacement(p);revisions.current.set(p.id,p.revisionId);setLayoutWarning(p.layoutWarning??null)}setSaveError(null)}
+  try{for(const [id,e] of edits.current){const p=api().execute({type:'edit',id,content:e.content,groupTyping:readStructured(e.content)?.kind!=='table',expectedRevisionId:e.expectedRevisionId,measuredWidth:e.measuredWidth,measurement:e.measurement});edits.current.delete(id);refresh(p.workspaceId);revisions.current.set(p.id,p.revisionId);setLayoutWarning(p.layoutWarning??null)}setSaveError(null)}
   catch(e){setSaveError(String(e))}finally{setSaving(false)}
  }
  const edit=(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>{
@@ -211,7 +211,7 @@ export function Shell(){
     c={...c,measured,exact:true}
    }
    if(c.type==='groupSections'){const section=api().execute(c);refresh();setSectionIds([section.id]);close();return true}
-   api().execute(c);refresh();if(c.type==='deleteSection')setSectionIds([]);if(c.type==='trash')setSelections(old=>({...old,[activeId!]:[]}));close();return true})===true}
+   if(c.type==='setTextRole'){const result=api().execute(c);setLayoutWarning(result.find(p=>(p as Placement&{layoutWarning?:string}).layoutWarning)?'Spacing blocked by protected or neighbouring material':null)}else api().execute(c);refresh();if(c.type==='deleteSection')setSectionIds([]);if(c.type==='trash')setSelections(old=>({...old,[activeId!]:[]}));close();return true})===true}
  const navigate=(p:Placement)=>{if(edits.current.size)return;switchWorkspace(p.workspaceId);const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect();changeCamera(p.workspaceId,{x:(el?.width??800)/2-p.x-p.width/2,y:(el?.height??600)/2-p.y-50,scale:1});setSelections(old=>({...old,[p.workspaceId]:[p.id]}))}
  const searchItems=(query:string):PaletteItem[]=>api().execute({type:'search',query}).map(r=>({id:r.id,label:documentText(r.content).replace(/\s+/g,' ').slice(0,100)||r.locations[0].url||'Image',detail:r.kind==='draft'?'Draft · '+workspaces.find(w=>w.id===r.locations[0].workspaceId)?.name:r.locations.length+' location(s)',icon:'search',category:r.kind==='draft'?'Drafts':'Shared material',workspaceIds:r.locations.map(p=>p.workspaceId),action:()=>open({type:'searchPreview',result:r})}))
  const updateTheme=(value:Theme)=>{attempt(()=>{api().execute({type:'theme',value});setTheme(value)})}

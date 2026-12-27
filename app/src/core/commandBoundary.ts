@@ -1,3 +1,4 @@
+import {validateReflowMeasurement} from './arrangement'
 import {validateRoleAssignment,validateRoleMeasurement} from './typography'
 import type {Command} from './commands'
 type Rule=(value:unknown)=>boolean
@@ -25,7 +26,7 @@ const validators={
  create:fields({kind:oneOf('Canvas','Universe'),name:string},{projectId:nullable(string)}),rename:fields({id:string,name:string}),add:fields({workspaceId:string,geometry:object,content:object}),
  discardEmptyText:fields({id:string,expectedRevisionId:string}),addAutoText:fields({workspaceId:string,point:object,content:object}),
  setTextRole:fields({ids:strings,assignment:validated(validateRoleAssignment)},{measurement:validated(validateRoleMeasurement)}),
- setTextStyle:fields({id:string,patch:object}),fitText:fields({id:string},{width:number}),edit:fields({id:string,content:object},{groupTyping:boolean,expectedRevisionId:string,measuredWidth:number,measurement:object}),librarySession:empty,
+ setTextStyle:fields({id:string,patch:object}),fitText:fields({id:string},{width:number}),edit:fields({id:string,content:object},{groupTyping:boolean,expectedRevisionId:string,measuredWidth:number,measurement:validated(validateReflowMeasurement)}),librarySession:empty,
  captureBatch:fields({workspaceId:string,geometry:object,entries:array,requestId:string,session:string}),applyLayout:fields({changes:array},{heights:object}),arrangeSelection:fields({ids:strings,mode:oneOf('nudge','left','top','distribute')},{dx:number,dy:number}),
  transformSelection:fields({ids:strings,anchor:object,delta:object,scale:number},{sectionId:nullable(string),exact:boolean,heights:object,scaledHeights:object,bypassSpacing:boolean,connectionChoices:array,membershipTarget:nullable(object)}),
  createSection:fields({workspaceId:string,title:string,geometry:object},{ids:strings,parentId:nullable(string),connectionChoices:array,exact:boolean}),updateSection:fields({id:string,patch:object},{heights:object,connectionChoices:array}),deleteSection:fields({id:string},{deleteContents:boolean,inheritance:object,connectionChoices:array}),styleConnection:fields({id:string,patch:object}),duplicateSelection:fields({ids:strings},{exact:boolean}),

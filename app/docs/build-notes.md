@@ -1,5 +1,8 @@
 # ll3nn Mac v1 execution ledger
 
+Task 13 — local role reflow verified: 357/357 tests across 95 suites, 44 targeted, typecheck and diff check. Atomic text/role/geometry Undo, nested frame reconciliation, protected run warning and role-aware arrangement. Native profile/measurement verification next.
+
+
 Task 12 — magnetic role snapping verified: 350/350 tests across 94 suites, 31 targeted, typecheck and diff check. World gaps at .5/1/2 zoom, same-context anchors and ordinary alignment fallback. Reflow/reorder integration and native fixture follow.
 
 

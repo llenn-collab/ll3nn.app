@@ -1,3 +1,5 @@
+import {rhythmBox,rhythmContext,estimateRoleHeight,planRhythmReflow,roleGapRule} from './rhythm'
+import {validateReflowMeasurement} from './arrangement'
 import {planMembershipMove,type MembershipTarget} from './membership'
 import {createConnectionGraph,edgeEndpoints,endpointKey,incident,remapConnection,ownerFingerprint,withEndpoints,membershipTransition,sameEndpoint,planConnectionConsolidation,graphTopologyChanged,type ConnectionMergeDecision} from './connectionGraph'
 import {frame,pathOf,groupLocked,membership,remap} from './groups'
@@ -307,13 +309,33 @@ export class Library {
       return this.placement(id)
     })
   }
-  setTextRole(ids:string[],assignment:RoleAssignment,measurement?:RoleMeasurement):Placement[]{
+  private rhythmPlan(workspaceId:string,before:Placement[],after:Placement[],changedIds:string[],measurement?:RoleMeasurement,oldProfile=this.typography(workspaceId),newProfile=oldProfile){
+    const locked=(p:Placement)=>!!(p.locked||groupLocked(p)||this.ancestors(p.sectionId).some(s=>s.locked))
+    const oldHeights=Object.fromEntries(before.map(p=>[p.id,measurement?.before[p.id]??estimateRoleHeight(p,oldProfile)]))
+    const oldById=new Map(before.map(p=>[p.id,p])),changed=new Set(changedIds)
+    const afterHeights=Object.fromEntries(after.map(p=>{
+      const prior=oldById.get(p.id)
+      const estimate=estimateRoleHeight(p,newProfile)
+      const adjusted=prior&&oldHeights[p.id]!==undefined?Math.max(1,oldHeights[p.id]+estimate-estimateRoleHeight(prior,oldProfile)):estimate
+      return [p.id,measurement?.after[p.id]??(changed.has(p.id)?adjusted:oldHeights[p.id]??estimate)]
+    }))
+    const boxes=(ps:Placement[],heights:Record<string,number>)=>ps.flatMap(p=>{const b=rhythmBox(p,heights[p.id],locked(p));return b?[b]:[]})
+    const obstacles=after.filter(p=>effectiveRole(p)===null).map(p=>({...p,height:afterHeights[p.id],context:rhythmContext(p)}))
+    const plan=planRhythmReflow(boxes(before,oldHeights),boxes(after,afterHeights),changedIds,oldProfile.spacing,newProfile.spacing,obstacles)
+    return {...plan,heights:afterHeights}
+  }
+  private applyRhythmChanges(changes:LayoutChange[]){
+    const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')
+    for(const c of changes){const row=this.row(c.id);this.assertWritable([row]);geometry(c.geometry);update.run(c.geometry.x,c.geometry.y,c.id)}
+  }
+  setTextRole(ids:string[],assignment:RoleAssignment,measurement?:RoleMeasurement):(Placement&{layoutWarning?:string})[]{
     const {role,language}=validateRoleAssignment(assignment)
     if(measurement!==undefined)validateRoleMeasurement(measurement)
     const rows=this.selection(ids);this.assertWritable(rows)
     const placements=rows.map(r=>this.unpack(r))
     if(placements.some(p=>effectiveRole(p)===null))throw Error('Select text or code boxes only')
-    const result=this.mutate(rows[0].workspaceId,()=>{
+    const workspaceId=rows[0].workspaceId,before=this.readWorkspace(workspaceId).placements,heights:Record<string,number>={...measurement?.after}
+    const result=this.mutate(workspaceId,()=>{
       for(const p of placements){
         const current=readStructured(p.content)
         const doc=role==='code'?structuredDocument(current?.kind==='code'?{...current,language:language??current.language}:{kind:'code',source:documentText(p.content),language:language??'text',wrap:true,numbers:false,collapsed:false}):current?.kind==='code'?textDocument(current.source):p.content
@@ -326,33 +348,33 @@ export class Library {
         this.db.prepare('UPDATE placements SET textRole=?,textSize=NULL,revisionId=?,sharedRevisionId=? WHERE id=?').run(role==='code'?null:role,revisionId,sharedRevisionId,p.id)
         if(role!=='code')this.recontextualizeText(p.id,measurement?.after)
       }
-      return placements.map(p=>this.placement(p.id))
-    },undefined,undefined,measurement?.after)
+      const plan=this.rhythmPlan(workspaceId,before,this.readWorkspace(workspaceId).placements,ids,measurement)
+      this.applyRhythmChanges(plan.changes);Object.assign(heights,plan.heights)
+      return placements.map(p=>({...this.placement(p.id),...(plan.blocked.length?{layoutWarning:"Spacing blocked by protected or neighbouring material"}:{})}))
+    },undefined,undefined,heights)
     for(const p of placements)this.freshEmptyText.delete(p.id)
     return result
   }
   edit(id:string,doc:Document,groupTyping=false,expectedRevisionId?:string,measuredWidth?:number,measurement?:ReflowMeasurement):Placement&{layoutWarning?:string}{
+    if(measurement!==undefined)validateReflowMeasurement(measurement)
     const row=this.row(id),serialized=validateDoc(doc)
     if(JSON.stringify(this.revisionContent(row.revisionId))===serialized)return this.unpack(row)
     this.assertWritable([row])
     if(expectedRevisionId!==undefined&&row.revisionId!==expectedRevisionId)throw new Error("The saved revision changed; your unsaved text was retained.")
     const width=row.widthMode==='auto'&&!readStructured(doc)?this.contextualTextWidth(row.workspaceId,this.unpack(row),doc,measuredWidth,measurement?.before):row.width
-    const validHeight=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=100000
-    const beforeHeight=measurement?.before?.[id],afterHeight=measurement?.after
+    const before=this.readWorkspace(row.workspaceId).placements,after=before.map(p=>p.id===id?{...p,width,content:doc}:p)
+    const plan=this.rhythmPlan(row.workspaceId,before,after,[id],measurement?{before:measurement.before,after:{[id]:measurement.after}}:undefined)
     const operation=()=>{
       const revisionId=this.revision(row.itemId,doc)
       const shared=this.db.prepare('SELECT count(*) n FROM placements WHERE itemId=?').get(row.itemId) as {n:number}
       const sharedRevisionId=shared.n>1||row.revisionId!==row.sharedRevisionId?row.sharedRevisionId:revisionId
       this.db.prepare('UPDATE placements SET revisionId=?,sharedRevisionId=?,width=? WHERE id=?').run(revisionId,sharedRevisionId,geometry({...row,width}).width,id)
-      return this.placement(id)
+      this.applyRhythmChanges(plan.changes)
+      return {...this.placement(id),...(plan.blocked.length?{layoutWarning:'Spacing blocked by protected or neighbouring material'}:{})}
     }
-    const changedGeometry=!!row.sectionId&&(width!==row.width||validHeight(afterHeight)&&afterHeight!==beforeHeight)
-    let result:ReturnType<typeof operation>
-    if(changedGeometry)result=this.mutate(row.workspaceId,operation,undefined,undefined,measurement?{...measurement.before,[id]:measurement.after}:undefined)
-    else{
-      result=this.db.transaction(operation)()
-      this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined)
-    }
+    const changedGeometry=plan.changes.length>0||width!==row.width||!!row.sectionId&&!!measurement&&measurement.before[id]!==measurement.after
+    const result=changedGeometry?this.mutate(row.workspaceId,operation,undefined,undefined,plan.heights):this.db.transaction(operation)()
+    if(!changedGeometry)this.record(row.workspaceId,{placements:[row],connections:[]},{placements:[this.row(id)],connections:[]},groupTyping?'typing:'+id:undefined)
     this.freshEmptyText.delete(id)
     return result
   }
@@ -560,7 +582,7 @@ export class Library {
         mark(next?.sectionId,false)
         moved.add(p.id)
       }
-      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||p.revisionId!==next.revisionId&&!!heights?.[p.id])&&
+      else if(next&&(p.x!==next.x||p.y!==next.y||p.width!==next.width||(p.revisionId!==next.revisionId||p.textRole!==next.textRole)&&!!heights?.[p.id])&&
         !sections.some(s=>s.id===p.sectionId&&before.sections?.some(b=>b.id===s.id&&(b.x!==s.x||b.y!==s.y)))){
         mark(p.sectionId,false)
         moved.add(p.id)
@@ -772,7 +794,8 @@ export class Library {
       const height=(r:Row)=>{const h=measured?.[r.id];return typeof h==='number'&&Number.isFinite(h)&&h>0&&h<=100000?h:estimatePortableHeight(this.unpack(r))}
       units.push({id:key,x,y,width:Math.max(...members.map(r=>r.x+r.width))-x,height:Math.max(...members.map(r=>r.y+height(r)))-y,locked:members.some(r=>r.locked||groupLocked(r))})
     }
-    const planned=tidyUnits(units,13)
+    const roles=units.flatMap(u=>{const members=buckets.get(u.id)!;if(members.length!==1)return [];const role=rhythmBox(this.unpack(members[0]),u.height,!!u.locked);return role?[{...role,id:u.id}]:[]})
+    const planned=tidyUnits(units,roleGapRule(this.typography(id).spacing,roles))
     const deltas=new Map(planned.map(p=>{const old=units.find(u=>u.id===p.id)!;return [p.id,{x:p.x-old.x,y:p.y-old.y}]}))
     return this.mutate(id,()=>{
       const update=this.db.prepare('UPDATE placements SET x=?,y=? WHERE id=?')

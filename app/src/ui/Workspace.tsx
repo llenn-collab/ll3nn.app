@@ -1,4 +1,4 @@
-import {rhythmBox,type RhythmBox} from '../core/rhythm'
+import {rhythmBox,roleGapRule,estimateRoleHeight,type RhythmBox} from '../core/rhythm'
 import type {SpacingProfile} from '../core/typography'
 import {TextRoleControl} from './TextRoleControl'
 import {resolveTypography,resolvePlacementStyle} from '../core/typography'
@@ -42,7 +42,7 @@ export function Workspace(props:Props){
  const heights=useRef(new Map<string,{width:number;height:number;key:string}>()),[boundsEpoch,setBoundsEpoch]=useState(0),[marquee,setMarquee]=useState<{x:number;y:number;width:number;height:number}|null>(null)
  const layoutKey=(p:Placement)=>JSON.stringify([p.revisionId,p.contentScale,p.textSize,p.textRole,typography,p.crop,p.mediaHash,p.kind,props.ui.canvasFontSize,props.ui.codeFontSize,props.ui.justify])
  const measured=(p:Placement)=>{const m=heights.current.get(p.id);return m&&m.key===layoutKey(p)&&Math.abs(m.width-p.width)<.75?m:undefined}
- const height=(p:Placement)=>measured(p)?.height??(p.kind==='image'?Math.max(200,p.width*2):Math.max(80,JSON.stringify(p.content).length*2))
+ const height=(p:Placement)=>measured(p)?.height??(p.kind==='image'?Math.max(200,p.width*2):estimateRoleHeight(p,typography))
  const measureNode=(node:HTMLElement,scale:number)=>{const id=node.dataset.boxId,key=node.dataset.layoutKey;if(!id||!key)return false;const r=node.getBoundingClientRect(),width=r.width/scale,h=r.height/scale;if(!Number.isFinite(width)||!Number.isFinite(h)||width<=0||h<=0)return false;const old=heights.current.get(id);if(old&&old.key===key&&Math.abs(old.width-width)<.01&&Math.abs(old.height-h)<.01)return false;heights.current.set(id,{width,height:h,key});return true}
  const measureMounted=(scale:number)=>{for(const node of canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[])measureNode(node,scale)}
  const fitTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
@@ -261,7 +261,7 @@ export function Workspace(props:Props){
    if(!hit)return null
    const {target:drop,mode,axis:direction}=hit
    try{
-    const plan=planDrop(units,moving.id,drop.id,mode),positions=new Map<string,Partial<Geometry>>()
+    const roles=units.flatMap(u=>{const ps=buckets.get(u.id)!;if(ps.length!==1)return [];const role=rhythmBox(ps[0],u.height,!!u.locked);return role?[{...role,id:u.id}]:[]});const plan=planDrop(units,moving.id,drop.id,mode,roleGapRule(typography.spacing,roles)),positions=new Map<string,Partial<Geometry>>()
     for(const p of plan){const old=units.find(q=>q.id===p.id)!;for(const q of buckets.get(p.id)!)positions.set(q.id,{x:q.x+p.x-old.x,y:q.y+p.y-old.y,width:q.width})}
     return {positions,cue:{text:mode==='swap'?'Swap targets':'Insert '+mode,target:drop,moving,mode,axis:direction}}
    }catch(error){return {positions:new Map(),cue:{text:String(error),target:drop,moving,mode,axis:direction,blocked:true}}}
@@ -549,7 +549,7 @@ export function Workspace(props:Props){
       <span aria-hidden className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}/>
       <Popover open={tableOpen} onOpenChange={open=>setTablePopover(open?selectedTable:null)}><PopoverTrigger render={<ThreadDetailsControl part="secondary" aria-label="Table settings" disabled={protectedItem(selectedTable)}/>}><SettingsIcon/></PopoverTrigger><PopoverPopup aria-label="Table settings" width="sm" side="left" align="end">{tableOpen&&tablePopover&&<TableSettings key={tablePopover.revisionId} placement={tablePopover} onClose={()=>setTablePopover(null)} onSave={table=>props.onSection({type:'edit',id:tablePopover.id,content:structuredDocument(table),expectedRevisionId:tablePopover.revisionId})} onDelete={()=>props.onSection({type:'trash',ids:[tablePopover.id]})}/>}</PopoverPopup></Popover>
     </div>:<ThreadDetailsControl disabled={!props.onCreateTable} onClick={props.onCreateTable}><Table2Icon/>Table</ThreadDetailsControl>}
-    {!sectionIds.length&&<TextRoleControl key={fitSelectionKey} placements={selectedBoxes} disabled={selectedBoxes.some(protectedItem)} onCommand={props.onSection}/>}
+    {!sectionIds.length&&<TextRoleControl key={fitSelectionKey} placements={selectedBoxes} disabled={selectedBoxes.some(protectedItem)} onCommand={c=>{const before=measuredHeights();return props.onSection(c.type==='setTextRole'&&Object.keys(before).length?{...c,measurement:{before,after:{}}}:c)}}/>}
    </div></ThreadDetailsSection>
    <ThreadDetailsSection headingId="details-lineage" title="Lineage" showHeading={false}><div className="flex flex-col">
     <ThreadDetailsControl data-slot="thread-details-control" disabled={selectedBoxes.length!==1||!selectedBoxes[0]?.originWorkspaceId} onClick={()=>{const id=selectedBoxes[0]?.originWorkspaceId;if(id)props.onOwnership?.(id,selectedBoxes[0].originId)}}><Link2Icon/><span className="truncate">Ownership{selectedBoxes.length===1?' · '+(workspaces.find(w=>w.id===selectedBoxes[0].originWorkspaceId)?.name??'Original'):''}</span></ThreadDetailsControl>

@@ -60,3 +60,5 @@ Historical integrated run: 303 tests across 79 suites, typecheck, 36 matched nat
 ## Current documentation
 
 Owner decisions: [product](../bundle/product.md), [decision ledger](post-v1.3-feedback-interview.md), [glossary](../GLOSSARY.md). Implementation evidence: [build notes](../app/docs/build-notes.md), [change log](../changes.md), [handoff](../HANDOFF.md). Completed plans and superseded checkpoints removed from the active tree; their tracked contents remain available from Git history. Do not reintroduce removed navigation specimens or retired feature assertions.
+
+- Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.

@@ -68,3 +68,5 @@ Post-v1.3 Chrome Task 1 verified on isolated branch: retired movement, shortcut 
 - 2026-12-21 — Consolidated checkout and recovered library; reconciled canonical brief against supplied upgrade handoff; retained original interview and requirements; added current release status and corrected local paths. Earlier source change log retained in the historical archive.
 
 - 2026-12-22 — Recorded Q225 construction authority, corrected configured remote, inventoried canonical paths, and added isolated Phase 0 verification harness; installed v0.3.0 unchanged.
+
+- Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.

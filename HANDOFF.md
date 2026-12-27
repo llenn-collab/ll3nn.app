@@ -56,3 +56,5 @@ v1.3.0 accepted and installed on 2026-12-26, schema 9; Wayfinder #16 11/11 accep
 ## Execution and safety
 
 Work only in this repository and follow [AGENTS.md](AGENTS.md). No data/ or private/ access in development; use isolated disposable fixtures, never the installed application/library. No external coding agents without owner permission. No automatic install, version bump, sync, publication or private archives. Preserve unrelated .enola/ and graft/ files. Old completed plans and superseded checkpoints are recoverable from Git history; the current plans are the only active delivery queue. Keep actual test evidence and owner acceptance separate; update [build notes](app/docs/build-notes.md), current state and [changes](changes.md) each turn.
+
+- Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.

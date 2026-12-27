@@ -32,10 +32,10 @@
 **Files:** new app/src/core/duplicate.ts, app/tests/post-v13-duplicate-plan.test.ts; consume groups.ts, connectionGraph.ts, arrangement.ts, types.ts.
 **Interfaces:** DuplicateTarget/DuplicateResult per spec; planDuplicate(view:WorkspaceView,targets:readonly DuplicateTarget[],exact:boolean,heights:Record<string,number>,newId:()=>string):DuplicatePlan; DuplicatePlan={placements:Placement[];sections:Section[];connections:Connection[];rootPlacementIds:string[];rootSectionIds:string[]}. Plan preserves old content until library creates new revisions; maps placement/group/section IDs separately. Use existing remapConnection/nearestFreeOrigin helpers and existing membership selection semantics.
 
-- [ ] Test section A with nested B/group and members, edge A→B, group→member and member→external; duplicate has one root A′, child B′, each member once; remapped internal edges metadata same, external omitted; copies unlock, origin cleared at commit; all copied relative coordinates equal source, destination does not intersect unrelated siblings; same immediate parent; section-only and exact placement selection behavior distinct. No artificial overlapping selections.
-- [ ] npm test -- tests/post-v13-duplicate-plan.test.ts; expect red.
-- [ ] Implement deterministic subtree enumeration, groups paths, root context, ID maps and collision placement using section envelopes and content heights; exclude containing parent from obstacle set, include sibling occupancy, preserve hierarchy; protected ancestor policy no bypass. Pure plan, no DB writes.
-- [ ] Same tests/typecheck; commit "plan recursive duplication and typed edge remap".
+- [x] Test section A with nested B/group and members, edge A→B, group→member and member→external; duplicate has one root A′, child B′, each member once; remapped internal edges metadata same, external omitted; copies unlock, origin cleared at commit; all copied relative coordinates equal source, destination does not intersect unrelated siblings; same immediate parent; section-only and exact placement selection behavior distinct. No artificial overlapping selections.
+- [x] npm test -- tests/post-v13-duplicate-plan.test.ts; expect red.
+- [x] Implement deterministic subtree enumeration, groups paths, root context, ID maps and collision placement using section envelopes and content heights; exclude containing parent from obstacle set, include sibling occupancy, preserve hierarchy; protected ancestor policy no bypass. Pure plan, no DB writes.
+- [x] Same tests/typecheck; commit "plan recursive duplication and typed edge remap".
 
 ### Task 2: Transaction and persistence
 

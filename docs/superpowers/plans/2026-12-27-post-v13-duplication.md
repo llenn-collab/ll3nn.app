@@ -52,7 +52,7 @@
 **Files:** app/src/ui/Workspace.tsx, Shell.tsx, TextBox.tsx, relevant MaterialActions.tsx; tests/post-v13-duplicate-controls.test.tsx, v13-contextual-controls-regression.test.tsx.
 **Interfaces:** existing duplicate shortcut, context menu and command palette call common duplicateTargets for current sectionIds or selected placements; use result to select copied root(s), keep current workspace and edit state sane. Add Duplicate above Delete in Thread Details Protection group; no sidebar changes.
 
-- [ ] Test single/multi/group/section keyboard and context action invoke same typed command with correct IDs; selected copied sections and placement roots, original selection replaced; locked original duplicate enabled when allowed; Duplicate ordered above Delete; undo/redo and no navigation change.
-- [ ] npm test -- tests/post-v13-duplicate-controls.test.tsx tests/v13-contextual-controls-regression.test.tsx tests/v13-pr3-structural.test.ts; expect red.
-- [ ] Wire command dispatch/refresh and selection; retain existing individual Duplicate behavior, no new overlapping selection UX.
-- [ ] Repeat tests/typecheck and real fixture GUI verify nested section copy, graph, lock and undo; commit "expose recursive Duplicate across canvas selections".
+- [x] Test single/multi/group/section keyboard and context action invoke same typed command with correct IDs; selected copied sections and placement roots, original selection replaced; locked original duplicate enabled when allowed; Duplicate ordered above Delete; undo/redo and no navigation change.
+- [x] npm test -- tests/post-v13-duplicate-controls.test.tsx tests/v13-contextual-controls-regression.test.tsx tests/v13-pr3-structural.test.ts; expect red.
+- [x] Wire command dispatch/refresh and selection; retain existing individual Duplicate behavior, no new overlapping selection UX.
+- [x] Repeat tests/typecheck and real fixture GUI verify nested section copy, graph, lock and undo; commit "expose recursive Duplicate across canvas selections".

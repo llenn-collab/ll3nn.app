@@ -1,5 +1,7 @@
 # Current implementation and verification status
 
+**2026-12-27 integrated candidate:** All 17 approved non-navigation increments are implemented in the unmerged PR stack #54–71. Engineering verification passed: 371/371 tests in 99 suites, typecheck, signed disposable native fixtures and schema 9→10 backup/older-app refusal checks. See [integrated acceptance](post-v1.3-integrated-acceptance.md). The installed v1.3.0/schema 9 is unchanged; owner review, merge and release/version authorization remain pending. Navigation/sidebar redesign remains deferred. Subsequent historical checkpoints below do not represent pending implementation work.
+
 Task 14 — transactional rhythm profiles verified: 362/362 tests across 96 suites, typecheck, signed native fixture. Exact 13-unit attraction at .5/1/2 zoom, measured edit shift 199.265625, role gaps21/8, scoped gap34/reset21 and unchanged other project. Estimator regression corrected. No production access/install.
 
 
@@ -64,3 +66,5 @@ Owner decisions: [product](../bundle/product.md), [decision ledger](post-v1.3-fe
 - Task 15: pure duplicate planner verified (3 targeted; 365 tests / 97 files; typecheck passed). Exact member selection copies only the selected member and retains surviving enclosing group/section; copied groups unlock, surviving protected ancestors reject. Overlapping section targets normalize to the highest selected ancestor. Copy measurements are carried internally for reconciliation.
 
 - Task 16: typed duplicateTargets transaction and legacy wrapper verified: 41 targeted tests before adding injected rollback/reopen test; final full 369 tests / 98 files; typecheck and diff check passed. New rows, revisions and edges commit once; undo/redo, protected ancestors, enclosing frame expansion, portable round-trip and failure after inserts verified. Older exact-detach and copied-lock expectations superseded by approved enclosing-context/unlocked-copy contract.
+
+- Task 17: unified Details, shortcut, palette, element/canvas context and section context dialog duplication. Select new roots, keep workspace and clear edit mode; undo prunes stale selected IDs. RED missing Details Duplicate, 25 targeted including context/palette tests, final full 371 tests / 99 files and typecheck; fresh signed fixture passed nested locked-root copy, three placements/two sections/two internal edges, originals unchanged, independent identities, unlocked copies, new root selection and native Undo/Redo. Screenshot exposed stale lock warning after successful copy, fixed and native reverified. Report /private/tmp/ll3nn-duplicate-DvGDG1/report.json. Section context dialog footer provides Duplicate separately from the gear fields.

@@ -79,7 +79,7 @@ export function TextBox(props:Props){
  {ids.length===1&&p.kind==='text'&&!readStructured(p.content)&&<><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>setWidthDraft(String(p.width))}>Resize text box</ContextMenuItem><ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'fitText',id:p.id})}>Fit to text</ContextMenuItem><ContextMenuSeparator/></>}
  <ContextMenuItem disabled={props.contextProtected??locked} onClick={()=>props.onContextCommand?.({type:'tidy',ids})}>Tidy selection</ContextMenuItem>
  <ContextMenuItem disabled={props.contextGroup?.disabled??true} onClick={()=>props.onContextCommand?.(props.contextGroup?.kind==='ungroup'?{type:'ungroup',ids}:{type:'group',ids,exact:true})}>{props.contextGroup?.label??'Group'}</ContextMenuItem>
- <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'duplicateSelection',exact:true,ids})}><CopyIcon/>Duplicate</ContextMenuItem>
+ <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'duplicateTargets',exact:true,targets:ids.map(id=>({kind:'placement',id}))})}><CopyIcon/>Duplicate</ContextMenuItem>
  <ContextMenuItem onClick={()=>props.onContextCommand?.({type:'flags',ids,patch:{locked:!locked}})}>{locked?<LockOpenIcon/>:<LockIcon/>}{locked?'Unlock':'Lock'}</ContextMenuItem>
  {!!props.contextNeighbors?.length&&<ContextMenuSub><ContextMenuSubTrigger>Connections</ContextMenuSubTrigger><ContextMenuSubPopup>{props.contextNeighbors.map(n=><ContextMenuItem key={n.id} onClick={n.focus}>{n.label}</ContextMenuItem>)}</ContextMenuSubPopup></ContextMenuSub>}
  <ContextMenuItem onClick={props.onContext}><SlidersHorizontalIcon/>Material actions…</ContextMenuItem>

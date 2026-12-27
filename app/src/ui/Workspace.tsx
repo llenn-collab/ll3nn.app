@@ -1,12 +1,17 @@
+import {rhythmBox,roleGapRule,estimateRoleHeight,type RhythmBox} from '../core/rhythm'
+import type {SpacingProfile} from '../core/typography'
+import {TextRoleControl} from './TextRoleControl'
+import {resolveTypography,resolvePlacementStyle} from '../core/typography'
 import {Popover,PopoverTrigger,PopoverPopup} from './t3/popover'
 import {SectionActionFields} from './SectionActions'
+import {TableSettings} from './TableSettings'
 import {THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} from './t3/threadDetailsPanelStyles'
 import type {MembershipTarget} from '../core/membership'
 import {createConnectionGraph,projected as projectConnection} from '../core/connectionGraph'
 import {frame,groupLocked,pathOf,selectionUnit} from '../core/groups'
 import {measureGaps,sharedColumn,resizeColumn,dropTarget,planDrop,planCollectiveScale,type LayoutRect,type LayoutChange,type DropMode,type ReflowMeasurement} from '../core/arrangement'
-import {readStructured} from '../core/structured'
-import {ScanIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ArrowUpRightIcon,GroupIcon,GitBranchIcon,LockIcon,LockOpenIcon,Trash2Icon,PlusIcon,ChevronDownIcon,SettingsIcon} from 'lucide-react'
+import {readStructured,structuredDocument} from '../core/structured'
+import {ScanIcon,ImagePlusIcon,Link2Icon,SquareDashedIcon,TypeIcon,ArrowUpRightIcon,GroupIcon,GitBranchIcon,LockIcon,LockOpenIcon,Trash2Icon,PlusIcon,ChevronDownIcon,SettingsIcon,Table2Icon,CopyIcon} from 'lucide-react'
 import {Menu,MenuTrigger,MenuPopup,MenuItem} from './t3/menu'
 import {ThreadDetailsSection} from './t3/ThreadDetailsSection'
 import {ContextMenu,ContextMenuTrigger,ContextMenuPopup,ContextMenuItem,ContextMenuSeparator} from './t3/ContextMenu'
@@ -22,21 +27,22 @@ import {structuralSelection,sectionStructuralSelection,nextFitMode,sectionGear,s
 import type {Command} from '../core/commands'
 import {TextBox} from './TextBox'
 import {Icon} from './Icon'
-import {bounds,rectCenter,nearestSpatial,snapMovement,connectionPath,anchorPoint,sectionProjection,membershipDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
-type Props={sectionIds?:string[];onSectionSelect?:(ids:string[])=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
+import {bounds,rectCenter,nearestSpatial,snapRhythmMovement,connectionPath,anchorPoint,sectionProjection,membershipDropTarget,sectionDrag,sectionLocked,type Direction,type Rect,type Guide} from './spatial'
+type Props={projectId?:string|null;sectionIds?:string[];onSectionSelect?:(ids:string[])=>void;onPlacementConsumed?:()=>void;placementRequest?:{mode:'text'|'image'|'link';seq:number}|null;renderDetails?:(tools:ReactNode)=>ReactNode;editTarget:string|null;onDiscard:(id:string)=>void;ui:UISettings;view:WorkspaceView;workspaces:W[];camera:Camera;onCamera:(c:Camera)=>void;onAdd:(g:Geometry,doc:Document,auto?:boolean)=>Placement|undefined;onEdit:(id:string,content:Document,measuredWidth?:number,measurement?:ReflowMeasurement)=>void;onTransform:(ids:string[],anchor:Point,delta:Point,scale:number,sectionId?:string|null,heights?:Record<string,number>,scaledHeights?:Record<string,number>,bypassSpacing?:boolean,membershipTarget?:MembershipTarget)=>void;onSection:(c:Command)=>void|boolean;onCreateTable?:()=>void;onSectionActions:(id:string,deleteIntent?:boolean)=>void;onConnect:(from:ConnectEndpoint,to:ConnectEndpoint)=>void;onPreview:(r:Reference)=>void;onMention:(insert:(w:W|null)=>void)=>void;onSelect:(ids:string[])=>void;selected:string[];onPull:(g:Geometry)=>void;onPush:()=>void;onActions:()=>void;onCapture:(g:Geometry,kind?:'image'|'link')=>void;onBranch?:()=>void;onOwnership?:(id:string,originId:string|null)=>void;onDropMaterial:(data:DataTransfer,g:Geometry)=>void;onRefresh:()=>void}
 type PreviewPlacement=Partial<Placement>&{visibleHeight?:number}
 type LayoutPointer=Pick<PointerEvent,'clientX'|'clientY'|'metaKey'|'ctrlKey'|'altKey'>
-type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
+type Gesture={kind:'zoom'|'pan'|'move'|'resize'|'marquee'|'connect';start:Point;camera:Camera;box?:Placement;ids:string[];rect?:Rect;members?:Placement[];targets?:Rect[];rhythmMoving?:RhythmBox;rhythmPeers?:RhythmBox[];rhythmProfile?:SpacingProfile;heights?:Record<string,number>;lastPointer?:LayoutPointer;extend?:boolean}
 export function Workspace(props:Props){
  const {view,workspaces,camera,onAdd,onEdit,onTransform,onConnect,onPreview,onMention,selected,onSelect}=props
+ const typography=resolveTypography(props.ui,props.projectId??null,view.id)
  const canvas=useRef<HTMLDivElement>(null),gesture=useRef<Gesture|null>(null)
  const capture=useRef<{element:Element;id:number}|null>(null)
  const capturePointer=(element:Element|null,id:number)=>{if(element){element.setPointerCapture(id);capture.current={element,id}}}
  const releasePointer=()=>{const held=capture.current;capture.current=null;if(held?.element.hasPointerCapture?.(held.id))held.element.releasePointerCapture(held.id)}
  const heights=useRef(new Map<string,{width:number;height:number;key:string}>()),[boundsEpoch,setBoundsEpoch]=useState(0),[marquee,setMarquee]=useState<{x:number;y:number;width:number;height:number}|null>(null)
- const layoutKey=(p:Placement)=>JSON.stringify([p.revisionId,p.contentScale,p.textSize,p.crop,p.mediaHash,p.kind,props.ui.canvasFontSize,props.ui.codeFontSize,props.ui.justify])
+ const layoutKey=(p:Placement)=>JSON.stringify([p.revisionId,p.contentScale,p.textSize,p.textRole,typography,p.crop,p.mediaHash,p.kind,props.ui.canvasFontSize,props.ui.codeFontSize,props.ui.justify])
  const measured=(p:Placement)=>{const m=heights.current.get(p.id);return m&&m.key===layoutKey(p)&&Math.abs(m.width-p.width)<.75?m:undefined}
- const height=(p:Placement)=>measured(p)?.height??(p.kind==='image'?Math.max(200,p.width*2):Math.max(80,JSON.stringify(p.content).length*2))
+ const height=(p:Placement)=>measured(p)?.height??(p.kind==='image'?Math.max(200,p.width*2):estimateRoleHeight(p,typography))
  const measureNode=(node:HTMLElement,scale:number)=>{const id=node.dataset.boxId,key=node.dataset.layoutKey;if(!id||!key)return false;const r=node.getBoundingClientRect(),width=r.width/scale,h=r.height/scale;if(!Number.isFinite(width)||!Number.isFinite(h)||width<=0||h<=0)return false;const old=heights.current.get(id);if(old&&old.key===key&&Math.abs(old.width-width)<.01&&Math.abs(old.height-h)<.01)return false;heights.current.set(id,{width,height:h,key});return true}
  const measureMounted=(scale:number)=>{for(const node of canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[])measureNode(node,scale)}
  const fitTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
@@ -52,11 +58,12 @@ export function Workspace(props:Props){
  const sectionSelection=sectionIds.length===1?sectionIds[0]:null
  const setSectionSelection=(id:string|null)=>setSectionIds(id?[id]:[])
  const [sectionPopover,setSectionPopover]=useState(false)
+ const [tablePopover,setTablePopover]=useState<Placement|null>(null)
  useEffect(()=>setSectionPopover(false),[sectionSelection])
  const [fitState,setFitState]=useState<{mode:FitMode;selection:string[]}|null>(null)
  const fitSelectionKey=JSON.stringify([view.id,[...sectionIds].sort(),[...selected].sort()])
  const fitKeyRef=useRef(fitSelectionKey);fitKeyRef.current=fitSelectionKey
- useEffect(()=>{cancelFit();setFitState(null)},[fitSelectionKey])
+ useEffect(()=>{cancelFit();setFitState(null);setTablePopover(null)},[fitSelectionKey])
  useEffect(()=>{if(selected.length)setSectionSelection(null)},[selected.length])
  const [guides,setGuides]=useState<Guide[]>([]),[wire,setWire]=useState<{from:Point;to:Point;target?:string}|null>(null),[armed,setArmed]=useState<ConnectEndpoint|null>(null),[textMode,setTextMode]=useState<false|'text'|'image'|'link'>(false),[space,setSpace]=useState(false),[zoomMode,setZoomMode]=useState(false)
  const latest=useRef(props);latest.current=props
@@ -170,7 +177,9 @@ export function Workspace(props:Props){
    else if(box){setActive(null);onSelect(kind==='connect'?[box.id]:ids)}
    if(members?.some(protectedItem)){setLayoutCue({text:'Unlock protected material before arranging',blocked:true});return}
    const r=members?.length?bounds(members.map(rect)):undefined
-   gesture.current={kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,heights:members?Object.fromEntries(view.placements.filter(p=>!hidden(p)).map(p=>[p.id,height(p)])):undefined,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
+   const roles=kind==='move'&&members?.length===1?view.placements.filter(p=>!hidden(p)).flatMap(p=>{const role=rhythmBox(p,height(p),!!protectedItem(p));return role?[role]:[]}):[]
+   const rhythmMoving=roles.find(p=>p.id===members?.[0]?.id)
+   gesture.current={rhythmMoving,rhythmPeers:roles.filter(p=>p.id!==rhythmMoving?.id),rhythmProfile:typography.spacing,kind,start:{x:e.clientX,y:e.clientY},camera,box,ids,members,rect:r,heights:members?Object.fromEntries(view.placements.filter(p=>!hidden(p)).map(p=>[p.id,height(p)])):undefined,targets:members?[...view.placements.filter(p=>!hidden(p)&&!members.some(m=>m.id===p.id)).map(rect),...visibleSections.filter(s=>!s.collapsed)]:undefined,extend:e.shiftKey}
    if(kind==='move'&&e.currentTarget.tagName==='ARTICLE')capturePointer(e.currentTarget,e.pointerId)
    else capturePointer(canvas.current,e.pointerId)
  }
@@ -180,7 +189,7 @@ export function Workspace(props:Props){
      const min=Math.max(...g.members!.map(p=>80/p.width)),max=Math.min(...g.members!.map(p=>100000/p.width))
      return {delta:{x:0,y:0},scale:Math.min(max,Math.max(min,1+(g.members!.length>1?(raw.x*r.width+raw.y*r.height)/(r.width*r.width+r.height*r.height):raw.x/r.width))),guides:[] as Guide[]}
    }
-   return {...snapMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0),scale:1}
+   return {...snapRhythmMovement(r,g.targets!,raw,g.camera.scale,props.ui.snapMode,props.ui.gridSnap?props.ui.gridSpacing:0,g.rhythmMoving,g.rhythmPeers??[],g.rhythmProfile??typography.spacing),scale:1}
  }
  // Shared-column resize and reorder use the same checked plan for preview and commit.
  const layoutChanges=(next:Map<string,Partial<Geometry>>):LayoutChange[]=>view.placements.flatMap(p=>{
@@ -192,7 +201,7 @@ export function Workspace(props:Props){
    const node=Array.from(canvas.current?.querySelectorAll<HTMLElement>('[data-box-id]')??[]).find(n=>n.dataset.boxId===p.id)
    if(!node||!node.parentElement)return scale!==1?baseline*scale:Math.max(36,baseline*p.width/width)
    const clone=node.cloneNode(true) as HTMLElement
-   clone.removeAttribute('data-box-id');clone.removeAttribute('data-layout-key');clone.style.width=width+'px';if(width!==p.width)clone.classList.remove('auto-width');clone.style.fontSize=((p.textSize??props.ui.canvasFontSize)*(p.contentScale??1)*scale)+'px';clone.style.visibility='hidden';clone.style.pointerEvents='none'
+   clone.removeAttribute('data-box-id');clone.removeAttribute('data-layout-key');clone.style.width=width+'px';if(width!==p.width)clone.classList.remove('auto-width');const role=clone.querySelector<HTMLElement>('[data-text-role]'),style=resolvePlacementStyle(typography,p,'light');if(role&&style){role.style.fontSize=style.size*scale+'px';if(role.dataset.textRole==='code')role.style.setProperty('--code-font-size',style.size*scale+'px')}else clone.style.fontSize=((p.textSize??props.ui.canvasFontSize)*(p.contentScale??1)*scale)+'px';clone.style.visibility='hidden';clone.style.pointerEvents='none'
    node.parentElement.appendChild(clone)
    const h=clone.getBoundingClientRect().height/camera.scale;clone.remove()
    return h>0?h:baseline
@@ -252,7 +261,7 @@ export function Workspace(props:Props){
    if(!hit)return null
    const {target:drop,mode,axis:direction}=hit
    try{
-    const plan=planDrop(units,moving.id,drop.id,mode),positions=new Map<string,Partial<Geometry>>()
+    const roles=units.flatMap(u=>{const ps=buckets.get(u.id)!;if(ps.length!==1)return [];const role=rhythmBox(ps[0],u.height,!!u.locked);return role?[{...role,id:u.id}]:[]});const plan=planDrop(units,moving.id,drop.id,mode,roleGapRule(typography.spacing,roles)),positions=new Map<string,Partial<Geometry>>()
     for(const p of plan){const old=units.find(q=>q.id===p.id)!;for(const q of buckets.get(p.id)!)positions.set(q.id,{x:q.x+p.x-old.x,y:q.y+p.y-old.y,width:q.width})}
     return {positions,cue:{text:mode==='swap'?'Swap targets':'Insert '+mode,target:drop,moving,mode,axis:direction}}
    }catch(error){return {positions:new Map(),cue:{text:String(error),target:drop,moving,mode,axis:direction,blocked:true}}}
@@ -363,6 +372,7 @@ export function Workspace(props:Props){
     if(gesture.current||sectionGesture.current){
      gesture.current=null;sectionGesture.current=null;releasePointer();setMarquee(null);setSectionPreview(null);setPreview(null);setGuides([]);setWire(null);setMembership(null);setLayoutCue(null);e.preventDefault();e.stopPropagation();return
     }
+    if(tablePopover){setTablePopover(null);e.preventDefault();e.stopPropagation();return}
     if(sectionIds.length){if(sectionPopover){setSectionPopover(false);e.preventDefault();e.stopPropagation();return}setLayoutCue(null);setSectionSelection(null);e.preventDefault();e.stopPropagation();return}if(active||armed||textMode||selected.length){e.preventDefault();e.stopPropagation();setActive(null);setArmed(null);setTextMode(false);if(!active){
      const p=view.placements.find(q=>selected.includes(q.id))
      if(inside&&p){
@@ -483,7 +493,12 @@ export function Workspace(props:Props){
  })
  const hoverBox=hover&&view.placements.find(p=>p.id===hover)
  const selectedBoxes=view.placements.filter(p=>selectedIds.has(p.id)&&!hidden(p))
+ const tableCandidate=selected.length===1&&selectedBoxes.length===1?selectedBoxes[0]:undefined
+ const tableContent=tableCandidate&&readStructured(tableCandidate.content)
+ const selectedTable=tableContent?.kind==='table'&&tableContent.format==='simple'?tableCandidate:undefined
+ const tableOpen=!!selectedTable&&tablePopover?.id===selectedTable.id&&tablePopover.revisionId===selectedTable.revisionId&&!protectedItem(selectedTable)
  const groupUi=sectionIds.length?sectionStructuralSelection(view,sectionIds):structuralSelection(view,selected)
+ const duplicateSelection=()=>{setActive(null);if(props.onSection(sectionIds.length?{type:'duplicateTargets',targets:sectionIds.map(id=>({kind:'section',id})),heights:measuredHeights()}:{type:'duplicateTargets',exact:true,targets:selected.map(id=>({kind:'placement',id})),heights:measuredHeights()})!==false)setLayoutCue(null)}
  const applyGroup=()=>{
   if(groupUi.disabled)return
   if(sectionIds.length)props.onSection(groupUi.kind==='group'?{type:'groupSections',ids:sectionIds}:{type:'deleteSection',id:sectionIds[0]})
@@ -504,7 +519,7 @@ export function Workspace(props:Props){
      {g.handle&&<button className="resize-handle" aria-label="Resize group" style={{pointerEvents:'auto',opacity:1,cursor:'nwse-resize'}} onPointerDown={e=>{e.stopPropagation();start(e,'resize',g.handle!)}}/>}
      <button className="connect-handle container-connect" aria-label="Connect this group" title="Connect this group" onClick={e=>{e.stopPropagation();setArmed({id:g.id,kind:'group'});onSelect([]);canvas.current?.focus()}}><Icon name="link" size={13}/></button>
     </div>)}
-    {visible.map(base=>{const p=position(base),ids=contextIds(p);return <TextBox externalLinks={props.ui.general.externalLinks} hideResize={!!p.groupId&&ids.length>1} layoutKey={layoutKey(p)} connectionTarget={wire?.target===p.id} draggableBody={!armed} containerMember={!!(p.groupId||p.sectionId)} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContextSelect={()=>{if(active!==p.id){setActive(null);onSelect(selected.includes(p.id)?selected:[p.id])}}} contextIds={selected.includes(p.id)?selected:[p.id]} formattingEditor={active===p.id?editor:null} contextLocked={selectedIds.has(p.id)?selectedLocked:protectedItem(p)} contextProtected={selectedIds.has(p.id)?selectedBoxes.some(protectedItem):protectedItem(p)} contextNeighbors={view.connections.filter(c=>(selected.includes(p.id)?selected:[p.id]).some(id=>id===c.fromId||id===c.toId)).flatMap(c=>{const ids=selected.includes(p.id)?selected:[p.id],neighbor=view.placements.find(q=>q.id===(ids.includes(c.fromId)?c.toId:c.fromId));return neighbor?[{id:c.id,label:c.label||c.explanation||documentText(neighbor.content).slice(0,60)||'Connected element',focus:()=>{const r=rect(neighbor);onCamera({...camera,x:size.w/2-(r.x+r.width/2)*camera.scale,y:size.h/2-(r.y+r.height/2)*camera.scale});onSelect([neighbor.id])}}]:[]})} onContextCommand={props.onSection} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onHover={setHover} onSelect={(multi,direct)=>selectBox(p,multi,direct)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(endpointFor(p));canvas.current?.focus()}} onEdit={editWithReflow} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
+    {visible.map(base=>{const p=position(base),ids=contextIds(p);return <TextBox typography={typography} externalLinks={props.ui.general.externalLinks} hideResize={!!p.groupId&&ids.length>1} layoutKey={layoutKey(p)} connectionTarget={wire?.target===p.id} draggableBody={!armed} containerMember={!!(p.groupId||p.sectionId)} key={p.id} placement={p} workspaces={workspaces} active={active===p.id} selected={selected.includes(p.id)} onContextSelect={()=>{if(active!==p.id){setActive(null);onSelect(contextIds(p))}}} contextIds={contextIds(p)} formattingEditor={active===p.id?editor:null} contextLocked={selectedIds.has(p.id)?selectedLocked:protectedItem(p)} contextProtected={selectedIds.has(p.id)?selectedBoxes.some(protectedItem):protectedItem(p)} contextNeighbors={view.connections.filter(c=>(selected.includes(p.id)?selected:[p.id]).some(id=>id===c.fromId||id===c.toId)).flatMap(c=>{const ids=selected.includes(p.id)?selected:[p.id],neighbor=view.placements.find(q=>q.id===(ids.includes(c.fromId)?c.toId:c.fromId));return neighbor?[{id:c.id,label:c.label||c.explanation||documentText(neighbor.content).slice(0,60)||'Connected element',focus:()=>{const r=rect(neighbor);onCamera({...camera,x:size.w/2-(r.x+r.width/2)*camera.scale,y:size.h/2-(r.y+r.height/2)*camera.scale});onSelect([neighbor.id])}}]:[]})} onContextCommand={props.onSection} onContext={()=>{setActive(null);onSelect(selected.includes(p.id)?selected:[p.id]);props.onActions()}} onHover={setHover} onSelect={(multi,direct)=>selectBox(p,multi,direct)} onActivate={()=>activate(p)} onDrag={(e,k)=>start(e,k,p)} onArm={()=>{onSelect([p.id]);setArmed(endpointFor(p));canvas.current?.focus()}} onEdit={editWithReflow} onMention={onMention} onPreview={onPreview} editorRef={setEditor} onRefresh={props.onRefresh}/>})}
     {!!gapMeasurements.length&&<svg className="measurement-overlay" data-measurement aria-label="World-unit distance measurements">{gapMeasurements.map((m,i)=><g key={i}><line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} strokeWidth={1/camera.scale}/><text x={(m.from.x+m.to.x)/2} y={(m.from.y+m.to.y)/2-5/camera.scale} fontSize={12/camera.scale} textAnchor="middle">{Math.round(m.distance)}</text></g>)}</svg>}
     {layoutCue?.mode==='swap'&&layoutCue.moving&&<div className={'layout-drop-target'+(layoutCue.blocked?' blocked':'')} style={{left:layoutCue.moving.x,top:layoutCue.moving.y,width:layoutCue.moving.width,height:layoutCue.moving.height}}/>}
     {layoutCue?.target&&<div className={'layout-drop-target'+(layoutCue.blocked?' blocked':'')+(layoutCue.mode!=='swap'?' insertion':'')} style={{left:layoutCue.target.x+(layoutCue.mode==='after'&&layoutCue.axis==='x'?layoutCue.target.width:0),top:layoutCue.target.y+(layoutCue.mode==='after'&&layoutCue.axis==='y'?layoutCue.target.height:0),width:layoutCue.mode!=='swap'&&layoutCue.axis==='x'?2/camera.scale:layoutCue.target.width,height:layoutCue.mode!=='swap'&&layoutCue.axis==='y'?2/camera.scale:layoutCue.target.height}}/>}
@@ -513,7 +528,7 @@ export function Workspace(props:Props){
    {guides.map(g=><div key={g.axis} className={'snap-guide '+g.axis} style={g.axis==='x'?{left:g.at*camera.scale+camera.x}:{top:g.at*camera.scale+camera.y}}/>)}
    {marquee&&<div className="marquee" style={{left:marquee.x,top:marquee.y,width:marquee.width,height:marquee.height}}/>}
   </div>}/><ContextMenuPopup aria-label="Canvas actions">
-   <ContextMenuItem disabled={!canFit()} onClick={()=>fitSelection()}>{fitLabel()}</ContextMenuItem>{(selected.length>0||sectionIds.length>0)&&<ContextMenuItem disabled={groupUi.disabled} onClick={applyGroup}>{groupUi.label}</ContextMenuItem>}
+   <ContextMenuItem disabled={!canFit()} onClick={()=>fitSelection()}>{fitLabel()}</ContextMenuItem>{(selected.length>0||sectionIds.length>0)&&<ContextMenuItem disabled={groupUi.disabled} onClick={applyGroup}>{groupUi.label}</ContextMenuItem>}{(selected.length>0||sectionIds.length>0)&&<ContextMenuItem onClick={duplicateSelection}><CopyIcon/>Duplicate</ContextMenuItem>}
    <ContextMenuItem onClick={()=>zoom(1.2)}>Zoom in</ContextMenuItem><ContextMenuItem onClick={()=>zoom(1/1.2)}>Zoom out</ContextMenuItem>
    <ContextMenuItem onClick={()=>onCamera(zoomAt(camera,toolCenter(),1))}>Reset zoom</ContextMenuItem>
    <ContextMenuItem onClick={()=>onCamera({...toolCenter(),scale:camera.scale})}>Return to origin</ContextMenuItem>
@@ -530,6 +545,12 @@ export function Workspace(props:Props){
       <span aria-hidden className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}/>
       <Popover open={sectionPopover} onOpenChange={setSectionPopover}><PopoverTrigger render={<ThreadDetailsControl data-slot="section-gear" part="secondary" aria-label={'Section settings for '+selectedFrame.title} title={sectionGear({collapsed:selectedFrame.collapsed,locked:sectionLocked(sections,selectedFrame.id)}).label}/>}><SettingsIcon/></PopoverTrigger><PopoverPopup aria-label="Section settings" width="md" align="end" side="left" className="max-h-[80vh] overflow-auto"><SectionActionFields key={selectedFrame.id} section={selectedFrame} view={view} onClose={()=>setSectionPopover(false)} onCommand={c=>{props.onSection(c);setSectionPopover(false)}}/></PopoverPopup></Popover>
     </div>:<ThreadDetailsControl data-slot="thread-details-control" title="Create section" disabled={!selected.length||selectedBoxes.some(protectedItem)} onClick={createSection}><SquareDashedIcon/>Section</ThreadDetailsControl>}
+    {selectedTable&&tableContent?.kind==='table'?<div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
+      <ThreadDetailsControl part="primary" disabled={protectedItem(selectedTable)} onClick={()=>{setInside(pathOf(selectedTable).at(-1)?.id??null);onSelect([selectedTable.id]);setActive(selectedTable.id);requestAnimationFrame(()=>{const el=[...document.querySelectorAll<HTMLElement>('[data-box-id]')].find(el=>el.dataset.boxId===selectedTable.id);el?.querySelector<HTMLTextAreaElement>('textarea')?.focus()})}}><Table2Icon/>Table · {tableContent.rows.length} × {tableContent.widths.length}</ThreadDetailsControl>
+      <span aria-hidden className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}/>
+      <Popover open={tableOpen} onOpenChange={open=>setTablePopover(open?selectedTable:null)}><PopoverTrigger render={<ThreadDetailsControl part="secondary" aria-label="Table settings" disabled={protectedItem(selectedTable)}/>}><SettingsIcon/></PopoverTrigger><PopoverPopup aria-label="Table settings" width="sm" side="left" align="end">{tableOpen&&tablePopover&&<TableSettings key={tablePopover.revisionId} placement={tablePopover} onClose={()=>setTablePopover(null)} onSave={table=>props.onSection({type:'edit',id:tablePopover.id,content:structuredDocument(table),expectedRevisionId:tablePopover.revisionId})} onDelete={()=>props.onSection({type:'trash',ids:[tablePopover.id]})}/>}</PopoverPopup></Popover>
+    </div>:<ThreadDetailsControl disabled={!props.onCreateTable} onClick={props.onCreateTable}><Table2Icon/>Table</ThreadDetailsControl>}
+    {!sectionIds.length&&<TextRoleControl key={fitSelectionKey} placements={selectedBoxes} disabled={selectedBoxes.some(protectedItem)} onCommand={c=>{const before=measuredHeights();return props.onSection(c.type==='setTextRole'&&Object.keys(before).length?{...c,measurement:{before,after:{}}}:c)}}/>}
    </div></ThreadDetailsSection>
    <ThreadDetailsSection headingId="details-lineage" title="Lineage" showHeading={false}><div className="flex flex-col">
     <ThreadDetailsControl data-slot="thread-details-control" disabled={selectedBoxes.length!==1||!selectedBoxes[0]?.originWorkspaceId} onClick={()=>{const id=selectedBoxes[0]?.originWorkspaceId;if(id)props.onOwnership?.(id,selectedBoxes[0].originId)}}><Link2Icon/><span className="truncate">Ownership{selectedBoxes.length===1?' · '+(workspaces.find(w=>w.id===selectedBoxes[0].originWorkspaceId)?.name??'Original'):''}</span></ThreadDetailsControl>
@@ -538,6 +559,7 @@ export function Workspace(props:Props){
    </div></ThreadDetailsSection>
    <ThreadDetailsSection headingId="details-protection" title="Protection" showHeading={false}><div className="flex flex-col">
     <ThreadDetailsControl data-slot="thread-details-control" disabled={!selected.length&&!selectedFrame} onClick={()=>selectedFrame?props.onSection({type:'updateSection',id:selectedFrame.id,patch:{locked:!selectedFrame.locked}}):props.onSection({type:'flags',ids:selected,patch:{locked:!selectedLocked}})}>{(selectedFrame?.locked||selectedLocked&&selected.length)?<LockOpenIcon/>:<LockIcon/>}{(selectedFrame?.locked||selectedLocked&&selected.length)?'Unlock':'Lock'}</ThreadDetailsControl>
+    <ThreadDetailsControl data-slot="thread-details-control" disabled={!selected.length&&!sectionIds.length} onClick={duplicateSelection}><CopyIcon/>Duplicate</ThreadDetailsControl>
     <ThreadDetailsControl data-slot="thread-details-control" tone="destructive" disabled={selectedFrame?sectionLocked(sections,selectedFrame.id):!selected.length||selectedBoxes.some(protectedItem)} onClick={()=>selectedFrame?props.onSectionActions(selectedFrame.id,true):props.onSection({type:'trash',ids:selected})}><Trash2Icon/>Delete</ThreadDetailsControl>
    </div></ThreadDetailsSection>
   </div>)}

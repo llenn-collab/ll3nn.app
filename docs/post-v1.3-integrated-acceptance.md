@@ -1,5 +1,7 @@
 # Post-v1.3 integrated candidate acceptance
 
+**Release preparation update, 2026-12-27:** PRs #54–72 are merged into main; the latest GitHub release remains v1.2.0. v1.3.0 publication is pending. The following engineering evidence records the earlier candidate checkpoint. The follow-up release preparation corrects the native app icon, adds the human-facing README and [changelog](../CHANGELOG.md), and passes 372/372 tests and actual bundle-icon rendering.
+
 **Engineering gate:** passed, 2026-12-27. **Owner release acceptance:** pending.
 
 The candidate integrates all 17 approved implementation increments, through PR #71 (source checkpoint 9047a26). This is an unmerged source candidate; the disposable signed macOS bundle retains version 1.3.0 and uses schema 10. It is not a released or installed patch. Installed v1.3.0/schema 9 remains untouched.

@@ -171,7 +171,7 @@ export function Shell(){
     if(modal?.type==='rename'){refresh();close()}else switchWorkspace(w.id)
   })
  }
- const undo=(redo=false)=>{if(activeId&&!edits.current.size)attempt(()=>{api().execute({type:redo?'redo':'undo',workspaceId:activeId});refresh()})}
+ const undo=(redo=false)=>{if(activeId&&!edits.current.size)attempt(()=>{api().execute({type:redo?'redo':'undo',workspaceId:activeId});const next=api().execute({type:'read',id:activeId});setSelections(old=>({...old,[activeId]:(old[activeId]??[]).filter(id=>next.placements.some(p=>p.id===id))}));setSectionIds(old=>old.filter(id=>next.sections?.some(s=>s.id===id)));refresh()})}
  const patchPlacement=(p:WorkspaceView['placements'][number])=>{revisions.current.set(p.id,p.revisionId);setView(v=>v&&v.id===p.workspaceId?{...v,placements:v.placements.some(x=>x.id===p.id)?v.placements.map(x=>x.id===p.id?p:x):[...v.placements,p]}:v)}
  const add=(g:Geometry,content:Document,auto=false)=>activeId&&!edits.current.size?attempt(()=>{const p=auto?api().execute({type:'addAutoText',workspaceId:activeId,point:{x:g.x,y:g.y},content}):api().execute({type:'add',workspaceId:activeId,geometry:g,content});patchPlacement(p);return p}):undefined
  const discardEmpty=(id:string)=>{
@@ -212,6 +212,12 @@ export function Shell(){
     for(const el of document.querySelectorAll<HTMLElement>('.text-box[data-box-id]')){const id=el.dataset.boxId;if(id)measured[id]=el.getBoundingClientRect().height/camera.scale}
     c={...c,measured,exact:true}
    }
+   if(c.type==='duplicateTargets'){
+    const heights:Record<string,number>={}
+    for(const el of document.querySelectorAll<HTMLElement>('.text-box[data-box-id]')){const h=el.getBoundingClientRect().height/camera.scale;if(el.dataset.boxId&&Number.isFinite(h)&&h>0&&h<=100000)heights[el.dataset.boxId]=h}
+    const result=api().execute({...c,heights:{...heights,...c.heights}})
+    refresh();setEditTarget(null);setSelections(old=>({...old,[activeId!]:result.sectionIds.length?[]:result.placements.map(p=>p.id)}));setSectionIds(result.sectionIds);close();return true
+   }
    if(c.type==='groupSections'){const section=api().execute(c);refresh();setSectionIds([section.id]);close();return true}
    if(c.type==='setTextRole'){const result=api().execute(c);setLayoutWarning(result.find(p=>(p as Placement&{layoutWarning?:string}).layoutWarning)?'Spacing blocked by protected or neighbouring material':null)}else api().execute(c);refresh();if(c.type==='deleteSection')setSectionIds([]);if(c.type==='trash')setSelections(old=>({...old,[activeId!]:[]}));close();return true})===true}
  const navigate=(p:Placement)=>{if(edits.current.size)return;switchWorkspace(p.workspaceId);const el=document.querySelector('.canvas-viewport')?.getBoundingClientRect();changeCamera(p.workspaceId,{x:(el?.width??800)/2-p.x-p.width/2,y:(el?.height??600)/2-p.y-50,scale:1});setSelections(old=>({...old,[p.workspaceId]:[p.id]}))}
@@ -234,10 +240,11 @@ export function Shell(){
   if(sectionIds.length)command(kind==='group'?{type:'groupSections',ids:sectionIds}:{type:'deleteSection',id:sectionIds[0]})
   else command(kind==='group'?{type:'group',ids:selected,exact:true}:{type:'ungroup',ids:selected})
  }
+ const duplicateSelected=()=>{if(sectionIds.length)command({type:'duplicateTargets',targets:sectionIds.map(id=>({kind:'section',id}))});else if(selected.length)command({type:'duplicateTargets',exact:true,targets:selected.map(id=>({kind:'placement',id}))})}
  const shortcutAction:Record<ShortcutId,()=>void>={
   search:()=>open({type:'palette'}),settings:()=>open({type:'settings'}),undo:()=>undo(),redo:()=>undo(true),
   newWorkspace:()=>open({type:'create'}),newText:()=>createMaterial('text'),newTable:()=>createMaterial('table'),newChecklist:()=>createMaterial('checklist'),newCode:()=>createMaterial('code'),
-  ungroup:()=>structuralAction('ungroup'),group:()=>structuralAction('group'),duplicate:()=>{if(selected.length)command({type:'duplicateSelection',exact:true,ids:selected})},
+  ungroup:()=>structuralAction('ungroup'),group:()=>structuralAction('group'),duplicate:duplicateSelected,
   connect:()=>{if(view&&selected.length===2){const [a,b]=projected(createConnectionGraph(view),{kind:'placement',id:selected[0]},{kind:'placement',id:selected[1]});command({type:'connect',fromId:a.id,toId:b.id,fromKind:a.kind,toKind:b.kind})}},lock:()=>{const p=selectValid();if(p.length)command({type:'flags',ids:p.map(x=>x.id),patch:{locked:!p.every(x=>x.locked||groupLocked(x))}})},
   sidebar:()=>activatePanel('sidebar','keyboard'),details:()=>activatePanel('details','keyboard'),review:()=>open({type:'agentRequests'}),pull:()=>open({type:'pull',geometry:{x:120,y:120,width:260}}),push:()=>open({type:'push'}),focus:()=>{const p=selectValid()[0];if(p)navigate(p)},trash:()=>{if(selected.length)command({type:'trash',ids:selected})},recovery:()=>open({type:'recovery'})
  }
@@ -300,7 +307,7 @@ export function Shell(){
   {id:'capture-link',label:'Add hyperlink',icon:'link',action:()=>requestPlacement('link')},
   {id:'capture',label:'Capture image or link',icon:'plus',action:()=>open({type:'capture',geometry:{x:120,y:120,width:260}})},
   ...(selected.length===2?[{id:'connect-selected',label:'Connect selected elements',detail:'C',icon:'link',action:()=>command({type:'connect',fromId:selected[0],toId:selected[1]})} as PaletteItem]:[]),
-  ...(selected.length?[{id:'duplicate-selected',label:'Duplicate selected elements',icon:'plus',action:()=>command({type:'duplicateSelection',exact:true,ids:selected})} as PaletteItem]:[]),
+  ...((selected.length||sectionIds.length)?[{id:'duplicate-selected',label:sectionIds.length?'Duplicate selected sections':'Duplicate selected elements',icon:'plus',action:duplicateSelected} as PaletteItem]:[]),
   ...(selected.length?[{id:'actions',label:'Selected material actions',icon:'settings',action:()=>open({type:'actions'})} as PaletteItem]:[]),
   ...(selected.length?[{id:'group-selected',label:'Group selected',icon:'plus',action:()=>shortcutAction.group()},{id:'ungroup-selected',label:'Ungroup selected',icon:'plus',action:()=>shortcutAction.ungroup()},{id:'tidy-selected',label:'Tidy selection',icon:'plus',action:()=>command({type:'tidy',ids:selected})},{id:'delete-selected',label:'Delete selected to Trash',icon:'trash',action:()=>shortcutAction.trash()},{id:'lock-selected',label:'Lock or unlock selection',icon:'lock',action:()=>shortcutAction.lock()},{id:'focus-selected',label:'Focus selected',icon:'search',action:()=>shortcutAction.focus()}] as PaletteItem[]:[]),
   {id:'branch',label:'Branch workspace',icon:'plus',action:()=>open({type:'recovery'})},
